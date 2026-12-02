@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gl.CropAspectPreset
@@ -13,6 +14,9 @@ import com.example.gl.GalleryFrameColor
 import com.example.gl.GalleryFrameParams
 import com.example.gl.GalleryFrameRatio
 import com.example.gl.GeometryMath
+import com.example.gl.Lut3dData
+import com.example.gl.Lut3dEngine
+import com.example.gl.ShaderBinaryCache
 import com.example.io.ImageIoManager
 import com.example.io.PerspectiveAnalyzer
 import com.example.io.UprightMode
@@ -451,6 +455,7 @@ enum class FisheyeLensType(
 /**
  * Immutable optical Fisheye lens parameters (pre-emulsion Pass 0A).
  */
+@Immutable
 data class FisheyeOpticsParams(
     val strength: Float = 0.0f,             // [0.00 .. 1.00] Optical curvature intensity (0 = Off)
     val lensType: FisheyeLensType = FisheyeLensType.DIAGONAL_16MM,
@@ -718,6 +723,7 @@ enum class Y2kLcdStyle(
  * Diffraction 2.0, Architectural Textured Glass 2.0, Retro-Pixel 1-Bit, CRT Monitor & Y2K LCD Matrix).
  * Nested inside [FortnoxParams] to keep the primary constructor well under the JVM 255-argument limit.
  */
+@Immutable
 data class EditorialEffectsParams(
     val gelFloodSoftness: Float = 0.50f,       // [0.00 .. 1.00] Gel edge feathering / watercolor blend softness (0.50 = classic)
     val gelFloodBalance: Float = 0.0f,         // [-1.00 .. +1.00] Shadow-to-highlight gel wrap balance (0.0 = balanced)
@@ -752,7 +758,8 @@ data class EditorialEffectsParams(
     val y2kLcdIntensity: Float = 0.0f,         // [0.00 .. 1.00] Y2K Digicam TFT LCD subpixel matrix (0.0 = Off)
     val y2kLcdScale: Float = 0.48f,            // [0.00 .. 1.00] Subpixel matrix cell pitch
     val y2kLcdGlare: Float = 0.45f,            // [0.00 .. 1.00] Cold CCFL backlight lift & 6-bit LCD step
-    val y2kLcdStyle: Int = 0                   // 0 = Digicam 2003, 1 = PDA TFT, 2 = Indigo LCD
+    val y2kLcdStyle: Int = 0,                  // 0 = Digicam 2003, 1 = PDA TFT, 2 = Indigo LCD
+    val customLutIntensity: Float = 0.0f       // [0.00 .. 1.00] External 3D .cube LUT blend intensity (0.0 = Off)
 )
 
 /**
@@ -760,6 +767,7 @@ data class EditorialEffectsParams(
  *
  * Defaults represent a 100% clean, unedited original photograph (zero automatic effects).
  */
+@Immutable
 data class FortnoxParams(
     // Primary Effect 1: Multi-Color Cinematic Halation (Film backing-plate scatter)
     val halationThreshold: Float = 0.56f,   // [0.20 .. 0.95]
@@ -1150,11 +1158,13 @@ data class FortnoxParams(
             hasHslAdjustments ||
             filmChemistry > 0.01f ||
             spectralProfile > 0 ||
-            hasCurveAdjustments
+            hasCurveAdjustments ||
+            customLutIntensity > 0.005f
 
     val hasColorAdjustments: Boolean
         get() = ColorSubGroup.entries.any { isColorSubGroupActive(it) }
 
+    val customLutIntensity: Float get() = editorial.customLutIntensity
     val gelFloodSoftness: Float get() = editorial.gelFloodSoftness
     val gelFloodBalance: Float get() = editorial.gelFloodBalance
     val auraHaloIntensity: Float get() = editorial.auraHaloIntensity
@@ -1348,7 +1358,8 @@ data class FortnoxParams(
             crtIntensity > 0.002f ||
             y2kLcdIntensity > 0.002f ||
             starDiffIntensity > 0.002f ||
-            spectralCrossIntensity > 0.002f
+            spectralCrossIntensity > 0.002f ||
+            customLutIntensity > 0.001f
         ) {
             return true
         }
@@ -1578,6 +1589,7 @@ data class FortnoxParams(
         ColorSubGroup.HSL -> hasHslAdjustments
         ColorSubGroup.SPLIT_TONE -> hasSplitToneAdjustments
         ColorSubGroup.GEL_SPLIT -> spectralCrossIntensity > 0.01f
+        ColorSubGroup.LUT_3D -> customLutIntensity > 0.005f
     }
 
     val hasPureLightTabAdjustments: Boolean
@@ -1720,7 +1732,8 @@ enum class ColorSubGroup(val label: String) {
     BALANCE("Баланс"),
     HSL("Оттенки"),
     SPLIT_TONE("Тонирование"),
-    GEL_SPLIT("Гель-кросс")
+    GEL_SPLIT("Гель-кросс"),
+    LUT_3D("3D LUT")
 }
 
 enum class CurveChannel(val label: String, val colorHex: Long) {
@@ -1746,6 +1759,7 @@ enum class PresetCategory(val label: String) {
     EXPERIMENTAL("Спектр")
 }
 
+@Immutable
 data class FilmPreset(
     val id: String,
     val name: String,
@@ -1758,6 +1772,7 @@ data class FilmPreset(
     val isUserRecipe: Boolean = false
 )
 
+@Immutable
 data class FortnoxUiState(
     val bitmap: Bitmap? = null,
     val sourceUri: Uri? = null,
@@ -1792,6 +1807,8 @@ data class FortnoxUiState(
     val canRedo: Boolean = false,
     val overriddenParams: Set<String> = emptySet(),
     val params: FortnoxParams = FortnoxParams(),
+    val customLut: Lut3dData? = null,
+    val isExportingLut: Boolean = false,
     val isLoadingImage: Boolean = false,
     val isAnalyzingPerspective: Boolean = false,
     val activeUprightMode: UprightMode? = null,
@@ -1800,18 +1817,22 @@ data class FortnoxUiState(
     val statusBannerMessage: String? = null,
     val lastSavedParams: FortnoxParams = FortnoxParams(),
     val lastSavedFilterId: String = "bypass_raw",
-    val lastSavedPresetId: String = "bypass_raw"
+    val lastSavedPresetId: String = "bypass_raw",
+    val lastSavedCustomLutId: String? = null
 ) {
     val hasUnsavedChanges: Boolean
         get() {
             if (bitmap == null) return false
+            val hasActiveLut = customLut != null && params.customLutIntensity > 0.005f
             val hasEdits = params.hasAnyEffectOrEdit ||
+                hasActiveLut ||
                 activeFilterId != "bypass_raw" ||
                 activePresetId != "bypass_raw"
             if (!hasEdits) return false
             return params.normalizedForDirtyCheck() != lastSavedParams.normalizedForDirtyCheck() ||
                 activeFilterId != lastSavedFilterId ||
-                activePresetId != lastSavedPresetId
+                activePresetId != lastSavedPresetId ||
+                (if (hasActiveLut) customLut?.id else null) != lastSavedCustomLutId
         }
 
     val effectiveCroppedWidth: Int
@@ -1849,7 +1870,8 @@ private data class UndoHistoryEntry(
     val params: FortnoxParams,
     val activeFilterId: String,
     val activePresetId: String,
-    val overriddenParams: Set<String> = emptySet()
+    val overriddenParams: Set<String> = emptySet(),
+    val customLut: Lut3dData? = null
 )
 
 class FortnoxViewModel : ViewModel() {
@@ -1925,7 +1947,8 @@ class FortnoxViewModel : ViewModel() {
             params = cur.params,
             activeFilterId = cur.activeFilterId,
             activePresetId = cur.activePresetId,
-            overriddenParams = cur.overriddenParams
+            overriddenParams = cur.overriddenParams,
+            customLut = cur.customLut
         )
         redoStack.clear()
         if (undoStack.lastOrNull() == snapshot) return
@@ -1944,7 +1967,8 @@ class FortnoxViewModel : ViewModel() {
             params = cur.params,
             activeFilterId = cur.activeFilterId,
             activePresetId = cur.activePresetId,
-            overriddenParams = cur.overriddenParams
+            overriddenParams = cur.overriddenParams,
+            customLut = cur.customLut
         )
         if (redoStack.size >= MAX_UNDO_STEPS) {
             redoStack.removeFirst()
@@ -1962,6 +1986,7 @@ class FortnoxViewModel : ViewModel() {
                 activeFilterId = previous.activeFilterId,
                 activePresetId = previous.activePresetId,
                 overriddenParams = previous.overriddenParams,
+                customLut = previous.customLut,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
@@ -1978,7 +2003,8 @@ class FortnoxViewModel : ViewModel() {
             params = cur.params,
             activeFilterId = cur.activeFilterId,
             activePresetId = cur.activePresetId,
-            overriddenParams = cur.overriddenParams
+            overriddenParams = cur.overriddenParams,
+            customLut = cur.customLut
         )
         if (undoStack.size >= MAX_UNDO_STEPS) {
             undoStack.removeFirst()
@@ -1996,6 +2022,7 @@ class FortnoxViewModel : ViewModel() {
                 activeFilterId = next.activeFilterId,
                 activePresetId = next.activePresetId,
                 overriddenParams = next.overriddenParams,
+                customLut = next.customLut,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty()
             )
@@ -2007,6 +2034,7 @@ class FortnoxViewModel : ViewModel() {
      * Initializes persisted Favorites & Custom User Recipes on startup.
      */
     fun ensureInitialPlateLoaded(context: Context) {
+        ShaderBinaryCache.init(context)
         if (!favoritesInitialized) {
             favoritesInitialized = true
             try {
@@ -4251,7 +4279,8 @@ class FortnoxViewModel : ViewModel() {
                         y2kLcdIntensity = keepOrPreset("y2kLcdIntensity", cur.y2kLcdIntensity, (p.y2kLcdIntensity * effectScale).coerceIn(0.0f, 1.00f)),
                         y2kLcdScale = keepOrPreset("y2kLcdScale", cur.y2kLcdScale, p.y2kLcdScale),
                         y2kLcdGlare = keepOrPreset("y2kLcdGlare", cur.y2kLcdGlare, p.y2kLcdGlare),
-                        y2kLcdStyle = keepOrPreset("y2kLcdStyle", cur.y2kLcdStyle, p.y2kLcdStyle)
+                        y2kLcdStyle = keepOrPreset("y2kLcdStyle", cur.y2kLcdStyle, p.y2kLcdStyle),
+                        customLutIntensity = cur.customLutIntensity
                     ),
                     grainAmount = keepOrPreset("grainAmount", cur.grainAmount, (p.grainAmount * effectScale).coerceIn(0.0f, 1.00f)),
                     grainSize = keepOrPreset("grainSize", cur.grainSize, p.grainSize),
@@ -4538,7 +4567,8 @@ class FortnoxViewModel : ViewModel() {
                         y2kLcdIntensity = if ("y2kLcdIntensity" in overridden) cur.y2kLcdIntensity else (p.y2kLcdIntensity * effectScale).coerceIn(0.0f, 1.00f),
                         y2kLcdScale = if ("y2kLcdScale" in overridden) cur.y2kLcdScale else p.y2kLcdScale,
                         y2kLcdGlare = if ("y2kLcdGlare" in overridden) cur.y2kLcdGlare else p.y2kLcdGlare,
-                        y2kLcdStyle = if ("y2kLcdStyle" in overridden) cur.y2kLcdStyle else p.y2kLcdStyle
+                        y2kLcdStyle = if ("y2kLcdStyle" in overridden) cur.y2kLcdStyle else p.y2kLcdStyle,
+                        customLutIntensity = cur.customLutIntensity
                     ),
                     grainAmount = if ("grainAmount" in overridden) cur.grainAmount else (p.grainAmount * effectScale).coerceIn(0.0f, 1.00f),
                     sharpness = if ("sharpness" in overridden) cur.sharpness else (p.sharpness * effectScale).coerceIn(0.0f, 1.00f),
@@ -5098,10 +5128,130 @@ class FortnoxViewModel : ViewModel() {
                 hslYellowHue = 0.0f, hslYellowSat = 0.0f, hslYellowLum = 0.0f,
                 hslGreenHue = 0.0f, hslGreenSat = 0.0f, hslGreenLum = 0.0f,
                 hslCyanHue = 0.0f, hslCyanSat = 0.0f, hslCyanLum = 0.0f,
-                hslBlueHue = 0.0f, hslBlueSat = 0.0f, hslBlueLum = 0.0f
+                hslBlueHue = 0.0f, hslBlueSat = 0.0f, hslBlueLum = 0.0f,
+                editorial = editorial.copy(customLutIntensity = 0.0f)
             )
         }
         postTransientBanner("Настройки цвета сброшены", 1500L)
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D LUT (.cube) Import, Strength Control & GPU Bake Export
+    // -------------------------------------------------------------------------
+
+    fun importCubeLutFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val parseResult = withContext(Dispatchers.IO) {
+                Lut3dEngine.parseCubeFromUri(context, uri)
+            }
+            parseResult.onSuccess { lut ->
+                recordUndoSnapshot()
+                _uiState.update { state ->
+                    state.copy(
+                        customLut = lut,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        params = state.params.copy(
+                            editorial = state.params.editorial.copy(customLutIntensity = 1.0f)
+                        )
+                    )
+                }
+                postTransientBanner("3D LUT загружен: ${lut.title} (${lut.size}³)", 2200L)
+            }.onFailure { err ->
+                val reason = err.message?.takeIf { it.isNotBlank() } ?: "Неподдерживаемый .cube файл"
+                postTransientBanner("Ошибка 3D LUT: $reason", 2600L)
+            }
+        }
+    }
+
+    fun updateCustomLutIntensity(value: Float) {
+        updateOpticalParams("customLutIntensity", "customLutIntensity") {
+            copy(editorial = editorial.copy(customLutIntensity = value.coerceIn(0.0f, 1.0f)))
+        }
+    }
+
+    fun clearCustomLut() {
+        val cur = _uiState.value
+        if (cur.customLut == null && cur.params.customLutIntensity <= 0.001f) return
+        recordUndoSnapshot()
+        _uiState.update { state ->
+            state.copy(
+                customLut = null,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                params = state.params.copy(
+                    editorial = state.params.editorial.copy(customLutIntensity = 0.0f)
+                )
+            )
+        }
+        postTransientBanner("3D LUT отключён", 1500L)
+    }
+
+    fun suggestedCubeLutFileName(): String {
+        val state = _uiState.value
+        val activePresetName = (state.userRecipes + presets)
+            .firstOrNull { it.id == state.activePresetId }
+            ?.takeIf { it.id != "bypass_raw" }
+            ?.name
+            ?: state.customLut?.title
+            ?: "CustomGrade"
+        val sanitized = activePresetName
+            .replace(Regex("[^A-Za-zА-Яа-яЁё0-9._-]+"), "_")
+            .trim('_')
+            .ifBlank { "CustomGrade" }
+            .take(32)
+        return "FortnoxLab_${sanitized}_33.cube"
+    }
+
+    fun exportCurrentLookAsCubeLut(context: Context, targetUri: Uri, lutSize: Int = 33) {
+        val currentState = _uiState.value
+        if (currentState.isExportingLut) return
+
+        ShaderBinaryCache.init(context)
+        bannerDismissJob?.cancel()
+        _uiState.update { it.copy(isExportingLut = true, statusBannerMessage = null) }
+
+        val exportParams = currentState.params
+        val exportCustomLut = currentState.customLut
+        val title = (currentState.userRecipes + presets)
+            .firstOrNull { it.id == currentState.activePresetId }
+            ?.takeIf { it.id != "bypass_raw" }
+            ?.name
+            ?: exportCustomLut?.title
+            ?: "FortnoxLab Grade"
+
+        viewModelScope.launch {
+            val savedOk = withContext(Dispatchers.Default) {
+                val bakedTriplets = FortnoxGlRenderer.bakeCurrentLookToCubeLut(
+                    params = exportParams,
+                    customLut = exportCustomLut,
+                    lutSize = lutSize
+                ) ?: return@withContext false
+
+                withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openOutputStream(targetUri)?.use { out ->
+                            Lut3dEngine.writeCubeFile(
+                                outputStream = out,
+                                title = "FortnoxLab - $title",
+                                lutSize = lutSize,
+                                rgbTriplets = bakedTriplets
+                            )
+                            true
+                        } ?: false
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }
+
+            _uiState.update { it.copy(isExportingLut = false) }
+            if (savedOk) {
+                postTransientBanner("3D LUT (.cube, ${lutSize}³) сохранён", 2200L)
+            } else {
+                postTransientBanner("Ошибка экспорта 3D LUT", 2200L)
+            }
+        }
     }
 
     // Halation Parameter Updates
@@ -7578,7 +7728,7 @@ class FortnoxViewModel : ViewModel() {
                         halationSmoothness = 0.50f,
                         halationBlueCompensation = 0.35f,
                         halationColorMode = HalationColorMode.CLASSIC_RUBY,
-                        editorial = EditorialEffectsParams(),
+                        editorial = EditorialEffectsParams(customLutIntensity = customLutIntensity),
                         bloomThreshold = 0.54f,
                         bloomRadius = 5.6f,
                         bloomIntensity = 0.0f,
@@ -7779,6 +7929,7 @@ class FortnoxViewModel : ViewModel() {
         val cur = _uiState.value
         val alreadyClean = !cur.params.hasAnyEffectOrEdit &&
             !cur.params.hasLightAdjustments &&
+            cur.customLut == null &&
             abs(cur.params.filterIntensity - 1.0f) <= 0.01f &&
             cur.activeFilterId == "bypass_raw" &&
             cur.activePresetId == "bypass_raw" &&
@@ -7791,6 +7942,7 @@ class FortnoxViewModel : ViewModel() {
             state.copy(
                 activeFilterId = "bypass_raw",
                 activePresetId = "bypass_raw",
+                customLut = null,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
                 canUndo = undoStack.isNotEmpty(),
@@ -7827,11 +7979,18 @@ class FortnoxViewModel : ViewModel() {
             )
         }
 
+        ShaderBinaryCache.init(context)
         val exportPreset = currentState.exportQualityPreset
         val sourceUri = currentState.sourceUri
         val exportParams = currentState.params
+        val exportCustomLut = currentState.customLut
         val exportedFilterId = currentState.activeFilterId
         val exportedPresetId = currentState.activePresetId
+        val exportedCustomLutId = if (exportCustomLut != null && exportParams.customLutIntensity > 0.005f) {
+            exportCustomLut.id
+        } else {
+            null
+        }
         viewModelScope.launch {
             val exportedFileName = withContext(Dispatchers.Default) {
                 var highResSource: Bitmap? = null
@@ -7850,7 +8009,8 @@ class FortnoxViewModel : ViewModel() {
                     val activeSource = highResSource ?: previewBitmap
                     renderedBitmap = FortnoxGlRenderer.renderFullResolutionExport(
                         sourceBitmap = activeSource,
-                        params = exportParams
+                        params = exportParams,
+                        customLut = exportCustomLut
                     ) ?: return@withContext null
 
                     ImageIoManager.saveBitmapToMediaStore(
@@ -7883,7 +8043,8 @@ class FortnoxViewModel : ViewModel() {
                         isExporting = false,
                         lastSavedParams = exportParams.normalizedForDirtyCheck(),
                         lastSavedFilterId = exportedFilterId,
-                        lastSavedPresetId = exportedPresetId
+                        lastSavedPresetId = exportedPresetId,
+                        lastSavedCustomLutId = exportedCustomLutId
                     )
                 } else {
                     state.copy(isExporting = false)
@@ -7899,10 +8060,16 @@ class FortnoxViewModel : ViewModel() {
 
     internal fun markCurrentStateAsSaved() {
         _uiState.update { state ->
+            val savedLutId = if (state.customLut != null && state.params.customLutIntensity > 0.005f) {
+                state.customLut.id
+            } else {
+                null
+            }
             state.copy(
                 lastSavedParams = state.params.normalizedForDirtyCheck(),
                 lastSavedFilterId = state.activeFilterId,
-                lastSavedPresetId = state.activePresetId
+                lastSavedPresetId = state.activePresetId,
+                lastSavedCustomLutId = savedLutId
             )
         }
     }

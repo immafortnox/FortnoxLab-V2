@@ -1,5 +1,6 @@
 package com.example.gl
 
+import androidx.compose.runtime.Immutable
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -84,6 +85,7 @@ enum class GalleryFrameRatio(
 /**
  * Immutable configuration for the outer gallery matte frame.
  */
+@Immutable
 data class GalleryFrameParams(
     val colorMode: GalleryFrameColor = GalleryFrameColor.NONE,
     val canvasRatio: GalleryFrameRatio = GalleryFrameRatio.MATCH_PHOTO,
@@ -99,6 +101,7 @@ data class GalleryFrameParams(
  * Invariant: ((innerRight - innerLeft) * canvasWidth) / ((innerBottom - innerTop) * canvasHeight)
  * equals photoWidth / photoHeight with 0.00% aspect distortion and 0.00% image cropping.
  */
+@Immutable
 data class FramedCanvasLayout(
     val canvasWidth: Int,
     val canvasHeight: Int,

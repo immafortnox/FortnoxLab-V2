@@ -52,7 +52,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         fun renderFullResolutionExport(
             sourceBitmap: Bitmap,
-            params: FortnoxParams
+            params: FortnoxParams,
+            customLut: Lut3dData? = null
         ): Bitmap? {
             if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
                 return null
@@ -165,12 +166,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
                 offlineRenderer = FortnoxGlRenderer().also { renderer ->
                     renderer.initGlResources()
+                    if (customLut != null) {
+                        renderer.uploadCustomLutTexture(customLut)
+                    }
                     if (!renderer.uploadSourceTexture(sourceBitmap)) {
                         return renderCpuExportFallback(sourceBitmap, params)
                     }
-                    if (exportParams.requiresCompositePipeline()) {
-                        renderer.allocateFboChains(sourceBitmap.width, sourceBitmap.height)
-                    }
+                    // Halation/Bloom/Starburst FBO chains are allocated lazily inside executePipeline
+                    // ONLY if those modules are active, saving VRAM on clean color/LUT exports.
                 }
 
                 exportFbo = FboTarget().also { fbo ->
@@ -230,23 +233,46 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 }
 
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, exportFbo.fboId)
-                GLES30.glFinish()
+                GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 4)
 
-                val pixelBuffer = ByteBuffer.allocateDirect(targetW * targetH * 4)
-                    .order(ByteOrder.nativeOrder())
-                GLES30.glReadPixels(
-                    0,
-                    0,
-                    targetW,
-                    targetH,
-                    GLES30.GL_RGBA,
-                    GLES30.GL_UNSIGNED_BYTE,
-                    pixelBuffer
-                )
-                pixelBuffer.rewind()
-
+                // Banded (256-row strip) glReadPixels: cuts peak native buffer RAM on 4K exports
+                // from ~67 MB down to ~4 MB while producing 100% bit-identical ARGB_8888 output.
                 val outputBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                outputBitmap.copyPixelsFromBuffer(pixelBuffer)
+                val bandHeight = min(256, targetH)
+                val stripBytes = ByteBuffer.allocateDirect(targetW * bandHeight * 4)
+                    .order(ByteOrder.nativeOrder())
+                val stripRaw = ByteArray(targetW * bandHeight * 4)
+                val stripArgb = IntArray(targetW * bandHeight)
+
+                var rowY = 0
+                while (rowY < targetH) {
+                    val rows = min(bandHeight, targetH - rowY)
+                    stripBytes.position(0)
+                    GLES30.glReadPixels(
+                        0,
+                        rowY,
+                        targetW,
+                        rows,
+                        GLES30.GL_RGBA,
+                        GLES30.GL_UNSIGNED_BYTE,
+                        stripBytes
+                    )
+                    stripBytes.position(0)
+                    val byteCount = targetW * rows * 4
+                    stripBytes.get(stripRaw, 0, byteCount)
+                    val pixelCount = targetW * rows
+                    var bIdx = 0
+                    for (p in 0 until pixelCount) {
+                        val r = stripRaw[bIdx].toInt() and 0xFF
+                        val g = stripRaw[bIdx + 1].toInt() and 0xFF
+                        val b = stripRaw[bIdx + 2].toInt() and 0xFF
+                        val a = stripRaw[bIdx + 3].toInt() and 0xFF
+                        stripArgb[p] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                        bIdx += 4
+                    }
+                    outputBitmap.setPixels(stripArgb, 0, targetW, 0, rowY, targetW, rows)
+                    rowY += rows
+                }
 
                 return outputBitmap
             } catch (e: Throwable) {
@@ -265,6 +291,184 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                         EGL14.EGL_NO_SURFACE,
                         EGL14.EGL_NO_CONTEXT
                     )
+                    if (eglSurface != null && eglSurface != EGL14.EGL_NO_SURFACE) {
+                        EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                    }
+                    if (eglContext != null && eglContext != EGL14.EGL_NO_CONTEXT) {
+                        EGL14.eglDestroyContext(eglDisplay, eglContext)
+                    }
+                    EGL14.eglTerminate(eglDisplay)
+                }
+            }
+        }
+
+        /**
+         * Evaluates the pure color grading branch of the FortnoxLab GPU pipeline on an exact
+         * N×N×N RGB identity lattice (`N = 33` by default -> 1089×33 lattice) and returns RGB triplets
+         * in Adobe `.cube` order (R fastest, G middle, B slowest).
+         */
+        fun bakeCurrentLookToCubeLut(
+            params: FortnoxParams,
+            customLut: Lut3dData? = null,
+            lutSize: Int = Lut3dEngine.DEFAULT_EXPORT_LUT_SIZE
+        ): FloatArray? {
+            val n = lutSize.coerceIn(17, 65)
+            val texW = n * n
+            val texH = n
+            val colorOnlyParams = Lut3dEngine.stripSpatialParamsForLutBake(params)
+
+            var eglDisplay: EGLDisplay? = EGL14.EGL_NO_DISPLAY
+            var eglContext: EGLContext? = EGL14.EGL_NO_CONTEXT
+            var eglSurface: EGLSurface? = EGL14.EGL_NO_SURFACE
+            var offlineRenderer: FortnoxGlRenderer? = null
+            var bakeFbo: FboTarget? = null
+
+            try {
+                eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+                if (eglDisplay == null || eglDisplay == EGL14.EGL_NO_DISPLAY) return null
+                val version = IntArray(2)
+                if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) return null
+
+                val configs = arrayOfNulls<EGLConfig>(1)
+                val numConfigs = IntArray(1)
+                val configAttribs = intArrayOf(
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT or 0x0040,
+                    EGL14.EGL_RED_SIZE, 8,
+                    EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_NONE
+                )
+                if (!EGL14.eglChooseConfig(eglDisplay, configAttribs, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] <= 0) {
+                    return null
+                }
+                val eglConfig = configs[0] ?: return null
+
+                val contextAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
+                eglContext = EGL14.eglCreateContext(eglDisplay, eglConfig, EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
+                if (eglContext == EGL14.EGL_NO_CONTEXT) return null
+
+                val pbufferAttribs = intArrayOf(EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE)
+                eglSurface = EGL14.eglCreatePbufferSurface(eglDisplay, eglConfig, pbufferAttribs, 0)
+                if (eglSurface == EGL14.EGL_NO_SURFACE) return null
+                if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return null
+
+                offlineRenderer = FortnoxGlRenderer().also { renderer ->
+                    renderer.initGlResources()
+                    if (customLut != null) {
+                        renderer.uploadCustomLutTexture(customLut)
+                    }
+                    if (!renderer.uploadIdentityLutLatticeTexture(n)) {
+                        return null
+                    }
+                }
+
+                // Prefer RGBA16F output FBO for smooth >8-bit LUT precision; fall back cleanly to RGBA8.
+                bakeFbo = FboTarget().also { it.allocate(texW, texH, preferFloat = true) }
+                if (!bakeFbo.isComplete) return null
+
+                val drawn = offlineRenderer.executePipeline(
+                    outputFboId = bakeFbo.fboId,
+                    outputWidth = texW,
+                    outputHeight = texH,
+                    quadScaleX = 1f,
+                    quadScaleY = 1f,
+                    quadTransX = 0f,
+                    quadTransY = 0f,
+                    flipFinalY = false,
+                    params = colorOnlyParams,
+                    clearOutput = true
+                )
+                if (!drawn) return null
+
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bakeFbo.fboId)
+                GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 4)
+                offlineRenderer.drainGlErrors()
+
+                val totalPixels = texW * texH
+                val outTriplets = FloatArray(totalPixels * 3)
+
+                // Try high-precision float readback first (when RGBA16F + float readback is supported)
+                var readAsFloat = false
+                if (bakeFbo.isFloat) {
+                    val floatBuf = ByteBuffer.allocateDirect(totalPixels * 4 * 4)
+                        .order(ByteOrder.nativeOrder())
+                        .asFloatBuffer()
+                    GLES30.glReadPixels(0, 0, texW, texH, GLES30.GL_RGBA, GLES30.GL_FLOAT, floatBuf)
+                    if (offlineRenderer.drainGlErrors() == GLES30.GL_NO_ERROR) {
+                        val rgba = FloatArray(totalPixels * 4)
+                        floatBuf.position(0)
+                        floatBuf.get(rgba)
+                        var outIdx = 0
+                        for (b in 0 until n) {
+                            for (g in 0 until n) {
+                                val rowBase = g * texW
+                                val xBase = b * n
+                                for (r in 0 until n) {
+                                    val pIdx = (rowBase + xBase + r) * 4
+                                    outTriplets[outIdx++] = rgba[pIdx].coerceIn(0f, 1f)
+                                    outTriplets[outIdx++] = rgba[pIdx + 1].coerceIn(0f, 1f)
+                                    outTriplets[outIdx++] = rgba[pIdx + 2].coerceIn(0f, 1f)
+                                }
+                            }
+                        }
+                        readAsFloat = true
+                    }
+                }
+
+                if (!readAsFloat) {
+                    // Universal 8-bit fallback on drivers that don't support GL_FLOAT glReadPixels
+                    if (bakeFbo.isFloat) {
+                        bakeFbo.allocate(texW, texH, preferFloat = false)
+                        if (!bakeFbo.isComplete) return null
+                        if (!offlineRenderer.executePipeline(
+                                outputFboId = bakeFbo.fboId,
+                                outputWidth = texW,
+                                outputHeight = texH,
+                                quadScaleX = 1f,
+                                quadScaleY = 1f,
+                                quadTransX = 0f,
+                                quadTransY = 0f,
+                                flipFinalY = false,
+                                params = colorOnlyParams,
+                                clearOutput = true
+                            )
+                        ) return null
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bakeFbo.fboId)
+                    }
+                    val byteBuf = ByteBuffer.allocateDirect(totalPixels * 4).order(ByteOrder.nativeOrder())
+                    GLES30.glReadPixels(0, 0, texW, texH, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, byteBuf)
+                    val rgba = ByteArray(totalPixels * 4)
+                    byteBuf.position(0)
+                    byteBuf.get(rgba)
+                    var outIdx = 0
+                    val inv255 = 1.0f / 255.0f
+                    for (b in 0 until n) {
+                        for (g in 0 until n) {
+                            val rowBase = g * texW
+                            val xBase = b * n
+                            for (r in 0 until n) {
+                                val pIdx = (rowBase + xBase + r) * 4
+                                outTriplets[outIdx++] = (rgba[pIdx].toInt() and 0xFF) * inv255
+                                outTriplets[outIdx++] = (rgba[pIdx + 1].toInt() and 0xFF) * inv255
+                                outTriplets[outIdx++] = (rgba[pIdx + 2].toInt() and 0xFF) * inv255
+                            }
+                        }
+                    }
+                }
+                return outTriplets
+            } catch (e: Throwable) {
+                Log.e(TAG, "3D LUT GPU bake failed", e)
+                return null
+            } finally {
+                try {
+                    bakeFbo?.release()
+                    offlineRenderer?.releaseGlResources()
+                } catch (_: Throwable) {
+                }
+                if (eglDisplay != null && eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                     if (eglSurface != null && eglSurface != EGL14.EGL_NO_SURFACE) {
                         EGL14.eglDestroySurface(eglDisplay, eglSurface)
                     }
@@ -351,11 +555,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         var width: Int = 0
         var height: Int = 0
         var isComplete: Boolean = false
+        var isFloat: Boolean = false
 
         fun allocate(w: Int, h: Int, preferFloat: Boolean = false): Boolean {
             val safeW = max(16, w)
             val safeH = max(16, h)
-            if (isComplete && fboId != 0 && textureId != 0 && width == safeW && height == safeH) {
+            if (isComplete && fboId != 0 && textureId != 0 && width == safeW && height == safeH && isFloat == preferFloat) {
                 return true
             }
             if (preferFloat && allocateInternal(safeW, safeH, useFloat = true)) {
@@ -368,6 +573,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             release()
             width = safeW
             height = safeH
+            isFloat = useFloat
 
             val fbos = IntArray(1)
             val texs = IntArray(1)
@@ -427,6 +633,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         fun release() {
             isComplete = false
+            isFloat = false
             if (textureId != 0) {
                 GLES30.glDeleteTextures(1, intArrayOf(textureId), 0)
                 textureId = 0
@@ -517,6 +724,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uBloomQuarterTexture = GLES30.glGetUniformLocation(prog, "uBloomQuarterTexture")
         val uBloomEighthTexture = GLES30.glGetUniformLocation(prog, "uBloomEighthTexture")
         val uStarburstTexture = GLES30.glGetUniformLocation(prog, "uStarburstTexture")
+        val uCustomLut3D = GLES30.glGetUniformLocation(prog, "uCustomLut3D")
+        val uCustomLutIntensity = GLES30.glGetUniformLocation(prog, "uCustomLutIntensity")
+        val uCustomLutSize = GLES30.glGetUniformLocation(prog, "uCustomLutSize")
+        val uCustomLutDomainMin = GLES30.glGetUniformLocation(prog, "uCustomLutDomainMin")
+        val uCustomLutDomainMax = GLES30.glGetUniformLocation(prog, "uCustomLutDomainMax")
         val uHomographyMatrix = GLES30.glGetUniformLocation(prog, "uHomographyMatrix")
         val uCropRect = GLES30.glGetUniformLocation(prog, "uCropRect")
         val uApplyCropViewport = GLES30.glGetUniformLocation(prog, "uApplyCropViewport")
@@ -693,6 +905,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var uComposite: CompositeUniforms? = null
 
     private var sourceTextureId: Int = 0
+    private var identityLutTextureId: Int = 0
+    private var customLutTextureId: Int = 0
+    private var uploadedCustomLutId: String? = null
+    private var activeCustomLut: Lut3dData? = null
     private var uploadedBitmapGenerationId: Int = -1
     private var uploadedBitmapRefHash: Int = 0
     private var imageWidth: Int = 1
@@ -778,10 +994,16 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var lastHalationKey: HalationCacheKey? = null
     private var lastBloomKey: BloomCacheKey? = null
     private var lastStarburstKey: StarburstCacheKey? = null
+    private var lastCompositeUniformProgram: Int = 0
+    private var lastCompositeUniformKey: FortnoxParams? = null
+    private var lastCompositeLutUniformId: String? = null
 
     private val stateLock = Any()
     private var lastSourceBitmap: Bitmap? = null
     private var pendingBitmap: Bitmap? = null
+    private var retainedCustomLut: Lut3dData? = null
+    private var pendingCustomLut: Lut3dData? = null
+    private var hasPendingCustomLutUpdate: Boolean = false
     private var currentParams: FortnoxParams = FortnoxParams()
 
     @Volatile
@@ -794,6 +1016,16 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             val genId = bitmap.generationId
             if (refHash != uploadedBitmapRefHash || genId != uploadedBitmapGenerationId || sourceTextureId == 0) {
                 pendingBitmap = bitmap
+            }
+        }
+    }
+
+    fun setCustomLut(lut: Lut3dData?) {
+        synchronized(stateLock) {
+            retainedCustomLut = lut
+            if (lut?.id != uploadedCustomLutId) {
+                pendingCustomLut = lut
+                hasPendingCustomLutUpdate = true
             }
         }
     }
@@ -819,6 +1051,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
     override fun onDrawFrame(gl: GL10?) {
         val bitmapToUpload: Bitmap?
+        val lutToUpload: Lut3dData?
+        val shouldUploadLut: Boolean
         val paramsSnapshot: FortnoxParams
         synchronized(stateLock) {
             if (pendingBitmap == null && sourceTextureId == 0) {
@@ -827,13 +1061,24 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     pendingBitmap = retained
                 }
             }
+            if (!hasPendingCustomLutUpdate && retainedCustomLut != null && retainedCustomLut?.id != uploadedCustomLutId) {
+                pendingCustomLut = retainedCustomLut
+                hasPendingCustomLutUpdate = true
+            }
             bitmapToUpload = pendingBitmap
             pendingBitmap = null
+            shouldUploadLut = hasPendingCustomLutUpdate
+            lutToUpload = pendingCustomLut
+            hasPendingCustomLutUpdate = false
+            pendingCustomLut = null
             paramsSnapshot = currentParams
         }
 
         if (bitmapToUpload != null && !bitmapToUpload.isRecycled) {
             uploadSourceTexture(bitmapToUpload)
+        }
+        if (shouldUploadLut) {
+            uploadCustomLutTexture(lutToUpload)
         }
 
         if (sourceTextureId == 0) {
@@ -986,12 +1231,223 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         GLES30.glBindVertexArray(0)
 
+        ensureIdentityLut3dTexture()
+
         synchronized(stateLock) {
             val retained = lastSourceBitmap
             if (retained != null && !retained.isRecycled) {
                 pendingBitmap = retained
             }
+            if (retainedCustomLut != null) {
+                pendingCustomLut = retainedCustomLut
+                hasPendingCustomLutUpdate = true
+            }
         }
+    }
+
+    private fun ensureIdentityLut3dTexture() {
+        if (identityLutTextureId != 0) return
+        val texs = IntArray(1)
+        GLES30.glGenTextures(1, texs, 0)
+        val texId = texs[0]
+        if (texId == 0) return
+        // Minimal 2x2x2 RGB identity cube so sampler3D is always valid & complete on unit 6
+        val buf = ByteBuffer.allocateDirect(2 * 2 * 2 * 4).order(ByteOrder.nativeOrder())
+        for (b in 0..1) {
+            for (g in 0..1) {
+                for (r in 0..1) {
+                    buf.put((r * 255).toByte())
+                    buf.put((g * 255).toByte())
+                    buf.put((b * 255).toByte())
+                    buf.put(0xFF.toByte())
+                }
+            }
+        }
+        buf.position(0)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, texId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_R, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexImage3D(
+            GLES30.GL_TEXTURE_3D,
+            0,
+            GLES30.GL_RGBA8,
+            2,
+            2,
+            2,
+            0,
+            GLES30.GL_RGBA,
+            GLES30.GL_UNSIGNED_BYTE,
+            buf
+        )
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+        drainGlErrors()
+        identityLutTextureId = texId
+    }
+
+    internal fun uploadCustomLutTexture(lut: Lut3dData?): Boolean {
+        lastCompositeLutUniformId = null
+        if (lut == null) {
+            if (customLutTextureId != 0) {
+                GLES30.glDeleteTextures(1, intArrayOf(customLutTextureId), 0)
+                customLutTextureId = 0
+            }
+            activeCustomLut = null
+            uploadedCustomLutId = null
+            return true
+        }
+        if (lut.id == uploadedCustomLutId && customLutTextureId != 0) {
+            activeCustomLut = lut
+            return true
+        }
+        drainGlErrors()
+        if (customLutTextureId == 0) {
+            val texs = IntArray(1)
+            GLES30.glGenTextures(1, texs, 0)
+            customLutTextureId = texs[0]
+        }
+        if (customLutTextureId == 0) return false
+
+        val n = lut.size
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, customLutTextureId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_R, GLES30.GL_CLAMP_TO_EDGE)
+
+        // Core OpenGL ES 3.0 guarantees linear filtering on GL_RGBA16F (cinema-grade >10-bit precision).
+        val halfBuf = Lut3dEngine.packToRgba16fBuffer(lut)
+        GLES30.glTexImage3D(
+            GLES30.GL_TEXTURE_3D,
+            0,
+            GLES30.GL_RGBA16F,
+            n,
+            n,
+            n,
+            0,
+            GLES30.GL_RGBA,
+            GLES30.GL_HALF_FLOAT,
+            halfBuf
+        )
+        if (drainGlErrors() != GLES30.GL_NO_ERROR) {
+            // Safe fallback to GL_RGBA8 on quirky drivers
+            val byteBuf = Lut3dEngine.packToRgba8Buffer(lut)
+            GLES30.glTexImage3D(
+                GLES30.GL_TEXTURE_3D,
+                0,
+                GLES30.GL_RGBA8,
+                n,
+                n,
+                n,
+                0,
+                GLES30.GL_RGBA,
+                GLES30.GL_UNSIGNED_BYTE,
+                byteBuf
+            )
+            if (drainGlErrors() != GLES30.GL_NO_ERROR) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+                return false
+            }
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+        activeCustomLut = lut
+        uploadedCustomLutId = lut.id
+        return true
+    }
+
+    internal fun uploadIdentityLutLatticeTexture(lutSize: Int): Boolean {
+        val n = lutSize.coerceIn(17, 65)
+        val texW = n * n
+        val texH = n
+        drainGlErrors()
+        if (sourceTextureId == 0) {
+            val texs = IntArray(1)
+            GLES30.glGenTextures(1, texs, 0)
+            sourceTextureId = texs[0]
+        }
+        if (sourceTextureId == 0) return false
+
+        val inv = 1.0f / (n - 1).toFloat()
+        val halfBuf = ByteBuffer.allocateDirect(texW * texH * 4 * 2).order(ByteOrder.nativeOrder())
+        val shortView = halfBuf.asShortBuffer()
+        val oneHalf = Lut3dEngine.floatToHalf(1.0f)
+
+        for (g in 0 until n) {
+            val gf = Lut3dEngine.floatToHalf(g * inv)
+            for (b in 0 until n) {
+                val bf = Lut3dEngine.floatToHalf(b * inv)
+                for (r in 0 until n) {
+                    shortView.put(Lut3dEngine.floatToHalf(r * inv))
+                    shortView.put(gf)
+                    shortView.put(bf)
+                    shortView.put(oneHalf)
+                }
+            }
+        }
+        halfBuf.position(0)
+
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sourceTextureId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D,
+            0,
+            GLES30.GL_RGBA16F,
+            texW,
+            texH,
+            0,
+            GLES30.GL_RGBA,
+            GLES30.GL_HALF_FLOAT,
+            halfBuf
+        )
+        if (drainGlErrors() != GLES30.GL_NO_ERROR) {
+            val byteBuf = ByteBuffer.allocateDirect(texW * texH * 4).order(ByteOrder.nativeOrder())
+            for (g in 0 until n) {
+                val gb = (g * inv * 255.0f).roundToInt().toByte()
+                for (b in 0 until n) {
+                    val bb = (b * inv * 255.0f).roundToInt().toByte()
+                    for (r in 0 until n) {
+                        byteBuf.put((r * inv * 255.0f).roundToInt().toByte())
+                        byteBuf.put(gb)
+                        byteBuf.put(bb)
+                        byteBuf.put(0xFF.toByte())
+                    }
+                }
+            }
+            byteBuf.position(0)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                GLES30.GL_RGBA8,
+                texW,
+                texH,
+                0,
+                GLES30.GL_RGBA,
+                GLES30.GL_UNSIGNED_BYTE,
+                byteBuf
+            )
+            if (drainGlErrors() != GLES30.GL_NO_ERROR) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+                return false
+            }
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        imageWidth = texW
+        imageHeight = texH
+        sourceTextureGeneration++
+        lastFisheyeKey = null
+        lastHalationKey = null
+        lastBloomKey = null
+        lastStarburstKey = null
+        return true
     }
 
     internal fun uploadSourceTexture(bitmap: Bitmap): Boolean {
@@ -1928,6 +2384,18 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             if (bloomReady && fboBloomEighthA.textureId != 0) fboBloomEighthA.textureId else effectiveSourceTexId
         )
 
+        val lutData = activeCustomLut
+        val effCustomLutIntensity = if (lutData != null && customLutTextureId != 0) {
+            params.customLutIntensity.coerceIn(0.0f, 1.0f)
+        } else {
+            0.0f
+        }
+        bindTexture3dUnit(
+            compU.uCustomLut3D,
+            6,
+            if (lutData != null && customLutTextureId != 0) customLutTextureId else identityLutTextureId
+        )
+
         GLES30.glUniformMatrix3fv(compU.uHomographyMatrix, 1, false, homography, 0)
         GLES30.glUniform4f(
             compU.uCropRect,
@@ -1937,6 +2405,53 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             params.cropBottom
         )
         GLES30.glUniform1i(compU.uApplyCropViewport, if (params.isGeometryEditActive) 0 else 1)
+
+        // Dirty-check all ~125 static grading/FX uniforms: during zoom, pan, crop drag, or
+        // hold-to-compare wipe, OpenGL retains program uniform values across draws -> 0 wasted JNI calls.
+        val gradingUniformKey = params.copy(
+            zoom = 1.0f,
+            panX = 0.0f,
+            panY = 0.0f,
+            isSplitEnabled = false,
+            splitPosition = 0.5f,
+            isGeometryEditActive = false,
+            cropLeft = 0.0f,
+            cropTop = 0.0f,
+            cropRight = 1.0f,
+            cropBottom = 1.0f,
+            straightenDegrees = 0.0f,
+            verticalPerspective = 0.0f,
+            horizontalPerspective = 0.0f,
+            quarterTurns = 0,
+            flipHorizontal = false,
+            flipVertical = false
+        )
+        val hasModuleFallbackOverride =
+            (effHalIntensity != (if (params.bypassHalation) 0.0f else params.halationIntensity)) ||
+            (effBloomIntensity != (if (params.bypassBloom) 0.0f else params.bloomIntensity)) ||
+            (effStarburst != params.starburst) ||
+            (effDiagnosticMode != params.diagnosticMode)
+        val activeLutKey = lutData?.id
+        val skipStaticGradingUniforms = !hasModuleFallbackOverride &&
+            lastCompositeUniformProgram == progComposite &&
+            lastCompositeUniformKey == gradingUniformKey &&
+            lastCompositeLutUniformId == activeLutKey
+
+        if (!skipStaticGradingUniforms) {
+            GLES30.glUniform1f(compU.uCustomLutIntensity, effCustomLutIntensity)
+            GLES30.glUniform1f(compU.uCustomLutSize, (lutData?.size ?: 0).toFloat())
+            GLES30.glUniform3f(
+                compU.uCustomLutDomainMin,
+                lutData?.domainMinR ?: 0.0f,
+                lutData?.domainMinG ?: 0.0f,
+                lutData?.domainMinB ?: 0.0f
+            )
+            GLES30.glUniform3f(
+                compU.uCustomLutDomainMax,
+                lutData?.domainMaxR ?: 1.0f,
+                lutData?.domainMaxG ?: 1.0f,
+                lutData?.domainMaxB ?: 1.0f
+            )
 
         GLES30.glUniform1f(compU.uHalationIntensity, effHalIntensity)
         GLES30.glUniform1f(compU.uHalationWarmth, params.halationWarmth)
@@ -2334,6 +2849,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(compU.uGrainHighlights, params.grainHighlights)
         GLES30.glUniform1f(compU.uGrainRoughness, params.grainRoughness)
         GLES30.glUniform1f(compU.uSeed, params.grainSeed)
+            if (!hasModuleFallbackOverride) {
+                lastCompositeUniformProgram = progComposite
+                lastCompositeUniformKey = gradingUniformKey
+                lastCompositeLutUniformId = activeLutKey
+            } else {
+                lastCompositeUniformKey = null
+            }
+        }
         GLES30.glUniform2f(compU.uResolution, imageWidth.toFloat(), imageHeight.toFloat())
         val swappedAxes = ((params.quarterTurns % 2) + 2) % 2 != 0
         val uprightW = if (swappedAxes) imageHeight.toFloat() else imageWidth.toFloat()
@@ -2378,6 +2901,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         lastHalationKey = null
         lastBloomKey = null
         lastStarburstKey = null
+        lastCompositeUniformProgram = 0
+        lastCompositeUniformKey = null
+        lastCompositeLutUniformId = null
         fboFisheye.release()
         fboHalationA.release()
         fboHalationB.release()
@@ -2396,6 +2922,16 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glDeleteTextures(1, intArrayOf(sourceTextureId), 0)
             sourceTextureId = 0
         }
+        if (identityLutTextureId != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(identityLutTextureId), 0)
+            identityLutTextureId = 0
+        }
+        if (customLutTextureId != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(customLutTextureId), 0)
+            customLutTextureId = 0
+        }
+        uploadedCustomLutId = null
+        activeCustomLut = null
         uploadedBitmapGenerationId = -1
         uploadedBitmapRefHash = 0
         if (vboId != 0) {
@@ -2473,7 +3009,20 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
     }
 
+    private fun bindTexture3dUnit(uniformLoc: Int, unit: Int, textureId: Int) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, textureId)
+        if (uniformLoc >= 0) {
+            GLES30.glUniform1i(uniformLoc, unit)
+        }
+    }
+
     private fun createProgram(vertexSource: String, fragmentSource: String): Int {
+        val cachedProgram = ShaderBinaryCache.tryLoadProgram(vertexSource, fragmentSource)
+        if (cachedProgram != 0) {
+            return cachedProgram
+        }
+
         val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSource)
         if (vs == 0) return 0
         val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
@@ -2489,6 +3038,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
         GLES30.glAttachShader(program, vs)
         GLES30.glAttachShader(program, fs)
+        if (ShaderBinaryCache.supportsProgramBinary()) {
+            GLES30.glProgramParameteri(
+                program,
+                GLES30.GL_PROGRAM_BINARY_RETRIEVABLE_HINT,
+                GLES30.GL_TRUE
+            )
+        }
         GLES30.glLinkProgram(program)
 
         val linkStatus = IntArray(1)
@@ -2501,6 +3057,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glDeleteProgram(program)
             return 0
         }
+        ShaderBinaryCache.saveProgram(program, vertexSource, fragmentSource)
         return program
     }
 

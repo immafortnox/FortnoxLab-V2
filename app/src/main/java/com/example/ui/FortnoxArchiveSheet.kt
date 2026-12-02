@@ -34,7 +34,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -104,7 +106,10 @@ internal fun StudioMenuSheetDialog(
     hostView: View,
     onDismiss: () -> Unit,
     onOpenArchive: () -> Unit,
-    onOpenManageCatalog: () -> Unit
+    onOpenManageCatalog: () -> Unit,
+    activeLutTitle: String? = null,
+    onImportCubeLut: () -> Unit = {},
+    onExportCubeLut: () -> Unit = {}
 ) {
     val activeCount = (totalArchivableCount - archivedCount).coerceAtLeast(0)
 
@@ -199,6 +204,36 @@ internal fun StudioMenuSheetDialog(
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     onOpenManageCatalog()
+                }
+            )
+
+            StudioMenuActionCard(
+                icon = Icons.Default.FileUpload,
+                title = stringResource(R.string.lut3d_import_title),
+                subtitle = if (activeLutTitle != null) {
+                    "Активен: $activeLutTitle · Нажмите, чтобы заменить"
+                } else {
+                    "Загрузить .cube таблицу (17³ / 33³ / 65³)"
+                },
+                badgeText = if (activeLutTitle != null) "LUT" else null,
+                accentColor = StudioAccent,
+                testTag = "studio_menu_import_lut",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onImportCubeLut()
+                }
+            )
+
+            StudioMenuActionCard(
+                icon = Icons.Default.Download,
+                title = stringResource(R.string.lut3d_export_title),
+                subtitle = "Сохранить текущий цвет и пресет в файл 33³ .cube",
+                badgeText = "33³",
+                accentColor = TextPrimary,
+                testTag = "studio_menu_export_lut",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onExportCubeLut()
                 }
             )
             }

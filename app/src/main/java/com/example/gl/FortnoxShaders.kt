@@ -460,6 +460,11 @@ object FortnoxShaders {
         uniform sampler2D uBloomQuarterTexture;
         uniform sampler2D uBloomEighthTexture;
         uniform sampler2D uStarburstTexture;
+        uniform highp sampler3D uCustomLut3D;
+        uniform float uCustomLutIntensity;
+        uniform float uCustomLutSize;
+        uniform vec3 uCustomLutDomainMin;
+        uniform vec3 uCustomLutDomainMax;
 
         // Perspective Homography & Crop Uniforms
         uniform mat3 uHomographyMatrix;
@@ -7501,6 +7506,19 @@ object FortnoxShaders {
     """
 
     private const val COMPOSITE_GRAIN_FRAG_PART_3E = """
+            // 4b. Custom User 3D LUT (.cube) via Hardware GL_TEXTURE_3D Trilinear Interpolation
+            // Strictly gated: zero execution and 100% identical output for all built-in presets when uCustomLutIntensity == 0.0
+            if (uCustomLutIntensity > 0.001 && uCustomLutSize >= 2.0) {
+                vec3 lutDomMin = uCustomLutDomainMin;
+                vec3 lutDomSpan = max(uCustomLutDomainMax - lutDomMin, vec3(1e-5));
+                vec3 lutNorm = clamp((combined - lutDomMin) / lutDomSpan, vec3(0.0), vec3(1.0));
+                float lutScale = (uCustomLutSize - 1.0) / uCustomLutSize;
+                float lutOffset = 0.5 / uCustomLutSize;
+                vec3 lutCoord = lutNorm * lutScale + vec3(lutOffset);
+                vec3 lutRgb = texture(uCustomLut3D, lutCoord).rgb;
+                combined = mix(combined, clamp(lutRgb, vec3(0.0), vec3(1.0)), clamp(uCustomLutIntensity, 0.0, 1.0));
+            }
+
             // 5. Organic Silver-Halide Emulsion Film Grain (Decoupled Size vs. Sharpness & Natural Tonal Roll-Off)
             float effectiveGrain = clamp(uGrainAmount, 0.0, 1.0) + max(0.0, uPushProcess) * 0.04;
             if (effectiveGrain > 0.001 && uGrainAmount > 0.001) {

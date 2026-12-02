@@ -53,8 +53,10 @@ class FortnoxGlTextureView(
     private var lastSyncedBitmapRefHash: Int = 0
     private var lastSyncedBitmapGenId: Int = -1
     private var lastSyncedParams: FortnoxParams? = null
+    private var lastSyncedCustomLutId: String? = null
 
     init {
+        ShaderBinaryCache.init(context)
         isOpaque = false
         surfaceTextureListener = this
         renderer.onFrameRenderedListener = { ok ->
@@ -68,11 +70,11 @@ class FortnoxGlTextureView(
     }
 
     /**
-     * Synchronizes bitmap and shader parameters into [FortnoxGlRenderer] and requests at most one
-     * OpenGL frame ONLY when the source bitmap identity/generation or [FortnoxParams] actually changed.
+     * Synchronizes bitmap, shader parameters, and optional custom 3D LUT into [FortnoxGlRenderer]
+     * and requests at most one OpenGL frame ONLY when something actually changed.
      * Prevents Compose UI-only recompositions (tab switches, animations, dialogs) from stalling the GPU.
      */
-    fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams): Boolean {
+    fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams, customLut: Lut3dData? = null): Boolean {
         var needsRender = false
         if (bitmap != null && !bitmap.isRecycled) {
             val refHash = System.identityHashCode(bitmap)
@@ -83,6 +85,12 @@ class FortnoxGlTextureView(
                 renderer.setBitmap(bitmap)
                 needsRender = true
             }
+        }
+        val lutId = customLut?.id
+        if (lutId != lastSyncedCustomLutId) {
+            lastSyncedCustomLutId = lutId
+            renderer.setCustomLut(customLut)
+            needsRender = true
         }
         if (lastSyncedParams != params) {
             lastSyncedParams = params
@@ -248,7 +256,9 @@ class FortnoxGlTextureView(
                             }
 
                             if (!surfaceAvailable && hasEglSurface) {
-                                destroyEglSurfaceAndGlResources()
+                                // Detach and destroy ONLY the window EGLSurface; keep EGLContext,
+                                // compiled 500KB+ shader programs, textures, and FBO caches warm!
+                                destroyEglSurfaceOnly()
                                 hasEglSurface = false
                                 lock.notifyAll()
                             }
@@ -302,8 +312,10 @@ class FortnoxGlTextureView(
                         synchronized(lock) {
                             hasEglSurface = true
                         }
-                        renderer.onSurfaceCreated(null, null)
-                        initializedProgramSurface = true
+                        if (!initializedProgramSurface) {
+                            renderer.onSurfaceCreated(null, null)
+                            initializedProgramSurface = true
+                        }
                         doSizeChanged = true
                     }
 
@@ -314,7 +326,7 @@ class FortnoxGlTextureView(
                             teardownAllEgl()
                             requestRender()
                         } else {
-                            destroyEglSurfaceAndGlResources()
+                            destroyEglSurfaceOnly()
                             synchronized(lock) { hasEglSurface = false }
                         }
                         continue
@@ -414,6 +426,21 @@ class FortnoxGlTextureView(
             return madeCurrent
         }
 
+        private fun destroyEglSurfaceOnly() {
+            if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                EGL14.eglMakeCurrent(
+                    eglDisplay,
+                    EGL14.EGL_NO_SURFACE,
+                    EGL14.EGL_NO_SURFACE,
+                    EGL14.EGL_NO_CONTEXT
+                )
+                if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                    EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                    eglSurface = EGL14.EGL_NO_SURFACE
+                }
+            }
+        }
+
         private fun destroyEglSurfaceAndGlResources() {
             if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
                 if (eglSurface != EGL14.EGL_NO_SURFACE && eglContext != EGL14.EGL_NO_CONTEXT) {
@@ -425,6 +452,8 @@ class FortnoxGlTextureView(
                         }
                         initializedProgramSurface = false
                     }
+                } else {
+                    initializedProgramSurface = false
                 }
                 EGL14.eglMakeCurrent(
                     eglDisplay,
@@ -450,6 +479,7 @@ class FortnoxGlTextureView(
                 eglDisplay = EGL14.EGL_NO_DISPLAY
             }
             eglConfig = null
+            initializedProgramSurface = false
         }
     }
 }

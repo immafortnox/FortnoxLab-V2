@@ -64,6 +64,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -273,6 +277,40 @@ fun FortnoxScreen(
         }
     }
 
+    val importCubeLutLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            FortnoxHaptics.shutterConfirm(hostView)
+            viewModel.importCubeLutFromUri(context, uri)
+        }
+    }
+
+    val exportCubeLutLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            FortnoxHaptics.shutterConfirm(hostView)
+            viewModel.exportCurrentLookAsCubeLut(context, uri)
+        }
+    }
+
+    val launchImportCubeLut = {
+        try {
+            importCubeLutLauncher.launch(arrayOf("*/*"))
+        } catch (_: Exception) {
+            // Device without document picker
+        }
+    }
+
+    val launchExportCubeLut = {
+        try {
+            exportCubeLutLauncher.launch(viewModel.suggestedCubeLutFileName())
+        } catch (_: Exception) {
+            // Device without document creator
+        }
+    }
+
     val performExitApp = {
         if (onExitApp != null) {
             onExitApp.invoke()
@@ -316,6 +354,15 @@ fun FortnoxScreen(
                 showStudioMenuSheet = false
                 archiveSheetInitialTab = ArchiveSheetTab.MANAGE
                 showArchiveSheet = true
+            },
+            activeLutTitle = uiState.customLut?.title,
+            onImportCubeLut = {
+                showStudioMenuSheet = false
+                launchImportCubeLut()
+            },
+            onExportCubeLut = {
+                showStudioMenuSheet = false
+                launchExportCubeLut()
             }
         )
     }
@@ -455,7 +502,9 @@ fun FortnoxScreen(
                 onOpenArchive = {
                     archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
                     showArchiveSheet = true
-                }
+                },
+                onImportCubeLut = launchImportCubeLut,
+                onExportCubeLut = launchExportCubeLut
             )
         }
     }
@@ -733,14 +782,12 @@ private fun OpenGlViewportCanvas(
     val hasBitmap by rememberUpdatedState(uiState.bitmap != null)
     val isSpotlightActive by rememberUpdatedState(uiState.isSpotlightPlacementActive)
 
-    LaunchedEffect(uiState.bitmap) {
-        uiState.bitmap?.let { bmp ->
-            glViewRef[0]?.setBitmap(bmp) ?: renderer.setBitmap(bmp)
+    LaunchedEffect(uiState.bitmap, uiState.params, uiState.customLut) {
+        if (glViewRef[0] == null) {
+            uiState.bitmap?.let { renderer.setBitmap(it) }
+            renderer.updateParams(uiState.params)
+            renderer.setCustomLut(uiState.customLut)
         }
-    }
-
-    LaunchedEffect(uiState.params) {
-        glViewRef[0]?.updateParams(uiState.params) ?: renderer.updateParams(uiState.params)
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -995,17 +1042,15 @@ private fun OpenGlViewportCanvas(
                         }
                     }
                 ).apply {
-                    uiState.bitmap?.let { setBitmap(it) }
-                    updateParams(uiState.params)
+                    syncRenderState(uiState.bitmap, uiState.params, uiState.customLut)
                     requestRender()
                     glViewRef[0] = this
                 }
             },
             update = { view ->
                 glViewRef[0] = view
-                uiState.bitmap?.let { view.setBitmap(it) }
-                view.updateParams(uiState.params)
-                view.requestRender()
+                // Dirty-checked GPU sync: skips redundant OpenGL renders on UI-only recompositions
+                view.syncRenderState(uiState.bitmap, uiState.params, uiState.customLut)
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -1525,11 +1570,12 @@ private fun StudioBottomSheetDeck(
     presets: List<FilmPreset>,
     hostView: View,
     deckContentHeight: Dp = 264.dp,
-    onOpenArchive: () -> Unit = {}
+    onOpenArchive: () -> Unit = {},
+    onImportCubeLut: () -> Unit = {},
+    onExportCubeLut: () -> Unit = {}
 ) {
     val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val localContext = LocalContext.current
-    val density = LocalDensity.current
     var recipeToRename by remember { mutableStateOf<FilmPreset?>(null) }
     var contextMenuPreset by remember { mutableStateOf<FilmPreset?>(null) }
     var presetStepCounter by remember { mutableIntStateOf(0) }
@@ -1681,35 +1727,6 @@ private fun StudioBottomSheetDeck(
                     }
 
                     // 2. Прокручиваемая область параметров (занимает весь остаток внутри фиксированных 264.dp)
-                    val sheetScrollState = rememberScrollState()
-                    LaunchedEffect(
-                        tab,
-                        uiState.selectedPresetCategory,
-                        uiState.selectedSpectrumSubTag,
-                        uiState.selectedLightSubGroup,
-                        uiState.selectedColorSubGroup
-                    ) {
-                        sheetScrollState.scrollTo(0)
-                    }
-                    LaunchedEffect(presetStepCounter) {
-                        if (presetStepCounter > 0 && tab == LabControlTab.FILTERS) {
-                            val activeId = if (uiState.activePresetId != "bypass_raw") {
-                                uiState.activePresetId
-                            } else {
-                                uiState.activeFilterId
-                            }
-                            val visibleList = viewModel.visiblePresetsFor(uiState)
-                            val itemIdx = visibleList.indexOfFirst { it.id == activeId }
-                            val maxScroll = sheetScrollState.maxValue
-                            if (itemIdx >= 0 && maxScroll in 1 until Int.MAX_VALUE) {
-                                val rowIdx = itemIdx / 2
-                                val targetPx = with(density) {
-                                    if (rowIdx == 0) 0 else (40.dp + (rowIdx * 68).dp).roundToPx()
-                                }
-                                sheetScrollState.animateScrollTo(targetPx.coerceIn(0, maxScroll))
-                            }
-                        }
-                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1717,39 +1734,58 @@ private fun StudioBottomSheetDeck(
                             .height(1.dp)
                             .background(GridHairline.copy(alpha = 0.35f))
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(sheetScrollState)
-                            .padding(top = 8.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        when (tab) {
-                            LabControlTab.FILTERS -> FiltersControlSection(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                presets = presets,
-                                hostView = hostView,
-                                onRenameRecipe = { recipe -> recipeToRename = recipe },
-                                onLongPressPreset = { preset -> contextMenuPreset = preset }
-                            )
-                            LabControlTab.LIGHT -> LightControlSection(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                hostView = hostView
-                            )
-                            LabControlTab.COLOR -> ColorControlSection(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                hostView = hostView
-                            )
-                            LabControlTab.GEOMETRY -> GeometryControlSection(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                hostView = hostView
-                            )
-                            LabControlTab.EFFECTS -> Unit
+                    if (tab == LabControlTab.FILTERS) {
+                        // LazyVerticalGrid owns scrolling directly — avoids composing 100+ preset cards eagerly
+                        FiltersControlSection(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            presets = presets,
+                            presetStepCounter = presetStepCounter,
+                            hostView = hostView,
+                            onRenameRecipe = { recipe -> recipeToRename = recipe },
+                            onLongPressPreset = { preset -> contextMenuPreset = preset },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(top = 8.dp)
+                        )
+                    } else {
+                        val sheetScrollState = rememberScrollState()
+                        LaunchedEffect(
+                            tab,
+                            uiState.selectedLightSubGroup,
+                            uiState.selectedColorSubGroup
+                        ) {
+                            sheetScrollState.scrollTo(0)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(sheetScrollState)
+                                .padding(top = 8.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            when (tab) {
+                                LabControlTab.LIGHT -> LightControlSection(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    hostView = hostView
+                                )
+                                LabControlTab.COLOR -> ColorControlSection(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    hostView = hostView,
+                                    onImportCubeLut = onImportCubeLut,
+                                    onExportCubeLut = onExportCubeLut
+                                )
+                                LabControlTab.GEOMETRY -> GeometryControlSection(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    hostView = hostView
+                                )
+                                LabControlTab.FILTERS, LabControlTab.EFFECTS -> Unit
+                            }
                         }
                     }
                 }
@@ -2537,6 +2573,7 @@ private fun PresetsGridSection(
     activeItemId: String,
     filterIntensity: Float,
     favoritePresetIds: Set<String>,
+    presetStepCounter: Int,
     testTagPrefix: String,
     hostView: View,
     onSelectItem: (FilmPreset) -> Unit,
@@ -2544,7 +2581,8 @@ private fun PresetsGridSection(
     onToggleFavorite: (String) -> Unit,
     onRenameRecipe: (FilmPreset) -> Unit,
     onDeleteRecipe: (String) -> Unit,
-    onClearSearch: () -> Unit
+    onClearSearch: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val trimmedQuery = searchQuery.trim()
     val filtered = filteredPresets
@@ -2670,165 +2708,209 @@ private fun PresetsGridSection(
         return
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        filtered.chunked(2).forEach { rowPresets ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(selectedCategory, trimmedQuery) {
+        gridState.scrollToItem(0)
+    }
+    LaunchedEffect(presetStepCounter) {
+        if (presetStepCounter > 0) {
+            val itemIdx = filtered.indexOfFirst { it.id == activeItemId }
+            if (itemIdx >= 0) {
+                gridState.animateScrollToItem(itemIdx)
+            }
+        }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        state = gridState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(
+            items = filtered,
+            key = { it.id },
+            contentType = { if (it.isUserRecipe) "recipe" else "preset" }
+        ) { preset ->
+            val isSelected = activeItemId == preset.id
+            val isFavorite = favoritePresetIds.contains(preset.id)
+            val badgeText = if (isSelected && preset.id != "bypass_raw") {
+                "${(filterIntensity * 100).roundToInt()}%"
+            } else {
+                preset.stockCode
+            }
+            PresetGridCard(
+                preset = preset,
+                isSelected = isSelected,
+                isFavorite = isFavorite,
+                badgeText = badgeText,
+                testTagPrefix = testTagPrefix,
+                hostView = hostView,
+                onSelectItem = onSelectItem,
+                onLongPressItem = onLongPressItem,
+                onToggleFavorite = onToggleFavorite,
+                onRenameRecipe = onRenameRecipe,
+                onDeleteRecipe = onDeleteRecipe
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PresetGridCard(
+    preset: FilmPreset,
+    isSelected: Boolean,
+    isFavorite: Boolean,
+    badgeText: String,
+    testTagPrefix: String,
+    hostView: View,
+    onSelectItem: (FilmPreset) -> Unit,
+    onLongPressItem: (FilmPreset) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onRenameRecipe: (FilmPreset) -> Unit,
+    onDeleteRecipe: (String) -> Unit
+) {
+    val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
+    val cardShape = remember { RoundedCornerShape(16.dp) }
+    val cardInteraction = remember { MutableInteractionSource() }
+    val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle
+    val cardRimColor = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.06f)
+    val cardRimBrush = remember(isSelected) {
+        Brush.verticalGradient(
+            listOf(
+                cardRimColor,
+                cardRimColor.copy(alpha = cardRimColor.alpha * 0.35f)
+            )
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
+            .height(56.dp)
+            .clip(cardShape)
+            .background(cardBg)
+            .border(
+                width = 0.75.dp,
+                brush = cardRimBrush,
+                shape = cardShape
+            )
+            .testTag("${testTagPrefix}_${preset.id}")
+            .combinedClickable(
+                interactionSource = cardInteraction,
+                indication = LocalIndication.current,
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onSelectItem(preset)
+                },
+                onLongClick = if (preset.id != "bypass_raw") {
+                    {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onLongPressItem(preset)
+                    }
+                } else {
+                    null
+                }
+            )
+            .padding(start = 10.dp, end = if (preset.isUserRecipe) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StockCodeBadge(
+            code = badgeText,
+            swatchColor = stockSwatch,
+            isSelected = isSelected,
+            width = 36.dp,
+            height = 32.dp,
+            cornerRadius = 10.dp
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = preset.name,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.8.sp,
+                    lineHeight = 14.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = preset.subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.6.sp,
+                    lineHeight = 12.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (preset.isUserRecipe) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .testTag("rename_recipe_${preset.id}")
+                    .clickable {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onRenameRecipe(preset)
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                rowPresets.forEach { preset ->
-                    val isSelected = activeItemId == preset.id
-                    val isFavorite = favoritePresetIds.contains(preset.id)
-                    val stockSwatch = Color(preset.accentHex)
-                    val badgeText = if (isSelected && preset.id != "bypass_raw") {
-                        "${(filterIntensity * 100).roundToInt()}%"
-                    } else {
-                        preset.stockCode
-                    }
-                    val cardShape = RoundedCornerShape(16.dp)
-                    val cardInteraction = remember { MutableInteractionSource() }
-                    val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle
-                    val cardRimColor = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.06f)
-                    val cardRimBrush = remember(isSelected) {
-                        Brush.verticalGradient(
-                            listOf(
-                                cardRimColor,
-                                cardRimColor.copy(alpha = cardRimColor.alpha * 0.35f)
-                            )
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
-                            .height(56.dp)
-                            .clip(cardShape)
-                            .background(cardBg)
-                            .border(
-                                width = 0.75.dp,
-                                brush = cardRimBrush,
-                                shape = cardShape
-                            )
-                            .testTag("${testTagPrefix}_${preset.id}")
-                            .combinedClickable(
-                                interactionSource = cardInteraction,
-                                indication = LocalIndication.current,
-                                onClick = {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                    onSelectItem(preset)
-                                },
-                                onLongClick = if (preset.id != "bypass_raw") {
-                                    {
-                                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                        onLongPressItem(preset)
-                                    }
-                                } else {
-                                    null
-                                }
-                            )
-                            .padding(start = 10.dp, end = if (preset.isUserRecipe) 6.dp else 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StockCodeBadge(
-                            code = badgeText,
-                            swatchColor = stockSwatch,
-                            isSelected = isSelected,
-                            width = 36.dp,
-                            height = 32.dp,
-                            cornerRadius = 10.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = preset.name,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.8.sp,
-                                    lineHeight = 14.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = preset.subtitle,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.6.sp,
-                                    lineHeight = 12.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (preset.isUserRecipe) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .testTag("rename_recipe_${preset.id}")
-                                    .clickable {
-                                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        onRenameRecipe(preset)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Настроить или переименовать пресет",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .testTag("delete_recipe_${preset.id}")
-                                    .clickable {
-                                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                        onDeleteRecipe(preset.id)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Удалить пресет",
-                                    tint = HalationRed,
-                                    modifier = Modifier.size(13.5.dp)
-                                )
-                            }
-                        }
-                        if (preset.id != "bypass_raw") {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .testTag("favorite_toggle_${preset.id}")
-                                    .clickable {
-                                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        onToggleFavorite(preset.id)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                    contentDescription = stringResource(R.string.cd_toggle_favorite),
-                                    tint = if (isFavorite) StudioAccent else TextMuted,
-                                    modifier = Modifier.size(14.5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                if (rowPresets.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Настроить или переименовать пресет",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .testTag("delete_recipe_${preset.id}")
+                    .clickable {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onDeleteRecipe(preset.id)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = "Удалить пресет",
+                    tint = HalationRed,
+                    modifier = Modifier.size(13.5.dp)
+                )
+            }
+        }
+        if (preset.id != "bypass_raw") {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .testTag("favorite_toggle_${preset.id}")
+                    .clickable {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onToggleFavorite(preset.id)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = stringResource(R.string.cd_toggle_favorite),
+                    tint = if (isFavorite) StudioAccent else TextMuted,
+                    modifier = Modifier.size(14.5.dp)
+                )
             }
         }
     }
@@ -2839,9 +2921,11 @@ private fun FiltersControlSection(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     presets: List<FilmPreset>,
+    presetStepCounter: Int,
     hostView: View,
     onRenameRecipe: (FilmPreset) -> Unit,
-    onLongPressPreset: (FilmPreset) -> Unit
+    onLongPressPreset: (FilmPreset) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val localContext = LocalContext.current
     val filterSlidersActive = uiState.activePresetId != "bypass_raw" ||
@@ -2854,7 +2938,7 @@ private fun FiltersControlSection(
         label = "filter_sliders_alpha"
     )
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2958,6 +3042,9 @@ private fun FiltersControlSection(
                 }
                 FortnoxMotion.directionalSlide(forward = forward, slideDivisor = 20)
             },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             label = "presets_category_grid"
         ) { (cat, _) ->
             PresetsGridSection(
@@ -2967,6 +3054,7 @@ private fun FiltersControlSection(
                 activeItemId = activeFilmId,
                 filterIntensity = uiState.params.filterIntensity,
                 favoritePresetIds = uiState.favoritePresetIds,
+                presetStepCounter = presetStepCounter,
                 testTagPrefix = "filter",
                 hostView = hostView,
                 onSelectItem = viewModel::applyFilterOrPreset,
@@ -3199,7 +3287,9 @@ private fun LightControlSection(
 private fun ColorControlSection(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
-    hostView: View
+    hostView: View,
+    onImportCubeLut: () -> Unit,
+    onExportCubeLut: () -> Unit
 ) {
     val params = uiState.params
     DirectionalGlassSubpanelTransition(
@@ -3303,6 +3393,17 @@ private fun ColorControlSection(
                 onHiHueChange = viewModel::updateSpectralCrossHiHue,
                 onShHueChange = viewModel::updateSpectralCrossShHue,
                 onApplyPair = viewModel::applySpectralCrossPair
+            )
+        }
+
+        ColorSubGroup.LUT_3D -> {
+            Lut3dStudioSection(
+                uiState = uiState,
+                hostView = hostView,
+                onImportCubeLut = onImportCubeLut,
+                onUpdateIntensity = viewModel::updateCustomLutIntensity,
+                onClearLut = viewModel::clearCustomLut,
+                onExportCubeLut = onExportCubeLut
             )
         }
         }

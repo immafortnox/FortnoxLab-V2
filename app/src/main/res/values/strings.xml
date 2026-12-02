@@ -194,4 +194,14 @@
     <string name="param_y2k_lcd_intensity">ЖК-матрица 2000-х</string>
     <string name="param_y2k_lcd_scale">Шаг субпикселей</string>
     <string name="param_y2k_lcd_glare">Подсветка экрана</string>
+    <string name="param_custom_lut_intensity">Сила 3D LUT</string>
+    <string name="lut3d_import_title">Импорт 3D LUT (.cube)</string>
+    <string name="lut3d_import_subtitle">Таблицы 17³, 33³ и 65³ из DaVinci Resolve, Lightroom и кинокамер</string>
+    <string name="lut3d_export_title">Экспорт цвета в 3D LUT (.cube)</string>
+    <string name="lut3d_export_subtitle">Запечь текущий пресет и цветокоррекцию в стандартный 33³ .cube</string>
+    <string name="lut3d_export_in_progress">Запекание 3D LUT на GPU…</string>
+    <string name="cd_lut3d_import">Импортировать файл 3D LUT формата cube</string>
+    <string name="cd_lut3d_replace">Заменить активный 3D LUT</string>
+    <string name="cd_lut3d_clear">Отключить и убрать 3D LUT</string>
+    <string name="cd_lut3d_export">Экспортировать текущую цветокоррекцию в 3D LUT формата cube</string>
 </resources>
