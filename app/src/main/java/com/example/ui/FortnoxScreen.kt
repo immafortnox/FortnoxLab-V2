@@ -2,6 +2,8 @@ package com.example.ui
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
@@ -65,6 +67,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -93,6 +96,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Palette
@@ -194,6 +199,7 @@ import com.example.gl.FortnoxGlTextureView
 import com.example.gl.GalleryFrameColor
 import com.example.gl.GalleryFrameRatio
 import com.example.gl.GeometryMath
+import com.example.io.RecentPlatesStore
 import com.example.io.UprightMode
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.DarkroomSurface
@@ -243,7 +249,18 @@ fun FortnoxScreen(
         viewModel.ensureInitialPlateLoaded(context)
     }
 
-    // Primary zero-permission Android Photo Picker
+    // Native visual Gallery / Albums launcher (ACTION_PICK -> Google Photos / Samsung Gallery, zero permissions)
+    val visualGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            FortnoxHaptics.shutterConfirm(hostView)
+            viewModel.loadFromUri(context, uri)
+        }
+    }
+
+    // Modern zero-permission Android Photo Picker (PhotosTab)
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -253,9 +270,9 @@ fun FortnoxScreen(
         }
     }
 
-    // Universal Document / File Gallery fallback picker ("image/*")
-    val documentGalleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+    // RAW / DNG / TIFF Document picker (SAF OpenDocument, zero permissions)
+    val rawDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             FortnoxHaptics.shutterConfirm(hostView)
@@ -263,17 +280,82 @@ fun FortnoxScreen(
         }
     }
 
-    val launchSystemPhotoPicker = {
-        if (onOpenGallery != null) {
-            onOpenGallery.invoke()
-        } else {
+    // Zero-permission camera capture via FileProvider
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val captured = pendingCameraUri
+        pendingCameraUri = null
+        if (success && captured != null) {
+            FortnoxHaptics.shutterConfirm(hostView)
+            viewModel.loadFromUri(context, captured)
+        }
+    }
+
+    val launchVisualGallery = {
+        try {
+            if (RecentPlatesStore.hasVisualGalleryApp(context)) {
+                visualGalleryLauncher.launch(RecentPlatesStore.createVisualGalleryIntent())
+            } else {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }
+        } catch (_: Exception) {
             try {
                 photoPickerLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             } catch (_: Exception) {
-                documentGalleryLauncher.launch("image/*")
+                rawDocumentLauncher.launch(arrayOf("image/*"))
             }
+        }
+    }
+
+    val launchAndroidPhotoPicker = {
+        try {
+            val req = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                PickVisualMediaRequest(
+                    mediaType = ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    defaultTab = ActivityResultContracts.PickVisualMedia.DefaultTab.PhotosTab
+                )
+            } else {
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            }
+            photoPickerLauncher.launch(req)
+        } catch (_: Exception) {
+            launchVisualGallery()
+        }
+    }
+
+    val launchCameraCapture = {
+        val tempUri = RecentPlatesStore.createTempCameraUri(context)
+        if (tempUri != null) {
+            pendingCameraUri = tempUri
+            try {
+                cameraCaptureLauncher.launch(tempUri)
+            } catch (_: Exception) {
+                pendingCameraUri = null
+            }
+        }
+    }
+
+    val launchRawFilesPicker = {
+        try {
+            rawDocumentLauncher.launch(arrayOf("image/*", "image/x-adobe-dng"))
+        } catch (_: Exception) {
+            launchVisualGallery()
+        }
+    }
+
+    var showGallerySheet by remember { mutableStateOf(false) }
+
+    val launchSystemPhotoPicker = {
+        if (onOpenGallery != null) {
+            onOpenGallery.invoke()
+        } else {
+            showGallerySheet = true
         }
     }
 
@@ -322,18 +404,69 @@ fun FortnoxScreen(
     var showStudioMenuSheet by remember { mutableStateOf(false) }
     var showArchiveSheet by remember { mutableStateOf(false) }
     var archiveSheetInitialTab by remember { mutableStateOf(ArchiveSheetTab.HIDDEN) }
+    var isPresetsCatalogExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.activeTab) {
+        if (uiState.activeTab != LabControlTab.FILTERS && isPresetsCatalogExpanded) {
+            isPresetsCatalogExpanded = false
+        }
+    }
 
     // Защита от случайного выхода по системной кнопке «Назад»
-    BackHandler(enabled = uiState.hasUnsavedChanges || pendingExitAction != null || showStudioMenuSheet || showArchiveSheet) {
+    BackHandler(
+        enabled = uiState.hasUnsavedChanges ||
+            pendingExitAction != null ||
+            showGallerySheet ||
+            showStudioMenuSheet ||
+            showArchiveSheet ||
+            isPresetsCatalogExpanded
+    ) {
         when {
+            showGallerySheet -> showGallerySheet = false
             showArchiveSheet -> showArchiveSheet = false
             showStudioMenuSheet -> showStudioMenuSheet = false
+            isPresetsCatalogExpanded -> isPresetsCatalogExpanded = false
             pendingExitAction != null -> pendingExitAction = null
             else -> {
                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 pendingExitAction = PendingExitAction.EXIT_APP
             }
         }
+    }
+
+    if (showGallerySheet) {
+        val isPhotoPickerAvailable = remember(context) {
+            ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)
+        }
+        StudioGallerySourceSheet(
+            recentPlates = uiState.recentPlates,
+            showAndroidPhotoPickerOption = isPhotoPickerAvailable,
+            hostView = hostView,
+            onDismiss = { showGallerySheet = false },
+            onSelectRecent = { item ->
+                showGallerySheet = false
+                viewModel.openRecentPlate(context, item)
+            },
+            onClearRecent = {
+                viewModel.clearRecentPlates(context)
+            },
+            onOpenVisualGallery = {
+                showGallerySheet = false
+                launchVisualGallery()
+            },
+            onOpenAndroidPhotoPicker = {
+                showGallerySheet = false
+                launchAndroidPhotoPicker()
+            },
+            onOpenCamera = {
+                showGallerySheet = false
+                launchCameraCapture()
+            },
+            onOpenRawFiles = {
+                showGallerySheet = false
+                launchRawFilesPicker()
+            }
+        )
     }
 
     if (showStudioMenuSheet) {
@@ -410,11 +543,25 @@ fun FortnoxScreen(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        val adaptiveDeckHeight = if (maxHeight < 460.dp) {
+        val baseDeckHeight = if (maxHeight < 460.dp) {
             (maxHeight * 0.45f).coerceIn(192.dp, 236.dp)
         } else {
             280.dp
         }
+        val expandedDeckHeight = if (maxHeight < 460.dp) {
+            (maxHeight * 0.62f).coerceIn(250.dp, 310.dp)
+        } else {
+            (maxHeight * 0.56f).coerceIn(376.dp, 468.dp)
+        }
+        val adaptiveDeckHeight by animateDpAsState(
+            targetValue = if (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS) {
+                expandedDeckHeight
+            } else {
+                baseDeckHeight
+            },
+            animationSpec = FortnoxMotion.pillSpring(),
+            label = "adaptive_deck_height"
+        )
         Column(modifier = Modifier.fillMaxSize()) {
             // 1. Minimalist Studio Top Bar (Adaptive for compact & standard screens — FortnoxLab never clips)
             StudioTopBar(
@@ -499,6 +646,10 @@ fun FortnoxScreen(
                 presets = viewModel.presets,
                 hostView = hostView,
                 deckContentHeight = adaptiveDeckHeight,
+                isPresetsCatalogExpanded = isPresetsCatalogExpanded,
+                onTogglePresetsCatalogExpanded = {
+                    isPresetsCatalogExpanded = !isPresetsCatalogExpanded
+                },
                 onOpenArchive = {
                     archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
                     showArchiveSheet = true
@@ -1570,6 +1721,8 @@ private fun StudioBottomSheetDeck(
     presets: List<FilmPreset>,
     hostView: View,
     deckContentHeight: Dp = 264.dp,
+    isPresetsCatalogExpanded: Boolean = false,
+    onTogglePresetsCatalogExpanded: () -> Unit = {},
     onOpenArchive: () -> Unit = {},
     onImportCubeLut: () -> Unit = {},
     onExportCubeLut: () -> Unit = {}
@@ -1690,9 +1843,11 @@ private fun StudioBottomSheetDeck(
                                     abs(uiState.params.pushProcess) > 0.01f,
                                 isSearchVisible = uiState.isPresetSearchVisible,
                                 searchQuery = uiState.presetSearchQuery,
+                                isCatalogExpanded = isPresetsCatalogExpanded,
                                 hostView = hostView,
                                 onSelectMode = viewModel::setFilterApplyMode,
                                 onToggleSearch = viewModel::togglePresetSearch,
+                                onToggleCatalogExpanded = onTogglePresetsCatalogExpanded,
                                 onSearchQueryChange = viewModel::updatePresetSearchQuery,
                                 onResetFilter = { presets.firstOrNull()?.let(viewModel::applyFilterOrPreset) }
                             )
@@ -1948,9 +2103,11 @@ private fun FilterApplyModeStrip(
     hasActiveFilter: Boolean,
     isSearchVisible: Boolean,
     searchQuery: String,
+    isCatalogExpanded: Boolean,
     hostView: View,
     onSelectMode: (FilterApplyMode) -> Unit,
     onToggleSearch: () -> Unit,
+    onToggleCatalogExpanded: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onResetFilter: () -> Unit
 ) {
@@ -2079,6 +2236,17 @@ private fun FilterApplyModeStrip(
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onToggleSearch()
+                    }
+                )
+
+                LiquidGlassIconButton(
+                    icon = if (isCatalogExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                    contentDescription = if (isCatalogExpanded) "Свернуть каталог пресетов" else "Развернуть каталог пресетов",
+                    isActive = isCatalogExpanded,
+                    testTag = "expand_presets_catalog_button",
+                    onClick = {
+                        FortnoxHaptics.apertureDetent(hostView)
+                        onToggleCatalogExpanded()
                     }
                 )
 
@@ -2582,178 +2750,211 @@ private fun PresetsGridSection(
     onRenameRecipe: (FilmPreset) -> Unit,
     onDeleteRecipe: (String) -> Unit,
     onClearSearch: () -> Unit,
+    headerSliders: (@Composable () -> Unit)? = null,
+    headerSpectrumStrip: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val trimmedQuery = searchQuery.trim()
     val filtered = filteredPresets
-
-    if (trimmedQuery.isNotEmpty() && filtered.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(GlassChipIdle)
-                .testTag("search_empty_state")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Профили по запросу «$trimmedQuery» не найдены",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Попробуйте другое название или сбросьте фильтр поиска.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                LiquidGlassChip(
-                    label = "Сбросить",
-                    isSelected = true,
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onClearSearch()
-                    }
-                )
-            }
-        }
-        return
-    }
-
-    if (selectedCategory == PresetCategory.FAVORITES && filtered.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(GlassChipIdle)
-                .testTag("favorites_empty_state")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.StarBorder,
-                    contentDescription = null,
-                    tint = StudioAccent,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "В избранном пока нет профилей",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Нажмите на звёздочку на карточке профиля, чтобы добавить его в избранное.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    if (selectedCategory == PresetCategory.RECIPES && filtered.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(GlassChipIdle)
-                .testTag("recipes_empty_state")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.BookmarkBorder,
-                    contentDescription = null,
-                    tint = StudioAccent,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Мои пресеты",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Нажмите на закладку в ленте выше, чтобы сохранить текущие настройки фильтра и эффектов.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-            }
-        }
-        return
-    }
+    val headerCount = (if (headerSliders != null) 1 else 0) + (if (headerSpectrumStrip != null) 1 else 0)
 
     val gridState = rememberLazyGridState()
-    LaunchedEffect(selectedCategory, trimmedQuery) {
+    LaunchedEffect(selectedCategory, trimmedQuery, headerSpectrumStrip != null) {
         gridState.scrollToItem(0)
     }
     LaunchedEffect(presetStepCounter) {
         if (presetStepCounter > 0) {
             val itemIdx = filtered.indexOfFirst { it.id == activeItemId }
             if (itemIdx >= 0) {
-                gridState.animateScrollToItem(itemIdx)
+                gridState.animateScrollToItem(headerCount + itemIdx)
             }
         }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Adaptive(minSize = 152.dp),
         state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(
-            items = filtered,
-            key = { it.id },
-            contentType = { if (it.isUserRecipe) "recipe" else "preset" }
-        ) { preset ->
-            val isSelected = activeItemId == preset.id
-            val isFavorite = favoritePresetIds.contains(preset.id)
-            val badgeText = if (isSelected && preset.id != "bypass_raw") {
-                "${(filterIntensity * 100).roundToInt()}%"
-            } else {
-                preset.stockCode
+        if (headerSliders != null) {
+            item(
+                key = "filter_sliders_header",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "sliders_header"
+            ) {
+                headerSliders()
             }
-            PresetGridCard(
-                preset = preset,
-                isSelected = isSelected,
-                isFavorite = isFavorite,
-                badgeText = badgeText,
-                testTagPrefix = testTagPrefix,
-                hostView = hostView,
-                onSelectItem = onSelectItem,
-                onLongPressItem = onLongPressItem,
-                onToggleFavorite = onToggleFavorite,
-                onRenameRecipe = onRenameRecipe,
-                onDeleteRecipe = onDeleteRecipe
-            )
+        }
+        if (headerSpectrumStrip != null) {
+            item(
+                key = "spectrum_subtag_header",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "spectrum_header"
+            ) {
+                headerSpectrumStrip()
+            }
+        }
+
+        if (trimmedQuery.isNotEmpty() && filtered.isEmpty()) {
+            item(
+                key = "search_empty_state",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "empty_state"
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GlassChipIdle)
+                        .testTag("search_empty_state")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Профили по запросу «$trimmedQuery» не найдены",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Попробуйте другое название или сбросьте фильтр поиска.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        LiquidGlassChip(
+                            label = "Сбросить",
+                            isSelected = true,
+                            onClick = {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onClearSearch()
+                            }
+                        )
+                    }
+                }
+            }
+        } else if (selectedCategory == PresetCategory.FAVORITES && filtered.isEmpty()) {
+            item(
+                key = "favorites_empty_state",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "empty_state"
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(GlassChipIdle)
+                        .testTag("favorites_empty_state")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.StarBorder,
+                            contentDescription = null,
+                            tint = StudioAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "В избранном пока нет профилей",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Нажмите на звёздочку на карточке профиля, чтобы добавить его в избранное.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (selectedCategory == PresetCategory.RECIPES && filtered.isEmpty()) {
+            item(
+                key = "recipes_empty_state",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "empty_state"
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(GlassChipIdle)
+                        .testTag("recipes_empty_state")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BookmarkBorder,
+                            contentDescription = null,
+                            tint = StudioAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Мои пресеты",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Нажмите на закладку в ленте выше, чтобы сохранить текущие настройки фильтра и эффектов.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(
+                items = filtered,
+                key = { it.id },
+                contentType = { if (it.isUserRecipe) "recipe" else "preset" }
+            ) { preset ->
+                val isSelected = activeItemId == preset.id
+                val isFavorite = favoritePresetIds.contains(preset.id)
+                val badgeText = if (isSelected && preset.id != "bypass_raw") {
+                    "${(filterIntensity * 100).roundToInt()}%"
+                } else {
+                    preset.stockCode
+                }
+                PresetGridCard(
+                    preset = preset,
+                    isSelected = isSelected,
+                    isFavorite = isFavorite,
+                    badgeText = badgeText,
+                    testTagPrefix = testTagPrefix,
+                    hostView = hostView,
+                    onSelectItem = onSelectItem,
+                    onLongPressItem = onLongPressItem,
+                    onToggleFavorite = onToggleFavorite,
+                    onRenameRecipe = onRenameRecipe,
+                    onDeleteRecipe = onDeleteRecipe
+                )
+            }
         }
     }
 }
@@ -2774,7 +2975,7 @@ private fun PresetGridCard(
     onDeleteRecipe: (String) -> Unit
 ) {
     val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
-    val cardShape = remember { RoundedCornerShape(16.dp) }
+    val cardShape = remember { RoundedCornerShape(14.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle
     val cardRimColor = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.06f)
@@ -2790,7 +2991,7 @@ private fun PresetGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
-            .height(56.dp)
+            .height(48.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
@@ -2815,28 +3016,28 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 10.dp, end = if (preset.isUserRecipe) 6.dp else 8.dp),
+            .padding(start = 8.dp, end = if (preset.isUserRecipe) 5.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StockCodeBadge(
             code = badgeText,
             swatchColor = stockSwatch,
             isSelected = isSelected,
-            width = 36.dp,
-            height = 32.dp,
-            cornerRadius = 10.dp
+            width = 34.dp,
+            height = 30.dp,
+            cornerRadius = 9.dp
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(7.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(1.5.dp)
         ) {
             Text(
                 text = preset.name,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.8.sp,
-                    lineHeight = 14.sp,
+                    fontSize = 11.6.sp,
+                    lineHeight = 13.5.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextPrimary,
@@ -2846,8 +3047,8 @@ private fun PresetGridCard(
             Text(
                 text = preset.subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.6.sp,
-                    lineHeight = 12.sp,
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.5.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextSecondary,
@@ -2937,139 +3138,122 @@ private fun FiltersControlSection(
         animationSpec = tween(durationMillis = 180),
         label = "filter_sliders_alpha"
     )
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    val activeFilmId = if (uiState.activePresetId != "bypass_raw") {
+        uiState.activePresetId
+    } else {
+        uiState.activeFilterId
+    }
+    val visiblePresets = remember(
+        presets,
+        uiState.userRecipes,
+        uiState.selectedPresetCategory,
+        uiState.selectedSpectrumSubTag,
+        uiState.favoritePresetIds,
+        uiState.archivedPresetIds,
+        uiState.presetSearchQuery
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(filterSlidersAlpha)
-                .padding(bottom = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                StudioParameterSlider(
-                    label = stringResource(R.string.param_filter_intensity),
-                    value = uiState.params.filterIntensity,
-                    defaultValue = 1.0f,
-                    valueRange = 0.00f..1.25f,
-                    formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                    accentColor = StudioAccent,
-                    testTag = "slider_filter_intensity",
-                    hostView = hostView,
-                    valueWidth = 44.dp,
-                    onValueChange = viewModel::updateFilterIntensity
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                StudioParameterSlider(
-                    label = stringResource(R.string.param_fx_push_process),
-                    value = uiState.params.pushProcess,
-                    defaultValue = 0.0f,
-                    valueRange = -1.00f..2.00f,
-                    formattedValue = String.format(Locale.US, "%+.1f ступ.", uiState.params.pushProcess),
-                    accentColor = StudioAccent,
-                    testTag = "slider_filter_push_pull",
-                    hostView = hostView,
-                    valueWidth = 52.dp,
-                    onValueChange = viewModel::updatePushProcess
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = uiState.selectedPresetCategory == PresetCategory.EXPERIMENTAL,
-            enter = fadeIn(tween(150)) + expandVertically(animationSpec = FortnoxMotion.sizeSpring()),
-            exit = fadeOut(tween(100)) + shrinkVertically(animationSpec = FortnoxMotion.sizeSpring())
-        ) {
-            val spectrumScrollState = rememberScrollState()
-            EdgeFadedStripContainer(
+        viewModel.visiblePresetsFor(uiState)
+    }
+
+    PresetsGridSection(
+        filteredPresets = visiblePresets,
+        selectedCategory = uiState.selectedPresetCategory,
+        searchQuery = uiState.presetSearchQuery,
+        activeItemId = activeFilmId,
+        filterIntensity = uiState.params.filterIntensity,
+        favoritePresetIds = uiState.favoritePresetIds,
+        presetStepCounter = presetStepCounter,
+        testTagPrefix = "filter",
+        hostView = hostView,
+        onSelectItem = viewModel::applyFilterOrPreset,
+        onLongPressItem = onLongPressPreset,
+        onToggleFavorite = { presetId ->
+            viewModel.toggleFavoritePreset(presetId, localContext)
+        },
+        onRenameRecipe = onRenameRecipe,
+        onDeleteRecipe = { recipeId ->
+            viewModel.deleteUserRecipe(recipeId, localContext)
+        },
+        onClearSearch = { viewModel.updatePresetSearchQuery("") },
+        headerSliders = {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(FortnoxGlassMetrics.ChipHeight),
-                scrollState = spectrumScrollState,
-                alwaysFadeRight = false
+                    .alpha(filterSlidersAlpha)
+                    .padding(bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                Box(modifier = Modifier.weight(1f)) {
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_filter_intensity),
+                        value = uiState.params.filterIntensity,
+                        defaultValue = 1.0f,
+                        valueRange = 0.00f..1.25f,
+                        formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
+                        accentColor = StudioAccent,
+                        testTag = "slider_filter_intensity",
+                        hostView = hostView,
+                        valueWidth = 44.dp,
+                        onValueChange = viewModel::updateFilterIntensity
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_fx_push_process),
+                        value = uiState.params.pushProcess,
+                        defaultValue = 0.0f,
+                        valueRange = -1.00f..2.00f,
+                        formattedValue = String.format(Locale.US, "%+.1f ступ.", uiState.params.pushProcess),
+                        accentColor = StudioAccent,
+                        testTag = "slider_filter_push_pull",
+                        hostView = hostView,
+                        valueWidth = 52.dp,
+                        onValueChange = viewModel::updatePushProcess
+                    )
+                }
+            }
+        },
+        headerSpectrumStrip = if (uiState.selectedPresetCategory == PresetCategory.EXPERIMENTAL) {
+            {
+                val spectrumScrollState = rememberScrollState()
+                EdgeFadedStripContainer(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(spectrumScrollState)
-                        .testTag("spectrum_subtag_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(FortnoxGlassMetrics.ChipHeight),
+                    scrollState = spectrumScrollState,
+                    alwaysFadeRight = false
                 ) {
-                    SpectrumSubTag.entries.forEach { tag ->
-                        val isTagSelected = uiState.selectedSpectrumSubTag == tag
-                        LiquidGlassChip(
-                            label = tag.label,
-                            isSelected = isTagSelected,
-                            testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
-                            onClick = {
-                                FortnoxHaptics.apertureDetent(hostView)
-                                viewModel.selectSpectrumSubTag(tag)
-                            }
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(spectrumScrollState)
+                            .testTag("spectrum_subtag_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SpectrumSubTag.entries.forEach { tag ->
+                            val isTagSelected = uiState.selectedSpectrumSubTag == tag
+                            LiquidGlassChip(
+                                label = tag.label,
+                                isSelected = isTagSelected,
+                                testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
+                                onClick = {
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    viewModel.selectSpectrumSubTag(tag)
+                                }
+                            )
+                        }
                     }
                 }
             }
-        }
-        val activeFilmId = if (uiState.activePresetId != "bypass_raw") {
-            uiState.activePresetId
         } else {
-            uiState.activeFilterId
-        }
-        val visiblePresets = remember(
-            presets,
-            uiState.userRecipes,
-            uiState.selectedPresetCategory,
-            uiState.selectedSpectrumSubTag,
-            uiState.favoritePresetIds,
-            uiState.archivedPresetIds,
-            uiState.presetSearchQuery
-        ) {
-            viewModel.visiblePresetsFor(uiState)
-        }
-        AnimatedContent(
-            targetState = Pair(uiState.selectedPresetCategory, uiState.selectedSpectrumSubTag),
-            transitionSpec = {
-                val forward = if (targetState.first != initialState.first) {
-                    targetState.first.ordinal >= initialState.first.ordinal
-                } else {
-                    targetState.second.ordinal >= initialState.second.ordinal
-                }
-                FortnoxMotion.directionalSlide(forward = forward, slideDivisor = 20)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            label = "presets_category_grid"
-        ) { (cat, _) ->
-            PresetsGridSection(
-                filteredPresets = visiblePresets,
-                selectedCategory = cat,
-                searchQuery = uiState.presetSearchQuery,
-                activeItemId = activeFilmId,
-                filterIntensity = uiState.params.filterIntensity,
-                favoritePresetIds = uiState.favoritePresetIds,
-                presetStepCounter = presetStepCounter,
-                testTagPrefix = "filter",
-                hostView = hostView,
-                onSelectItem = viewModel::applyFilterOrPreset,
-                onLongPressItem = onLongPressPreset,
-                onToggleFavorite = { presetId ->
-                    viewModel.toggleFavoritePreset(presetId, localContext)
-                },
-                onRenameRecipe = onRenameRecipe,
-                onDeleteRecipe = { recipeId ->
-                    viewModel.deleteUserRecipe(recipeId, localContext)
-                },
-                onClearSearch = { viewModel.updatePresetSearchQuery("") }
-            )
-        }
-    }
+            null
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
+    )
 }
 
 @Composable
@@ -4367,11 +4551,7 @@ private fun GeometryControlSection(
                     } else {
                         LiquidGlassSwatchChip(
                             label = colorMode.label,
-                            swatchColor = if (colorMode == GalleryFrameColor.WHITE) {
-                                Color(0xFFFFFFFF)
-                            } else {
-                                Color(0xFF0A0A0D)
-                            },
+                            swatchColor = Color(colorMode.swatchHex),
                             isSelected = isSelected,
                             testTag = tag,
                             onClick = {

@@ -198,6 +198,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                         quadTransX = 0f,
                         quadTransY = 0f,
                         color = exportParams.frameColorMode,
+                        framedLayout = framedLayout,
+                        flipY = false,
                         clearFirst = true
                     )
                     outScaleX = framedLayout.innerRight - framedLayout.innerLeft
@@ -230,6 +232,21 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
                 if (!drawn) {
                     return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                if (framedLayout.isFramed && exportParams.frameColorMode.hasGateOverlay) {
+                    offlineRenderer.drawGalleryFrameOverlay(
+                        outputFboId = exportFbo.fboId,
+                        outputWidth = targetW,
+                        outputHeight = targetH,
+                        quadScaleX = 1f,
+                        quadScaleY = 1f,
+                        quadTransX = 0f,
+                        quadTransY = 0f,
+                        color = exportParams.frameColorMode,
+                        framedLayout = framedLayout,
+                        flipY = false
+                    )
                 }
 
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, exportFbo.fboId)
@@ -864,6 +881,18 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
         val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
         val uMatteColor = GLES30.glGetUniformLocation(prog, "uMatteColor")
+        val uFrameStyle = GLES30.glGetUniformLocation(prog, "uFrameStyle")
+        val uInnerRect = GLES30.glGetUniformLocation(prog, "uInnerRect")
+        val uCanvasSize = GLES30.glGetUniformLocation(prog, "uCanvasSize")
+    }
+
+    private class FrameOverlayUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uFrameStyle = GLES30.glGetUniformLocation(prog, "uFrameStyle")
+        val uInnerRect = GLES30.glGetUniformLocation(prog, "uInnerRect")
+        val uCanvasSize = GLES30.glGetUniformLocation(prog, "uCanvasSize")
     }
 
     private class FisheyeOpticsUniforms(prog: Int) {
@@ -886,6 +915,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
     private var progPassthrough: Int = 0
     private var progSolidMatte: Int = 0
+    private var progFrameOverlay: Int = 0
     private var progFisheyeOptics: Int = 0
     private var progHalationExtract: Int = 0
     private var progBloomExtract: Int = 0
@@ -896,6 +926,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
     private var uPassthrough: PassthroughUniforms? = null
     private var uSolidMatte: SolidMatteUniforms? = null
+    private var uFrameOverlay: FrameOverlayUniforms? = null
     private var uFisheyeOptics: FisheyeOpticsUniforms? = null
     private var uHalationExtract: HalationExtractUniforms? = null
     private var uBloomExtract: BloomExtractUniforms? = null
@@ -1126,9 +1157,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 quadTransX = paramsSnapshot.panX,
                 quadTransY = paramsSnapshot.panY,
                 color = paramsSnapshot.frameColorMode,
+                framedLayout = framedLayout,
+                flipY = true,
                 clearFirst = true
             )
-            executePipeline(
+            val drawnOk = executePipeline(
                 outputFboId = 0,
                 outputWidth = viewportWidth,
                 outputHeight = viewportHeight,
@@ -1140,6 +1173,21 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 params = paramsSnapshot,
                 clearOutput = false
             )
+            if (drawnOk && paramsSnapshot.frameColorMode.hasGateOverlay) {
+                drawGalleryFrameOverlay(
+                    outputFboId = 0,
+                    outputWidth = viewportWidth,
+                    outputHeight = viewportHeight,
+                    quadScaleX = outerScaleX,
+                    quadScaleY = outerScaleY,
+                    quadTransX = paramsSnapshot.panX,
+                    quadTransY = paramsSnapshot.panY,
+                    color = paramsSnapshot.frameColorMode,
+                    framedLayout = framedLayout,
+                    flipY = true
+                )
+            }
+            drawnOk
         } else {
             val (fitScaleX, fitScaleY) = GeometryMath.computeViewportQuadScale(
                 viewportWidth = viewportWidth,
@@ -1179,6 +1227,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         progPassthrough = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.PASSTHROUGH_FRAG)
         progSolidMatte = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.SOLID_MATTE_FRAG)
+        progFrameOverlay = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.GALLERY_FRAME_OVERLAY_FRAG)
         progFisheyeOptics = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.FISHEYE_OPTICS_FRAG)
         progHalationExtract = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.HALATION_EXTRACT_FRAG)
         progBloomExtract = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.BLOOM_EXTRACT_FRAG)
@@ -1189,6 +1238,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         uPassthrough = if (progPassthrough != 0) PassthroughUniforms(progPassthrough) else null
         uSolidMatte = if (progSolidMatte != 0) SolidMatteUniforms(progSolidMatte) else null
+        uFrameOverlay = if (progFrameOverlay != 0) FrameOverlayUniforms(progFrameOverlay) else null
         uFisheyeOptics = if (progFisheyeOptics != 0) FisheyeOpticsUniforms(progFisheyeOptics) else null
         uHalationExtract = if (progHalationExtract != 0) HalationExtractUniforms(progHalationExtract) else null
         uBloomExtract = if (progBloomExtract != 0) BloomExtractUniforms(progBloomExtract) else null
@@ -1666,6 +1716,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         quadTransX: Float,
         quadTransY: Float,
         color: GalleryFrameColor,
+        framedLayout: FramedCanvasLayout,
+        flipY: Boolean,
         clearFirst: Boolean = true
     ) {
         if (progSolidMatte == 0 || uSolidMatte == null) {
@@ -1684,9 +1736,70 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUseProgram(progSolidMatte)
         GLES30.glUniform2f(matteU.uScale, quadScaleX, quadScaleY)
         GLES30.glUniform2f(matteU.uTranslation, quadTransX, quadTransY)
-        GLES30.glUniform1f(matteU.uFlipY, 0.0f)
+        GLES30.glUniform1f(matteU.uFlipY, if (flipY) 1.0f else 0.0f)
         GLES30.glUniform3f(matteU.uMatteColor, color.glR, color.glG, color.glB)
+        GLES30.glUniform1i(matteU.uFrameStyle, color.styleCode)
+        GLES30.glUniform4f(
+            matteU.uInnerRect,
+            framedLayout.innerLeft,
+            framedLayout.innerTop,
+            framedLayout.innerRight,
+            framedLayout.innerBottom
+        )
+        GLES30.glUniform2f(
+            matteU.uCanvasSize,
+            framedLayout.canvasWidth.toFloat().coerceAtLeast(1f),
+            framedLayout.canvasHeight.toFloat().coerceAtLeast(1f)
+        )
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        GLES30.glBindVertexArray(0)
+        GLES30.glUseProgram(0)
+    }
+
+    private fun drawGalleryFrameOverlay(
+        outputFboId: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        quadScaleX: Float,
+        quadScaleY: Float,
+        quadTransX: Float,
+        quadTransY: Float,
+        color: GalleryFrameColor,
+        framedLayout: FramedCanvasLayout,
+        flipY: Boolean
+    ) {
+        if (!color.hasGateOverlay) return
+        if (progFrameOverlay == 0 || uFrameOverlay == null) {
+            progFrameOverlay = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.GALLERY_FRAME_OVERLAY_FRAG)
+            uFrameOverlay = if (progFrameOverlay != 0) FrameOverlayUniforms(progFrameOverlay) else null
+        }
+        val ovU = uFrameOverlay ?: return
+        if (progFrameOverlay == 0 || vaoId == 0) return
+
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
+        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glUseProgram(progFrameOverlay)
+        GLES30.glUniform2f(ovU.uScale, quadScaleX, quadScaleY)
+        GLES30.glUniform2f(ovU.uTranslation, quadTransX, quadTransY)
+        GLES30.glUniform1f(ovU.uFlipY, if (flipY) 1.0f else 0.0f)
+        GLES30.glUniform1i(ovU.uFrameStyle, color.styleCode)
+        GLES30.glUniform4f(
+            ovU.uInnerRect,
+            framedLayout.innerLeft,
+            framedLayout.innerTop,
+            framedLayout.innerRight,
+            framedLayout.innerBottom
+        )
+        GLES30.glUniform2f(
+            ovU.uCanvasSize,
+            framedLayout.canvasWidth.toFloat().coerceAtLeast(1f),
+            framedLayout.canvasHeight.toFloat().coerceAtLeast(1f)
+        )
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glBindVertexArray(0)
         GLES30.glUseProgram(0)
     }
@@ -2950,6 +3063,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glDeleteProgram(progSolidMatte)
             progSolidMatte = 0
         }
+        if (progFrameOverlay != 0) {
+            GLES30.glDeleteProgram(progFrameOverlay)
+            progFrameOverlay = 0
+        }
+        uFrameOverlay = null
         if (progFisheyeOptics != 0) {
             GLES30.glDeleteProgram(progFisheyeOptics)
             progFisheyeOptics = 0

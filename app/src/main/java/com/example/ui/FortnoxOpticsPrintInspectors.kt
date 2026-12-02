@@ -169,7 +169,6 @@ private fun VintageOpticModeSlider(
         VintageOpticMode.VASELINE_GLOW,
         VintageOpticMode.SHUTTER_TRAIL -> LensCoreOpticSliders(mode, params, viewModel, hostView)
 
-        VintageOpticMode.FROSTED_GLASS,
         VintageOpticMode.SILK_NET,
         VintageOpticMode.CCD_FLASH,
         VintageOpticMode.ICM_SHUTTER,
@@ -186,18 +185,13 @@ private fun VintageOpticModeSlider(
         VintageOpticMode.OFFSET_SCREEN,
         VintageOpticMode.ZINE_COPY,
         VintageOpticMode.TELECINE_PRINT,
-        VintageOpticMode.EDGE_CORONA,
-        VintageOpticMode.RISOGRAPH -> LabPrintPrimarySliders(mode, params, viewModel, hostView)
+        VintageOpticMode.EDGE_CORONA -> LabPrintPrimarySliders(mode, params, viewModel, hostView)
 
         VintageOpticMode.RETRO_PIXEL,
         VintageOpticMode.CRT_MONITOR,
-        VintageOpticMode.Y2K_LCD,
-        VintageOpticMode.BLEACH_BYPASS,
-        VintageOpticMode.SABATTIER,
-        VintageOpticMode.PLATINUM,
-        VintageOpticMode.AUTOCHROME,
-        VintageOpticMode.COLLODION,
-        VintageOpticMode.DYE_TRANSFER -> LabPrintProcessSliders(mode, params, viewModel, hostView)
+        VintageOpticMode.Y2K_LCD -> LabPrintProcessSliders(mode, params, viewModel, hostView)
+
+        else -> Unit
     }
 }
 
@@ -401,19 +395,6 @@ private fun LensCreativeOpticSliders(
         .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
 
     when (mode) {
-        VintageOpticMode.FROSTED_GLASS -> Box(modifier = padModifier) {
-            StudioParameterSlider(
-                label = stringResource(R.string.param_fx_frosted_glass),
-                value = params.frostedGlass,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.frostedGlass * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_fx_frosted_glass",
-                hostView = hostView,
-                onValueChange = viewModel::updateFrostedGlass
-            )
-        }
         VintageOpticMode.SILK_NET -> {
             val warmthLabel = when {
                 params.silkNetWarmth < -0.18f -> "Лунный"
@@ -974,33 +955,6 @@ private fun LabPrintPrimarySliders(
                     )
                 }
             }
-        }
-        VintageOpticMode.RISOGRAPH -> Column(
-            modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            StudioParameterSlider(
-                label = stringResource(R.string.param_fx_risograph),
-                value = params.risographPrint,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.risographPrint * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_fx_risograph",
-                hostView = hostView,
-                onValueChange = viewModel::updateRisographPrint
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_riso_misregistration),
-                value = params.risoMisregistration,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.risoMisregistration * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_fx_riso_misregistration",
-                hostView = hostView,
-                onValueChange = viewModel::updateRisoMisregistration
-            )
         }
         else -> Unit
     }

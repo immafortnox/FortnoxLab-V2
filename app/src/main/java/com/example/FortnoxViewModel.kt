@@ -19,6 +19,8 @@ import com.example.gl.Lut3dEngine
 import com.example.gl.ShaderBinaryCache
 import com.example.io.ImageIoManager
 import com.example.io.PerspectiveAnalyzer
+import com.example.io.RecentPlateItem
+import com.example.io.RecentPlatesStore
 import com.example.io.UprightMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1776,6 +1778,7 @@ data class FilmPreset(
 data class FortnoxUiState(
     val bitmap: Bitmap? = null,
     val sourceUri: Uri? = null,
+    val recentPlates: List<RecentPlateItem> = emptyList(),
     val plateName: String = "НЕТ СНИМКА",
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
@@ -2055,6 +2058,13 @@ class FortnoxViewModel : ViewModel() {
                 }
             } catch (_: Exception) {
                 // Ignore preference read issues in restricted test environments
+            }
+            val appCtx = context.applicationContext
+            viewModelScope.launch(Dispatchers.IO) {
+                val recent = RecentPlatesStore.loadRecent(appCtx)
+                if (recent.isNotEmpty()) {
+                    _uiState.update { it.copy(recentPlates = recent) }
+                }
             }
         }
     }
@@ -3012,6 +3022,21 @@ class FortnoxViewModel : ViewModel() {
                         ?.uppercase(Locale.US)
                         ?: "КАДР ГАЛЕРЕИ"
                     applyDecodedPlate(decoded, label, uri)
+                    val appCtx = context.applicationContext
+                    val savedBmp = decoded.bitmap
+                    val origW = decoded.originalWidth
+                    val origH = decoded.originalHeight
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val updatedRecent = RecentPlatesStore.recordRecent(
+                            context = appCtx,
+                            sourceUri = uri,
+                            bitmap = savedBmp,
+                            displayName = label,
+                            originalWidth = origW,
+                            originalHeight = origH
+                        )
+                        _uiState.update { it.copy(recentPlates = updatedRecent) }
+                    }
                 } else {
                     _uiState.update { it.copy(isLoadingImage = false) }
                     postTransientBanner("Не удалось открыть выбранный файл", 2200L)
@@ -3023,6 +3048,31 @@ class FortnoxViewModel : ViewModel() {
                 postTransientBanner("Не удалось открыть выбранный файл", 2200L)
             }
         }
+    }
+
+    fun openRecentPlate(context: Context, item: RecentPlateItem) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                RecentPlatesStore.resolveReadableUri(appCtx, item)
+            }
+            if (uri != null) {
+                loadFromUri(context, uri)
+            } else {
+                postTransientBanner("Файл больше недоступен", 2000L)
+                val refreshed = withContext(Dispatchers.IO) { RecentPlatesStore.loadRecent(appCtx) }
+                _uiState.update { it.copy(recentPlates = refreshed) }
+            }
+        }
+    }
+
+    fun clearRecentPlates(context: Context) {
+        val appCtx = context.applicationContext
+        _uiState.update { it.copy(recentPlates = emptyList()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            RecentPlatesStore.clearAll(appCtx)
+        }
+        postTransientBanner("Недавние кадры очищены", 1400L)
     }
 
     /**
@@ -5605,22 +5655,6 @@ class FortnoxViewModel : ViewModel() {
         copy(telecineTexture = value.coerceIn(0.0f, 1.0f))
     }
 
-    fun updateBleachBypass(value: Float) = updateOpticalParams("bleachBypass", "bleachBypass") {
-        copy(bleachBypass = value.coerceIn(0.0f, 1.0f))
-    }
-
-    fun updateAutochromeStarch(value: Float) = updateOpticalParams("autochromeStarch", "autochromeStarch") {
-        copy(autochromeStarch = value.coerceIn(0.0f, 1.0f))
-    }
-
-    fun updateCollodionPlate(value: Float) = updateOpticalParams("collodionPlate", "collodionPlate") {
-        copy(collodionPlate = value.coerceIn(0.0f, 1.0f))
-    }
-
-    fun updateDyeTransfer(value: Float) = updateOpticalParams("dyeTransfer", "dyeTransfer") {
-        copy(dyeTransfer = value.coerceIn(0.0f, 1.0f))
-    }
-
     fun updateOffsetPrintScreen(value: Float) = updateOpticalParams("offsetPrintScreen", "offsetPrintScreen") {
         copy(offsetPrintScreen = value.coerceIn(0.0f, 1.0f))
     }
@@ -5837,10 +5871,6 @@ class FortnoxViewModel : ViewModel() {
                 }
             }
         }
-    }
-
-    fun updateZineCopyPrint(value: Float) = updateOpticalParams("zineCopyPrint", "zineCopyPrint") {
-        copy(zineCopyPrint = value.coerceIn(0.0f, 1.0f))
     }
 
     fun updateLithoPrint(value: Float) = updateOpticalParams("lithoPrint", "lithoPrint") {
@@ -6769,18 +6799,6 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun updateFilmLeakSoftness(value: Float) {
-        val clamped = value.coerceIn(-0.45f, 0.55f)
-        val autoEnable = _uiState.value.params.filmLeakIntensity < 0.01f && abs(clamped) > 0.01f
-        val keys = if (autoEnable) arrayOf("filmLeakSoftness", "filmLeakIntensity") else arrayOf("filmLeakSoftness")
-        updateOpticalParams("filmLeakSoftness", *keys) {
-            copy(
-                filmLeakSoftness = clamped,
-                filmLeakIntensity = if (autoEnable) 0.56f else filmLeakIntensity
-            )
-        }
-    }
-
     // 8. Manual Analog Video Deck («VHS / Betacam SP»)
     fun applyVhsDeckPreset(deck: VhsDeckPreset) {
         updateOpticalParams(
@@ -7508,8 +7526,13 @@ class FortnoxViewModel : ViewModel() {
         }
         val label = when (color) {
             GalleryFrameColor.NONE -> "Рамка отключена"
-            GalleryFrameColor.WHITE -> "Белая рамка • 0% искажения"
-            GalleryFrameColor.BLACK -> "Чёрная рамка • 0% искажения"
+            GalleryFrameColor.WHITE -> "Белое паспарту • 0% искажения"
+            GalleryFrameColor.BLACK -> "Чёрное паспарту • 0% искажения"
+            GalleryFrameColor.WARM_PAPER -> "Баритовая бумага • 0% искажения"
+            GalleryFrameColor.FILM_35MM -> "Плёнка 35 мм • перфорация"
+            GalleryFrameColor.MEDIUM_120 -> "Средний формат 120 • кадровое окно"
+            GalleryFrameColor.POLAROID_INSTANT -> "Инстант-карточка • 0% искажения"
+            GalleryFrameColor.DARKROOM_SLOPPY -> "Отпечаток тёмной комнаты"
         }
         postTransientBanner(label, 1400L)
     }
