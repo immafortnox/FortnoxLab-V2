@@ -1,0 +1,2522 @@
+package com.example.gl
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
+import android.util.Log
+import com.example.FortnoxParams
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig as KhronosEGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Hardware-accelerated multi-pass renderer and standalone offscreen FBO exporter.
+ *
+ * Uses 8-axis isotropic convolution (0°/90° cardinal passes + 45°/135° rotated diagonal passes)
+ * so that Halation and Bloom glows are 100% circular and never exhibit square/boxy artifacts.
+ *
+ * Memory & GPU-optimized:
+ * - Reuses FBO allocations across frames unless source dimensions change
+ * - Normalizes spatial extraction steps (`srcNormTexelW`, `srcNormTexelH`) so compressed
+ *   interactive preview and high-resolution 4K export produce identical visual results.
+ */
+class FortnoxGlRenderer : GLSurfaceView.Renderer {
+
+    companion object {
+        private const val TAG = "FortnoxGlRenderer"
+        private const val INV_SQRT2 = 0.70710677f
+
+        private val FULLSCREEN_QUAD_DATA = floatArrayOf(
+            // X,    Y,     U,   V
+            -1.0f, -1.0f,  0.0f, 0.0f,
+             1.0f, -1.0f,  1.0f, 0.0f,
+            -1.0f,  1.0f,  0.0f, 1.0f,
+             1.0f,  1.0f,  1.0f, 1.0f
+        )
+
+        fun renderFullResolutionExport(
+            sourceBitmap: Bitmap,
+            params: FortnoxParams
+        ): Bitmap? {
+            if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
+                return null
+            }
+            var eglDisplay: EGLDisplay? = EGL14.EGL_NO_DISPLAY
+            var eglContext: EGLContext? = EGL14.EGL_NO_CONTEXT
+            var eglSurface: EGLSurface? = EGL14.EGL_NO_SURFACE
+            var offlineRenderer: FortnoxGlRenderer? = null
+            var exportFbo: FboTarget? = null
+
+            try {
+                eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+                if (eglDisplay == null || eglDisplay == EGL14.EGL_NO_DISPLAY) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                val version = IntArray(2)
+                if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                val configs = arrayOfNulls<EGLConfig>(1)
+                val numConfigs = IntArray(1)
+                val configAttribsEs3 = intArrayOf(
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT or 0x0040,
+                    EGL14.EGL_RED_SIZE, 8,
+                    EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_NONE
+                )
+                val configAttribsEs2Fallback = intArrayOf(
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                    EGL14.EGL_RED_SIZE, 8,
+                    EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_NONE
+                )
+                val choseConfig =
+                    (EGL14.eglChooseConfig(eglDisplay, configAttribsEs3, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0) ||
+                        (EGL14.eglChooseConfig(eglDisplay, configAttribsEs2Fallback, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0)
+                if (!choseConfig) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+                val eglConfig = configs[0] ?: return renderCpuExportFallback(sourceBitmap, params)
+
+                val contextAttribs = intArrayOf(
+                    EGL14.EGL_CONTEXT_CLIENT_VERSION, 3,
+                    EGL14.EGL_NONE
+                )
+                eglContext = EGL14.eglCreateContext(
+                    eglDisplay,
+                    eglConfig,
+                    EGL14.EGL_NO_CONTEXT,
+                    contextAttribs,
+                    0
+                )
+                if (eglContext == EGL14.EGL_NO_CONTEXT) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                val pbufferAttribs = intArrayOf(
+                    EGL14.EGL_WIDTH, 16,
+                    EGL14.EGL_HEIGHT, 16,
+                    EGL14.EGL_NONE
+                )
+                eglSurface = EGL14.eglCreatePbufferSurface(eglDisplay, eglConfig, pbufferAttribs, 0)
+                if (eglSurface == EGL14.EGL_NO_SURFACE) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                val maxTexSizeBuf = IntArray(1)
+                GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexSizeBuf, 0)
+                val maxTexSize = max(2048, min(maxTexSizeBuf[0].takeIf { it > 0 } ?: 4096, 4096))
+
+                val swappedAxes = (params.quarterTurns % 2) != 0
+                val baseW = if (swappedAxes) sourceBitmap.height else sourceBitmap.width
+                val baseH = if (swappedAxes) sourceBitmap.width else sourceBitmap.height
+
+                val cropNormW = (params.cropRight - params.cropLeft).coerceIn(0.1f, 1.0f)
+                val cropNormH = (params.cropBottom - params.cropTop).coerceIn(0.1f, 1.0f)
+
+                val photoW = max(16, (baseW * cropNormW).roundToInt())
+                val photoH = max(16, (baseH * cropNormH).roundToInt())
+
+                val exportParams = params.copy(
+                    isSplitEnabled = false,
+                    diagnosticMode = 0,
+                    isGeometryEditActive = false,
+                    zoom = 1f,
+                    panX = 0f,
+                    panY = 0f
+                )
+
+                val framedLayout = GeometryMath.computeFramedLayout(
+                    photoWidth = photoW,
+                    photoHeight = photoH,
+                    frame = exportParams.galleryFrame,
+                    maxDimension = maxTexSize
+                )
+                val targetW = max(16, framedLayout.canvasWidth)
+                val targetH = max(16, framedLayout.canvasHeight)
+
+                offlineRenderer = FortnoxGlRenderer().also { renderer ->
+                    renderer.initGlResources()
+                    if (!renderer.uploadSourceTexture(sourceBitmap)) {
+                        return renderCpuExportFallback(sourceBitmap, params)
+                    }
+                    if (exportParams.requiresCompositePipeline()) {
+                        renderer.allocateFboChains(sourceBitmap.width, sourceBitmap.height)
+                    }
+                }
+
+                exportFbo = FboTarget().also { fbo ->
+                    fbo.allocate(targetW, targetH)
+                }
+                if (!exportFbo.isComplete) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                val outScaleX: Float
+                val outScaleY: Float
+                val outTransX: Float
+                val outTransY: Float
+                val clearTarget: Boolean
+                if (framedLayout.isFramed) {
+                    offlineRenderer.drawSolidMatteQuad(
+                        outputFboId = exportFbo.fboId,
+                        outputWidth = targetW,
+                        outputHeight = targetH,
+                        quadScaleX = 1f,
+                        quadScaleY = 1f,
+                        quadTransX = 0f,
+                        quadTransY = 0f,
+                        color = exportParams.frameColorMode,
+                        clearFirst = true
+                    )
+                    outScaleX = framedLayout.innerRight - framedLayout.innerLeft
+                    outScaleY = framedLayout.innerBottom - framedLayout.innerTop
+                    val innerCx = (framedLayout.innerLeft + framedLayout.innerRight) * 0.5f
+                    val innerCy = (framedLayout.innerTop + framedLayout.innerBottom) * 0.5f
+                    // Offscreen FBO export uses flipFinalY = false, where NDC -1 is visual TOP (row 0 in glReadPixels)
+                    outTransX = innerCx * 2.0f - 1.0f
+                    outTransY = innerCy * 2.0f - 1.0f
+                    clearTarget = false
+                } else {
+                    outScaleX = 1f
+                    outScaleY = 1f
+                    outTransX = 0f
+                    outTransY = 0f
+                    clearTarget = true
+                }
+
+                val drawn = offlineRenderer.executePipeline(
+                    outputFboId = exportFbo.fboId,
+                    outputWidth = targetW,
+                    outputHeight = targetH,
+                    quadScaleX = outScaleX,
+                    quadScaleY = outScaleY,
+                    quadTransX = outTransX,
+                    quadTransY = outTransY,
+                    flipFinalY = false,
+                    params = exportParams,
+                    clearOutput = clearTarget
+                )
+                if (!drawn) {
+                    return renderCpuExportFallback(sourceBitmap, params)
+                }
+
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, exportFbo.fboId)
+                GLES30.glFinish()
+
+                val pixelBuffer = ByteBuffer.allocateDirect(targetW * targetH * 4)
+                    .order(ByteOrder.nativeOrder())
+                GLES30.glReadPixels(
+                    0,
+                    0,
+                    targetW,
+                    targetH,
+                    GLES30.GL_RGBA,
+                    GLES30.GL_UNSIGNED_BYTE,
+                    pixelBuffer
+                )
+                pixelBuffer.rewind()
+
+                val outputBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                outputBitmap.copyPixelsFromBuffer(pixelBuffer)
+
+                return outputBitmap
+            } catch (e: Throwable) {
+                Log.e(TAG, "Full-resolution export failed, falling back to CPU crop/rotate", e)
+                return renderCpuExportFallback(sourceBitmap, params)
+            } finally {
+                try {
+                    exportFbo?.release()
+                    offlineRenderer?.releaseGlResources()
+                } catch (_: Throwable) {
+                }
+                if (eglDisplay != null && eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    EGL14.eglMakeCurrent(
+                        eglDisplay,
+                        EGL14.EGL_NO_SURFACE,
+                        EGL14.EGL_NO_SURFACE,
+                        EGL14.EGL_NO_CONTEXT
+                    )
+                    if (eglSurface != null && eglSurface != EGL14.EGL_NO_SURFACE) {
+                        EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                    }
+                    if (eglContext != null && eglContext != EGL14.EGL_NO_CONTEXT) {
+                        EGL14.eglDestroyContext(eglDisplay, eglContext)
+                    }
+                    EGL14.eglTerminate(eglDisplay)
+                }
+            }
+        }
+
+        private fun renderCpuExportFallback(sourceBitmap: Bitmap, params: FortnoxParams): Bitmap? {
+            return try {
+                if (sourceBitmap.isRecycled) return null
+                val matrix = android.graphics.Matrix()
+                val sx = if (params.flipHorizontal) -1f else 1f
+                val sy = if (params.flipVertical) -1f else 1f
+                if (sx != 1f || sy != 1f) {
+                    matrix.postScale(sx, sy)
+                }
+                val turns = ((params.quarterTurns % 4) + 4) % 4
+                if (turns != 0) {
+                    matrix.postRotate(turns * 90f)
+                }
+                val transformed = if (!matrix.isIdentity) {
+                    Bitmap.createBitmap(sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, matrix, true)
+                } else {
+                    sourceBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                }
+                val cropL = (params.cropLeft.coerceIn(0f, 0.9f) * transformed.width).roundToInt()
+                    .coerceIn(0, max(0, transformed.width - 2))
+                val cropT = (params.cropTop.coerceIn(0f, 0.9f) * transformed.height).roundToInt()
+                    .coerceIn(0, max(0, transformed.height - 2))
+                val cropR = (params.cropRight.coerceIn(0.1f, 1f) * transformed.width).roundToInt()
+                    .coerceIn(cropL + 1, transformed.width)
+                val cropB = (params.cropBottom.coerceIn(0.1f, 1f) * transformed.height).roundToInt()
+                    .coerceIn(cropT + 1, transformed.height)
+                val cropW = max(1, cropR - cropL)
+                val cropH = max(1, cropB - cropT)
+                val photoResult = if (cropL == 0 && cropT == 0 && cropW == transformed.width && cropH == transformed.height) {
+                    transformed
+                } else {
+                    val cropped = Bitmap.createBitmap(transformed, cropL, cropT, cropW, cropH)
+                    if (transformed !== sourceBitmap && transformed !== cropped && !transformed.isRecycled) {
+                        transformed.recycle()
+                    }
+                    cropped
+                }
+                if (!params.hasGalleryFrame) {
+                    photoResult
+                } else {
+                    val layout = GeometryMath.computeFramedLayout(
+                        photoWidth = photoResult.width,
+                        photoHeight = photoResult.height,
+                        frame = params.galleryFrame,
+                        maxDimension = 4096
+                    )
+                    val framed = Bitmap.createBitmap(layout.canvasWidth, layout.canvasHeight, Bitmap.Config.ARGB_8888)
+                    framed.eraseColor(params.frameColorMode.argbInt)
+                    val canvas = Canvas(framed)
+                    val dstRect = RectF(
+                        layout.innerLeft * layout.canvasWidth,
+                        layout.innerTop * layout.canvasHeight,
+                        layout.innerRight * layout.canvasWidth,
+                        layout.innerBottom * layout.canvasHeight
+                    )
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    canvas.drawBitmap(photoResult, null, dstRect, paint)
+                    if (photoResult !== sourceBitmap && photoResult !== framed && !photoResult.isRecycled) {
+                        photoResult.recycle()
+                    }
+                    framed
+                }
+            } catch (e: Throwable) {
+                Log.e(TAG, "CPU export fallback failed", e)
+                null
+            }
+        }
+    }
+
+    private class FboTarget {
+        var fboId: Int = 0
+        var textureId: Int = 0
+        var width: Int = 0
+        var height: Int = 0
+        var isComplete: Boolean = false
+
+        fun allocate(w: Int, h: Int, preferFloat: Boolean = false): Boolean {
+            val safeW = max(16, w)
+            val safeH = max(16, h)
+            if (isComplete && fboId != 0 && textureId != 0 && width == safeW && height == safeH) {
+                return true
+            }
+            if (preferFloat && allocateInternal(safeW, safeH, useFloat = true)) {
+                return true
+            }
+            return allocateInternal(safeW, safeH, useFloat = false)
+        }
+
+        private fun allocateInternal(safeW: Int, safeH: Int, useFloat: Boolean): Boolean {
+            release()
+            width = safeW
+            height = safeH
+
+            val fbos = IntArray(1)
+            val texs = IntArray(1)
+            GLES30.glGenFramebuffers(1, fbos, 0)
+            GLES30.glGenTextures(1, texs, 0)
+            fboId = fbos[0]
+            textureId = texs[0]
+            if (fboId == 0 || textureId == 0) {
+                release()
+                return false
+            }
+
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+            val internalFmt = if (useFloat) GLES30.GL_RGBA16F else GLES30.GL_RGBA8
+            val pixelType = if (useFloat) GLES30.GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D,
+                0,
+                internalFmt,
+                width,
+                height,
+                0,
+                GLES30.GL_RGBA,
+                pixelType,
+                null
+            )
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
+            GLES30.glFramebufferTexture2D(
+                GLES30.GL_FRAMEBUFFER,
+                GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D,
+                textureId,
+                0
+            )
+            val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+
+            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) {
+                // Drain any driver error if half-float FBO is unsupported
+            }
+
+            isComplete = (status == GLES30.GL_FRAMEBUFFER_COMPLETE)
+            if (!isComplete) {
+                if (!useFloat) {
+                    Log.w(TAG, "FBO incomplete (${safeW}x${safeH}), status=$status")
+                }
+                release()
+            }
+            return isComplete
+        }
+
+        fun release() {
+            isComplete = false
+            if (textureId != 0) {
+                GLES30.glDeleteTextures(1, intArrayOf(textureId), 0)
+                textureId = 0
+            }
+            if (fboId != 0) {
+                GLES30.glDeleteFramebuffers(1, intArrayOf(fboId), 0)
+                fboId = 0
+            }
+            width = 0
+            height = 0
+        }
+    }
+
+    private class PassthroughUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uBaseTexture = GLES30.glGetUniformLocation(prog, "uBaseTexture")
+        val uHomographyMatrix = GLES30.glGetUniformLocation(prog, "uHomographyMatrix")
+        val uCropRect = GLES30.glGetUniformLocation(prog, "uCropRect")
+        val uApplyCropViewport = GLES30.glGetUniformLocation(prog, "uApplyCropViewport")
+    }
+
+    private class HalationExtractUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uSourceTex = GLES30.glGetUniformLocation(prog, "uSourceTex")
+        val uTexelSize = GLES30.glGetUniformLocation(prog, "uTexelSize")
+        val uThreshold = GLES30.glGetUniformLocation(prog, "uThreshold")
+        val uWarmth = GLES30.glGetUniformLocation(prog, "uWarmth")
+        val uBackgroundGain = GLES30.glGetUniformLocation(prog, "uBackgroundGain")
+        val uSmoothness = GLES30.glGetUniformLocation(prog, "uSmoothness")
+        val uBlueCompensation = GLES30.glGetUniformLocation(prog, "uBlueCompensation")
+        val uHalationColor = GLES30.glGetUniformLocation(prog, "uHalationColor")
+    }
+
+    private class BloomExtractUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uSourceTex = GLES30.glGetUniformLocation(prog, "uSourceTex")
+        val uTexelSize = GLES30.glGetUniformLocation(prog, "uTexelSize")
+        val uBloomThreshold = GLES30.glGetUniformLocation(prog, "uBloomThreshold")
+    }
+
+    private class SeparableBlurUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uInputTex = GLES30.glGetUniformLocation(prog, "uInputTex")
+        val uDirection = GLES30.glGetUniformLocation(prog, "uDirection")
+        val uTexelSize = GLES30.glGetUniformLocation(prog, "uTexelSize")
+        val uRadius = GLES30.glGetUniformLocation(prog, "uRadius")
+        val uIsHalationPass = GLES30.glGetUniformLocation(prog, "uIsHalationPass")
+        val uWarmth = GLES30.glGetUniformLocation(prog, "uWarmth")
+    }
+
+    private class StarburstExtractUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uSourceTex = GLES30.glGetUniformLocation(prog, "uSourceTex")
+        val uTexelSize = GLES30.glGetUniformLocation(prog, "uTexelSize")
+        val uThreshold = GLES30.glGetUniformLocation(prog, "uThreshold")
+        val uColorMode = GLES30.glGetUniformLocation(prog, "uColorMode")
+    }
+
+    private class StarburstStreakUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uInputTex = GLES30.glGetUniformLocation(prog, "uInputTex")
+        val uStepUv = GLES30.glGetUniformLocation(prog, "uStepUv")
+        val uPassPow = GLES30.glGetUniformLocation(prog, "uPassPow")
+        val uDecayBase = GLES30.glGetUniformLocation(prog, "uDecayBase")
+        val uColorMode = GLES30.glGetUniformLocation(prog, "uColorMode")
+        val uAxisPhase = GLES30.glGetUniformLocation(prog, "uAxisPhase")
+    }
+
+    private class CompositeUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uBaseTexture = GLES30.glGetUniformLocation(prog, "uBaseTexture")
+        val uHalationTexture = GLES30.glGetUniformLocation(prog, "uHalationTexture")
+        val uBloomHalfTexture = GLES30.glGetUniformLocation(prog, "uBloomHalfTexture")
+        val uBloomQuarterTexture = GLES30.glGetUniformLocation(prog, "uBloomQuarterTexture")
+        val uBloomEighthTexture = GLES30.glGetUniformLocation(prog, "uBloomEighthTexture")
+        val uStarburstTexture = GLES30.glGetUniformLocation(prog, "uStarburstTexture")
+        val uHomographyMatrix = GLES30.glGetUniformLocation(prog, "uHomographyMatrix")
+        val uCropRect = GLES30.glGetUniformLocation(prog, "uCropRect")
+        val uApplyCropViewport = GLES30.glGetUniformLocation(prog, "uApplyCropViewport")
+        val uHalationIntensity = GLES30.glGetUniformLocation(prog, "uHalationIntensity")
+        val uHalationWarmth = GLES30.glGetUniformLocation(prog, "uHalationWarmth")
+        val uHalationSmoothness = GLES30.glGetUniformLocation(prog, "uHalationSmoothness")
+        val uHalationColor = GLES30.glGetUniformLocation(prog, "uHalationColor")
+        val uBloomIntensity = GLES30.glGetUniformLocation(prog, "uBloomIntensity")
+        val uBloomSoftness = GLES30.glGetUniformLocation(prog, "uBloomSoftness")
+        val uBloomDetails = GLES30.glGetUniformLocation(prog, "uBloomDetails")
+        val uBloomSaveLights = GLES30.glGetUniformLocation(prog, "uBloomSaveLights")
+        val uBloomMode = GLES30.glGetUniformLocation(prog, "uBloomMode")
+        val uDreamMist = GLES30.glGetUniformLocation(prog, "uDreamMist")
+        val uGelFloodIntensity = GLES30.glGetUniformLocation(prog, "uGelFloodIntensity")
+        val uGelFloodAngle = GLES30.glGetUniformLocation(prog, "uGelFloodAngle")
+        val uGelFloodPalette = GLES30.glGetUniformLocation(prog, "uGelFloodPalette")
+        val uChromaticAberration = GLES30.glGetUniformLocation(prog, "uChromaticAberration")
+        val uAnamorphicStreak = GLES30.glGetUniformLocation(prog, "uAnamorphicStreak")
+        val uShutterTrail = GLES30.glGetUniformLocation(prog, "uShutterTrail")
+        val uStarburst = GLES30.glGetUniformLocation(prog, "uStarburst")
+        val uStarburstRays = GLES30.glGetUniformLocation(prog, "uStarburstRays")
+        val uStarburstLength = GLES30.glGetUniformLocation(prog, "uStarburstLength")
+        val uStarburstAngle = GLES30.glGetUniformLocation(prog, "uStarburstAngle")
+        val uStarburstThreshold = GLES30.glGetUniformLocation(prog, "uStarburstThreshold")
+        val uStarburstColorMode = GLES30.glGetUniformLocation(prog, "uStarburstColorMode")
+        val uHeliosSwirl = GLES30.glGetUniformLocation(prog, "uHeliosSwirl")
+        val uLomoAstigmatism = GLES30.glGetUniformLocation(prog, "uLomoAstigmatism")
+        val uTelecineTexture = GLES30.glGetUniformLocation(prog, "uTelecineTexture")
+        val uBleachBypass = GLES30.glGetUniformLocation(prog, "uBleachBypass")
+        val uAutochromeStarch = GLES30.glGetUniformLocation(prog, "uAutochromeStarch")
+        val uCollodionPlate = GLES30.glGetUniformLocation(prog, "uCollodionPlate")
+        val uDyeTransfer = GLES30.glGetUniformLocation(prog, "uDyeTransfer")
+        val uVhsSignal = GLES30.glGetUniformLocation(prog, "uVhsSignal")
+        val uVhsTape = GLES30.glGetUniformLocation(prog, "uVhsTape")
+        val uSpectralProfile = GLES30.glGetUniformLocation(prog, "uSpectralProfile")
+        val uEditorialOptics = GLES30.glGetUniformLocation(prog, "uEditorialOptics")
+        val uLabPrintExtra = GLES30.glGetUniformLocation(prog, "uLabPrintExtra")
+        val uAnalogPrint = GLES30.glGetUniformLocation(prog, "uAnalogPrint")
+        val uAnalogPrintModes = GLES30.glGetUniformLocation(prog, "uAnalogPrintModes")
+        val uDreamOptics = GLES30.glGetUniformLocation(prog, "uDreamOptics")
+        val uDreamLensA = GLES30.glGetUniformLocation(prog, "uDreamLensA")
+        val uDreamLensB = GLES30.glGetUniformLocation(prog, "uDreamLensB")
+        val uDreamLensC = GLES30.glGetUniformLocation(prog, "uDreamLensC")
+        val uDreamLensD = GLES30.glGetUniformLocation(prog, "uDreamLensD")
+        val uPorcelainGloss = GLES30.glGetUniformLocation(prog, "uPorcelainGloss")
+        val uStarDiffraction = GLES30.glGetUniformLocation(prog, "uStarDiffraction")
+        val uStarDiffRays = GLES30.glGetUniformLocation(prog, "uStarDiffRays")
+        val uSpectralCross = GLES30.glGetUniformLocation(prog, "uSpectralCross")
+        val uHologram = GLES30.glGetUniformLocation(prog, "uHologram")
+        val uSilkNet = GLES30.glGetUniformLocation(prog, "uSilkNet")
+        val uCcdFlash = GLES30.glGetUniformLocation(prog, "uCcdFlash")
+        val uFilmLeak = GLES30.glGetUniformLocation(prog, "uFilmLeak")
+        val uDreamcoreOptics = GLES30.glGetUniformLocation(prog, "uDreamcoreOptics")
+        val uRainyGlass = GLES30.glGetUniformLocation(prog, "uRainyGlass")
+        val uLiquidChrome = GLES30.glGetUniformLocation(prog, "uLiquidChrome")
+        val uAuraHalo = GLES30.glGetUniformLocation(prog, "uAuraHalo")
+        val uGelFloodExtra = GLES30.glGetUniformLocation(prog, "uGelFloodExtra")
+        val uEditorialFringe = GLES30.glGetUniformLocation(prog, "uEditorialFringe")
+        val uBatch11Optics = GLES30.glGetUniformLocation(prog, "uBatch11Optics")
+        val uFlashFalloff = GLES30.glGetUniformLocation(prog, "uFlashFalloff")
+        val uStarDiffExt = GLES30.glGetUniformLocation(prog, "uStarDiffExt")
+        val uFrostedGlassExt = GLES30.glGetUniformLocation(prog, "uFrostedGlassExt")
+        val uRetroPixel = GLES30.glGetUniformLocation(prog, "uRetroPixel")
+        val uCrtMonitor = GLES30.glGetUniformLocation(prog, "uCrtMonitor")
+        val uY2kLcd = GLES30.glGetUniformLocation(prog, "uY2kLcd")
+        val uPushProcess = GLES30.glGetUniformLocation(prog, "uPushProcess")
+        val uFilmRollOff = GLES30.glGetUniformLocation(prog, "uFilmRollOff")
+        val uFilmChemistry = GLES30.glGetUniformLocation(prog, "uFilmChemistry")
+        val uChannelShiftIntensity = GLES30.glGetUniformLocation(prog, "uChannelShiftIntensity")
+        val uVignette = GLES30.glGetUniformLocation(prog, "uVignette")
+        val uVignetteSize = GLES30.glGetUniformLocation(prog, "uVignetteSize")
+        val uVignetteAspectRatio = GLES30.glGetUniformLocation(prog, "uVignetteAspectRatio")
+        val uVignetteFeather = GLES30.glGetUniformLocation(prog, "uVignetteFeather")
+        val uDeveloperParams = GLES30.glGetUniformLocation(prog, "uDeveloperParams")
+        val uCompressionParams = GLES30.glGetUniformLocation(prog, "uCompressionParams")
+        val uExpandParams = GLES30.glGetUniformLocation(prog, "uExpandParams")
+        val uPrintPaperProfile = GLES30.glGetUniformLocation(prog, "uPrintPaperProfile")
+        val uPrintTonalContrast = GLES30.glGetUniformLocation(prog, "uPrintTonalContrast")
+        val uColorHeadYMC = GLES30.glGetUniformLocation(prog, "uColorHeadYMC")
+        val uColorHeadTones = GLES30.glGetUniformLocation(prog, "uColorHeadTones")
+        val uColorHeadPreserveExp = GLES30.glGetUniformLocation(prog, "uColorHeadPreserveExp")
+        val uFilterIntensity = GLES30.glGetUniformLocation(prog, "uFilterIntensity")
+        val uExposure = GLES30.glGetUniformLocation(prog, "uExposure")
+        val uBrightness = GLES30.glGetUniformLocation(prog, "uBrightness")
+        val uContrast = GLES30.glGetUniformLocation(prog, "uContrast")
+        val uClarity = GLES30.glGetUniformLocation(prog, "uClarity")
+        val uDehaze = GLES30.glGetUniformLocation(prog, "uDehaze")
+        val uDenoise = GLES30.glGetUniformLocation(prog, "uDenoise")
+        val uSharpness = GLES30.glGetUniformLocation(prog, "uSharpness")
+        val uHighlights = GLES30.glGetUniformLocation(prog, "uHighlights")
+        val uShadows = GLES30.glGetUniformLocation(prog, "uShadows")
+        val uWarmthShift = GLES30.glGetUniformLocation(prog, "uWarmthShift")
+        val uTintShift = GLES30.glGetUniformLocation(prog, "uTintShift")
+        val uSaturation = GLES30.glGetUniformLocation(prog, "uSaturation")
+        val uColorDensity = GLES30.glGetUniformLocation(prog, "uColorDensity")
+        val uSubtractiveDepth = GLES30.glGetUniformLocation(prog, "uSubtractiveDepth")
+        val uFade = GLES30.glGetUniformLocation(prog, "uFade")
+        val uShadowTint = GLES30.glGetUniformLocation(prog, "uShadowTint")
+        val uHighlightTint = GLES30.glGetUniformLocation(prog, "uHighlightTint")
+        val uSpotlightIntensity = GLES30.glGetUniformLocation(prog, "uSpotlightIntensity")
+        val uSpotlightRadius = GLES30.glGetUniformLocation(prog, "uSpotlightRadius")
+        val uSpotlightCenter = GLES30.glGetUniformLocation(prog, "uSpotlightCenter")
+        val uHasHslAdjustments = GLES30.glGetUniformLocation(prog, "uHasHslAdjustments")
+        val uHslRed = GLES30.glGetUniformLocation(prog, "uHslRed")
+        val uHslOrange = GLES30.glGetUniformLocation(prog, "uHslOrange")
+        val uHslYellow = GLES30.glGetUniformLocation(prog, "uHslYellow")
+        val uHslGreen = GLES30.glGetUniformLocation(prog, "uHslGreen")
+        val uHslCyan = GLES30.glGetUniformLocation(prog, "uHslCyan")
+        val uHslBlue = GLES30.glGetUniformLocation(prog, "uHslBlue")
+        val uHasCustomCurve = GLES30.glGetUniformLocation(prog, "uHasCustomCurve")
+        val uCurveBlack = GLES30.glGetUniformLocation(prog, "uCurveBlack")
+        val uCurveShadows = GLES30.glGetUniformLocation(prog, "uCurveShadows")
+        val uCurveMidtones = GLES30.glGetUniformLocation(prog, "uCurveMidtones")
+        val uCurveHighlights = GLES30.glGetUniformLocation(prog, "uCurveHighlights")
+        val uCurveWhite = GLES30.glGetUniformLocation(prog, "uCurveWhite")
+        val uGrainAmount = GLES30.glGetUniformLocation(prog, "uGrainAmount")
+        val uGrainSize = GLES30.glGetUniformLocation(prog, "uGrainSize")
+        val uGrainResolution = GLES30.glGetUniformLocation(prog, "uGrainResolution")
+        val uGrainShadows = GLES30.glGetUniformLocation(prog, "uGrainShadows")
+        val uGrainMidtones = GLES30.glGetUniformLocation(prog, "uGrainMidtones")
+        val uGrainHighlights = GLES30.glGetUniformLocation(prog, "uGrainHighlights")
+        val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
+        val uSeed = GLES30.glGetUniformLocation(prog, "uSeed")
+        val uResolution = GLES30.glGetUniformLocation(prog, "uResolution")
+        val uFrameResolution = GLES30.glGetUniformLocation(prog, "uFrameResolution")
+        val uSplitEnabled = GLES30.glGetUniformLocation(prog, "uSplitEnabled")
+        val uSplitPosition = GLES30.glGetUniformLocation(prog, "uSplitPosition")
+        val uDiagnosticMode = GLES30.glGetUniformLocation(prog, "uDiagnosticMode")
+    }
+
+    private class SolidMatteUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uMatteColor = GLES30.glGetUniformLocation(prog, "uMatteColor")
+    }
+
+    private class FisheyeOpticsUniforms(prog: Int) {
+        val uScale = GLES30.glGetUniformLocation(prog, "uScale")
+        val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
+        val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
+        val uSourceTex = GLES30.glGetUniformLocation(prog, "uSourceTex")
+        val uTexSize = GLES30.glGetUniformLocation(prog, "uTexSize")
+        val uCenterUv = GLES30.glGetUniformLocation(prog, "uCenterUv")
+        val uHalfSpanPx = GLES30.glGetUniformLocation(prog, "uHalfSpanPx")
+        val uStrength = GLES30.glGetUniformLocation(prog, "uStrength")
+        val uLensType = GLES30.glGetUniformLocation(prog, "uLensType")
+        val uZoom = GLES30.glGetUniformLocation(prog, "uZoom")
+        val uChroma = GLES30.glGetUniformLocation(prog, "uChroma")
+        val uVignette = GLES30.glGetUniformLocation(prog, "uVignette")
+    }
+
+    private var vaoId: Int = 0
+    private var vboId: Int = 0
+
+    private var progPassthrough: Int = 0
+    private var progSolidMatte: Int = 0
+    private var progFisheyeOptics: Int = 0
+    private var progHalationExtract: Int = 0
+    private var progBloomExtract: Int = 0
+    private var progSeparableBlur: Int = 0
+    private var progStarburstExtract: Int = 0
+    private var progStarburstStreak: Int = 0
+    private var progComposite: Int = 0
+
+    private var uPassthrough: PassthroughUniforms? = null
+    private var uSolidMatte: SolidMatteUniforms? = null
+    private var uFisheyeOptics: FisheyeOpticsUniforms? = null
+    private var uHalationExtract: HalationExtractUniforms? = null
+    private var uBloomExtract: BloomExtractUniforms? = null
+    private var uSeparableBlur: SeparableBlurUniforms? = null
+    private var uStarburstExtract: StarburstExtractUniforms? = null
+    private var uStarburstStreak: StarburstStreakUniforms? = null
+    private var uComposite: CompositeUniforms? = null
+
+    private var sourceTextureId: Int = 0
+    private var uploadedBitmapGenerationId: Int = -1
+    private var uploadedBitmapRefHash: Int = 0
+    private var imageWidth: Int = 1
+    private var imageHeight: Int = 1
+
+    private var viewportWidth: Int = 1
+    private var viewportHeight: Int = 1
+
+    private val fboFisheye = FboTarget()
+    private val fboHalationA = FboTarget()
+    private val fboHalationB = FboTarget()
+    private val fboBloomHalfA = FboTarget()
+    private val fboBloomHalfB = FboTarget()
+    private val fboBloomQuarterA = FboTarget()
+    private val fboBloomQuarterB = FboTarget()
+    private val fboBloomEighthA = FboTarget()
+    private val fboBloomEighthB = FboTarget()
+    private val fboStarSource = FboTarget()
+    private val fboStarPing = FboTarget()
+    private val fboStarPong = FboTarget()
+    private val fboStarAcc = FboTarget()
+    private var fboSourceWidth: Int = 0
+    private var fboSourceHeight: Int = 0
+    private var sourceTextureGeneration: Int = 0
+    private var fisheyeOutputGeneration: Int = 0
+
+    private data class FisheyeCacheKey(
+        val texGen: Int,
+        val fboW: Int,
+        val fboH: Int,
+        val centerU: Float,
+        val centerV: Float,
+        val halfSpanX: Float,
+        val halfSpanY: Float,
+        val strength: Float,
+        val lensCode: Int,
+        val zoom: Float,
+        val chroma: Float,
+        val vignette: Float
+    )
+
+    private data class HalationCacheKey(
+        val texGen: Int,
+        val fboW: Int,
+        val fboH: Int,
+        val threshold: Float,
+        val radius: Float,
+        val warmth: Float,
+        val backgroundGain: Float,
+        val smoothness: Float,
+        val blueCompensation: Float,
+        val colorR: Float,
+        val colorG: Float,
+        val colorB: Float
+    )
+
+    private data class BloomCacheKey(
+        val texGen: Int,
+        val fboW: Int,
+        val fboH: Int,
+        val effectiveThreshold: Float,
+        val radius: Float
+    )
+
+    private data class StarburstCacheKey(
+        val texGen: Int,
+        val fboW: Int,
+        val fboH: Int,
+        val threshold: Float,
+        val length: Float,
+        val angle: Float,
+        val rays: Int,
+        val colorCode: Int,
+        val quarterTurns: Int,
+        val flipH: Boolean,
+        val flipV: Boolean,
+        val straighten: Float,
+        val vPersp: Float,
+        val hPersp: Float
+    )
+
+    private var lastFisheyeKey: FisheyeCacheKey? = null
+    private var lastHalationKey: HalationCacheKey? = null
+    private var lastBloomKey: BloomCacheKey? = null
+    private var lastStarburstKey: StarburstCacheKey? = null
+
+    private val stateLock = Any()
+    private var lastSourceBitmap: Bitmap? = null
+    private var pendingBitmap: Bitmap? = null
+    private var currentParams: FortnoxParams = FortnoxParams()
+
+    @Volatile
+    var onFrameRenderedListener: ((Boolean) -> Unit)? = null
+
+    fun setBitmap(bitmap: Bitmap) {
+        synchronized(stateLock) {
+            lastSourceBitmap = bitmap
+            val refHash = System.identityHashCode(bitmap)
+            val genId = bitmap.generationId
+            if (refHash != uploadedBitmapRefHash || genId != uploadedBitmapGenerationId || sourceTextureId == 0) {
+                pendingBitmap = bitmap
+            }
+        }
+    }
+
+    fun updateParams(params: FortnoxParams) {
+        synchronized(stateLock) {
+            currentParams = params
+        }
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: KhronosEGLConfig?) {
+        GLES30.glClearColor(0.035f, 0.035f, 0.045f, 1.0f)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        initGlResources()
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        viewportWidth = max(1, width)
+        viewportHeight = max(1, height)
+        GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        val bitmapToUpload: Bitmap?
+        val paramsSnapshot: FortnoxParams
+        synchronized(stateLock) {
+            if (pendingBitmap == null && sourceTextureId == 0) {
+                val retained = lastSourceBitmap
+                if (retained != null && !retained.isRecycled) {
+                    pendingBitmap = retained
+                }
+            }
+            bitmapToUpload = pendingBitmap
+            pendingBitmap = null
+            paramsSnapshot = currentParams
+        }
+
+        if (bitmapToUpload != null && !bitmapToUpload.isRecycled) {
+            uploadSourceTexture(bitmapToUpload)
+        }
+
+        if (sourceTextureId == 0) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            return
+        }
+
+        val showGalleryFrame = paramsSnapshot.hasGalleryFrame && !paramsSnapshot.isGeometryEditActive
+        val rendered = if (showGalleryFrame) {
+            val swappedAxes = ((paramsSnapshot.quarterTurns % 2) + 2) % 2 != 0
+            val baseW = if (swappedAxes) imageHeight else imageWidth
+            val baseH = if (swappedAxes) imageWidth else imageHeight
+            val croppedW = max(1, (baseW * (paramsSnapshot.cropRight - paramsSnapshot.cropLeft).coerceIn(0.1f, 1f)).roundToInt())
+            val croppedH = max(1, (baseH * (paramsSnapshot.cropBottom - paramsSnapshot.cropTop).coerceIn(0.1f, 1f)).roundToInt())
+            val framedLayout = GeometryMath.computeFramedLayout(
+                photoWidth = croppedW,
+                photoHeight = croppedH,
+                frame = paramsSnapshot.galleryFrame
+            )
+            val (outerFitX, outerFitY) = GeometryMath.computeViewportQuadScaleForCanvas(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                canvasWidth = framedLayout.canvasWidth,
+                canvasHeight = framedLayout.canvasHeight
+            )
+            val outerScaleX = outerFitX * paramsSnapshot.zoom
+            val outerScaleY = outerFitY * paramsSnapshot.zoom
+
+            val innerScaleX = outerScaleX * (framedLayout.innerRight - framedLayout.innerLeft)
+            val innerScaleY = outerScaleY * (framedLayout.innerBottom - framedLayout.innerTop)
+            val innerCx = (framedLayout.innerLeft + framedLayout.innerRight) * 0.5f
+            val innerCy = (framedLayout.innerTop + framedLayout.innerBottom) * 0.5f
+            // Screen viewport uses flipFinalY = true, where NDC +1 is visual TOP
+            val innerTransX = paramsSnapshot.panX + (innerCx * 2.0f - 1.0f) * outerScaleX
+            val innerTransY = paramsSnapshot.panY + (1.0f - innerCy * 2.0f) * outerScaleY
+
+            drawSolidMatteQuad(
+                outputFboId = 0,
+                outputWidth = viewportWidth,
+                outputHeight = viewportHeight,
+                quadScaleX = outerScaleX,
+                quadScaleY = outerScaleY,
+                quadTransX = paramsSnapshot.panX,
+                quadTransY = paramsSnapshot.panY,
+                color = paramsSnapshot.frameColorMode,
+                clearFirst = true
+            )
+            executePipeline(
+                outputFboId = 0,
+                outputWidth = viewportWidth,
+                outputHeight = viewportHeight,
+                quadScaleX = innerScaleX,
+                quadScaleY = innerScaleY,
+                quadTransX = innerTransX,
+                quadTransY = innerTransY,
+                flipFinalY = true,
+                params = paramsSnapshot,
+                clearOutput = false
+            )
+        } else {
+            val (fitScaleX, fitScaleY) = GeometryMath.computeViewportQuadScale(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                imageWidth = imageWidth,
+                imageHeight = imageHeight,
+                quarterTurns = paramsSnapshot.quarterTurns,
+                isGeometryEditActive = paramsSnapshot.isGeometryEditActive,
+                cropLeft = paramsSnapshot.cropLeft,
+                cropTop = paramsSnapshot.cropTop,
+                cropRight = paramsSnapshot.cropRight,
+                cropBottom = paramsSnapshot.cropBottom
+            )
+
+            val finalScaleX = fitScaleX * paramsSnapshot.zoom
+            val finalScaleY = fitScaleY * paramsSnapshot.zoom
+
+            executePipeline(
+                outputFboId = 0,
+                outputWidth = viewportWidth,
+                outputHeight = viewportHeight,
+                quadScaleX = finalScaleX,
+                quadScaleY = finalScaleY,
+                quadTransX = paramsSnapshot.panX,
+                quadTransY = paramsSnapshot.panY,
+                flipFinalY = true,
+                params = paramsSnapshot,
+                clearOutput = true
+            )
+        }
+        onFrameRenderedListener?.invoke(rendered)
+    }
+
+    internal fun initGlResources() {
+        releaseGlResources()
+        drainGlErrors()
+
+        progPassthrough = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.PASSTHROUGH_FRAG)
+        progSolidMatte = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.SOLID_MATTE_FRAG)
+        progFisheyeOptics = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.FISHEYE_OPTICS_FRAG)
+        progHalationExtract = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.HALATION_EXTRACT_FRAG)
+        progBloomExtract = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.BLOOM_EXTRACT_FRAG)
+        progSeparableBlur = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.SEPARABLE_BLUR_FRAG)
+        progStarburstExtract = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.STARBURST_EXTRACT_FRAG)
+        progStarburstStreak = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.STARBURST_STREAK_FRAG)
+        progComposite = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.COMPOSITE_GRAIN_FRAG)
+
+        uPassthrough = if (progPassthrough != 0) PassthroughUniforms(progPassthrough) else null
+        uSolidMatte = if (progSolidMatte != 0) SolidMatteUniforms(progSolidMatte) else null
+        uFisheyeOptics = if (progFisheyeOptics != 0) FisheyeOpticsUniforms(progFisheyeOptics) else null
+        uHalationExtract = if (progHalationExtract != 0) HalationExtractUniforms(progHalationExtract) else null
+        uBloomExtract = if (progBloomExtract != 0) BloomExtractUniforms(progBloomExtract) else null
+        uSeparableBlur = if (progSeparableBlur != 0) SeparableBlurUniforms(progSeparableBlur) else null
+        uStarburstExtract = if (progStarburstExtract != 0) StarburstExtractUniforms(progStarburstExtract) else null
+        uStarburstStreak = if (progStarburstStreak != 0) StarburstStreakUniforms(progStarburstStreak) else null
+        uComposite = if (progComposite != 0) CompositeUniforms(progComposite) else null
+
+        val vaos = IntArray(1)
+        val vbos = IntArray(1)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        GLES30.glGenBuffers(1, vbos, 0)
+        vaoId = vaos[0]
+        vboId = vbos[0]
+
+        val vertexBuffer: FloatBuffer = ByteBuffer
+            .allocateDirect(FULLSCREEN_QUAD_DATA.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .apply {
+                put(FULLSCREEN_QUAD_DATA)
+                position(0)
+            }
+
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+        GLES30.glBufferData(
+            GLES30.GL_ARRAY_BUFFER,
+            FULLSCREEN_QUAD_DATA.size * 4,
+            vertexBuffer,
+            GLES30.GL_STATIC_DRAW
+        )
+
+        val stride = 4 * 4
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, stride, 0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, stride, 2 * 4)
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glBindVertexArray(0)
+
+        synchronized(stateLock) {
+            val retained = lastSourceBitmap
+            if (retained != null && !retained.isRecycled) {
+                pendingBitmap = retained
+            }
+        }
+    }
+
+    internal fun uploadSourceTexture(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            return false
+        }
+        drainGlErrors()
+
+        val maxTexSizeBuf = IntArray(1)
+        GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexSizeBuf, 0)
+        val maxGpuDim = max(1024, maxTexSizeBuf[0].takeIf { it > 0 } ?: 4096)
+
+        var uploadBitmap = bitmap
+        var temporaryCopy: Bitmap? = null
+        try {
+            if (bitmap.width > maxGpuDim || bitmap.height > maxGpuDim) {
+                val scale = maxGpuDim.toFloat() / max(bitmap.width, bitmap.height).toFloat()
+                val scaledW = max(16, (bitmap.width * scale).roundToInt())
+                val scaledH = max(16, (bitmap.height * scale).roundToInt())
+                val scaled = Bitmap.createScaledBitmap(bitmap, scaledW, scaledH, true)
+                if (scaled !== bitmap) {
+                    temporaryCopy = scaled
+                    uploadBitmap = scaled
+                }
+            }
+            if (uploadBitmap.config != Bitmap.Config.ARGB_8888) {
+                val converted = uploadBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                if (converted != null) {
+                    if (temporaryCopy != null && temporaryCopy !== bitmap && !temporaryCopy.isRecycled) {
+                        temporaryCopy.recycle()
+                    }
+                    temporaryCopy = converted
+                    uploadBitmap = converted
+                }
+            }
+
+            if (sourceTextureId == 0) {
+                val texs = IntArray(1)
+                GLES30.glGenTextures(1, texs, 0)
+                sourceTextureId = texs[0]
+            }
+            if (sourceTextureId == 0) {
+                return false
+            }
+
+            imageWidth = max(1, bitmap.width)
+            imageHeight = max(1, bitmap.height)
+            uploadedBitmapRefHash = System.identityHashCode(bitmap)
+            uploadedBitmapGenerationId = bitmap.generationId
+
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sourceTextureId)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, uploadBitmap, 0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+
+            val uploadError = drainGlErrors()
+            if (uploadError != GLES30.GL_NO_ERROR) {
+                Log.e(TAG, "GL error uploading source texture: $uploadError")
+                return false
+            }
+            sourceTextureGeneration++
+            lastFisheyeKey = null
+            lastHalationKey = null
+            lastBloomKey = null
+            lastStarburstKey = null
+            return true
+        } catch (t: Throwable) {
+            Log.e(TAG, "Exception uploading source texture", t)
+            return false
+        } finally {
+            if (temporaryCopy != null && temporaryCopy !== bitmap && !temporaryCopy.isRecycled) {
+                temporaryCopy.recycle()
+            }
+        }
+    }
+
+    internal fun allocateFboChains(srcW: Int, srcH: Int) {
+        ensureHalationFbo(srcW, srcH)
+        ensureBloomFbo(srcW, srcH)
+    }
+
+    private fun ensureHalationFbo(srcW: Int, srcH: Int): Boolean {
+        val maxFboDim = 1600
+        val scale = if (max(srcW, srcH) > maxFboDim) {
+            maxFboDim.toFloat() / max(srcW, srcH).toFloat()
+        } else {
+            1.0f
+        }
+        val halfW = max(64, (srcW * scale * 0.50f).toInt())
+        val halfH = max(64, (srcH * scale * 0.50f).toInt())
+        if (fboHalationA.isComplete && fboHalationB.isComplete &&
+            fboHalationA.width == halfW && fboHalationA.height == halfH
+        ) {
+            return true
+        }
+        fboSourceWidth = max(1, srcW)
+        fboSourceHeight = max(1, srcH)
+        lastHalationKey = null
+        val ok = fboHalationA.allocate(halfW, halfH) && fboHalationB.allocate(halfW, halfH)
+        drainGlErrors()
+        return ok
+    }
+
+    private fun ensureBloomFbo(srcW: Int, srcH: Int): Boolean {
+        val maxFboDim = 1600
+        val scale = if (max(srcW, srcH) > maxFboDim) {
+            maxFboDim.toFloat() / max(srcW, srcH).toFloat()
+        } else {
+            1.0f
+        }
+        val halfW = max(64, (srcW * scale * 0.50f).toInt())
+        val halfH = max(64, (srcH * scale * 0.50f).toInt())
+        val quarterW = max(48, (halfW * 0.50f).toInt())
+        val quarterH = max(48, (halfH * 0.50f).toInt())
+        val eighthW = max(32, (quarterW * 0.46f).toInt())
+        val eighthH = max(32, (quarterH * 0.46f).toInt())
+        if (fboBloomHalfA.isComplete && fboBloomHalfB.isComplete &&
+            fboBloomQuarterA.isComplete && fboBloomQuarterB.isComplete &&
+            fboBloomEighthA.isComplete && fboBloomEighthB.isComplete &&
+            fboBloomHalfA.width == halfW && fboBloomHalfA.height == halfH
+        ) {
+            return true
+        }
+        fboSourceWidth = max(1, srcW)
+        fboSourceHeight = max(1, srcH)
+        lastBloomKey = null
+        val ok = fboBloomHalfA.allocate(halfW, halfH) &&
+            fboBloomHalfB.allocate(halfW, halfH) &&
+            fboBloomQuarterA.allocate(quarterW, quarterH) &&
+            fboBloomQuarterB.allocate(quarterW, quarterH) &&
+            fboBloomEighthA.allocate(eighthW, eighthH) &&
+            fboBloomEighthB.allocate(eighthW, eighthH)
+        drainGlErrors()
+        return ok
+    }
+
+    private fun ensureStarburstFboChains(srcW: Int, srcH: Int): Boolean {
+        val maxFboDim = 1600
+        val scale = if (max(srcW, srcH) > maxFboDim) {
+            maxFboDim.toFloat() / max(srcW, srcH).toFloat()
+        } else {
+            1.0f
+        }
+        val halfW = max(64, (srcW * scale * 0.5f).toInt())
+        val halfH = max(64, (srcH * scale * 0.5f).toInt())
+        if (fboStarSource.isComplete && fboStarPing.isComplete &&
+            fboStarPong.isComplete && fboStarAcc.isComplete &&
+            fboStarSource.width == halfW && fboStarSource.height == halfH
+        ) {
+            return true
+        }
+        val ok = fboStarSource.allocate(halfW, halfH, preferFloat = true) &&
+            fboStarPing.allocate(halfW, halfH, preferFloat = true) &&
+            fboStarPong.allocate(halfW, halfH, preferFloat = true) &&
+            fboStarAcc.allocate(halfW, halfH, preferFloat = true)
+        drainGlErrors()
+        return ok
+    }
+
+    /**
+     * Runs an 8-axis isotropic Gaussian blur (0°/90° cardinal pass followed by 45°/135° diagonal pass)
+     * ping-ponging between targetA and targetB so that the output in targetA is 100% circular.
+     */
+    private fun runIsotropicBlurStages(
+        blurU: SeparableBlurUniforms,
+        targetA: FboTarget,
+        targetB: FboTarget,
+        initialSourceTexId: Int,
+        cardinalRadius: Float,
+        diagonalRadius: Float
+    ) {
+        GLES30.glViewport(0, 0, targetA.width, targetA.height)
+        GLES30.glUniform2f(
+            blurU.uTexelSize,
+            1.0f / targetA.width.toFloat(),
+            1.0f / targetA.height.toFloat()
+        )
+
+        // Stage 1: Cardinal 0° (Horizontal) and 90° (Vertical)
+        GLES30.glUniform1f(blurU.uRadius, cardinalRadius)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetB.fboId)
+        bindTextureUnit(blurU.uInputTex, 0, initialSourceTexId)
+        GLES30.glUniform2f(blurU.uDirection, 1.0f, 0.0f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetA.fboId)
+        bindTextureUnit(blurU.uInputTex, 0, targetB.textureId)
+        GLES30.glUniform2f(blurU.uDirection, 0.0f, 1.0f)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        // Stage 2: Rotated 45° (+1/+1) and 135° (-1/+1) Diagonals — eliminates Cartesian square anisotropy
+        GLES30.glUniform1f(blurU.uRadius, diagonalRadius)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetB.fboId)
+        bindTextureUnit(blurU.uInputTex, 0, targetA.textureId)
+        GLES30.glUniform2f(blurU.uDirection, INV_SQRT2, INV_SQRT2)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetA.fboId)
+        bindTextureUnit(blurU.uInputTex, 0, targetB.textureId)
+        GLES30.glUniform2f(blurU.uDirection, -INV_SQRT2, INV_SQRT2)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    private fun drawSolidMatteQuad(
+        outputFboId: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        quadScaleX: Float,
+        quadScaleY: Float,
+        quadTransX: Float,
+        quadTransY: Float,
+        color: GalleryFrameColor,
+        clearFirst: Boolean = true
+    ) {
+        if (progSolidMatte == 0 || uSolidMatte == null) {
+            progSolidMatte = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.SOLID_MATTE_FRAG)
+            uSolidMatte = if (progSolidMatte != 0) SolidMatteUniforms(progSolidMatte) else null
+        }
+        val matteU = uSolidMatte ?: return
+        if (progSolidMatte == 0 || vaoId == 0) return
+
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
+        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        if (clearFirst) {
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        }
+        GLES30.glUseProgram(progSolidMatte)
+        GLES30.glUniform2f(matteU.uScale, quadScaleX, quadScaleY)
+        GLES30.glUniform2f(matteU.uTranslation, quadTransX, quadTransY)
+        GLES30.glUniform1f(matteU.uFlipY, 0.0f)
+        GLES30.glUniform3f(matteU.uMatteColor, color.glR, color.glG, color.glB)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        GLES30.glBindVertexArray(0)
+        GLES30.glUseProgram(0)
+    }
+
+    private fun applyHomographyCpu(h: FloatArray, u: Float, v: Float): Pair<Float, Float> {
+        val cx = u - 0.5f
+        val cy = v - 0.5f
+        val px = h[0] * cx + h[3] * cy + h[6]
+        val py = h[1] * cx + h[4] * cy + h[7]
+        val pw = h[2] * cx + h[5] * cy + h[8]
+        val safeW = if (abs(pw) < 1e-4f) 1e-4f else pw
+        return ((px / safeW) + 0.5f) to ((py / safeW) + 0.5f)
+    }
+
+    private fun runFisheyePass(
+        params: FortnoxParams,
+        homography: FloatArray,
+        checkGlErrors: Boolean
+    ): Pair<Int, Int>? {
+        if (!params.hasFisheyeActive) return null
+        if (progFisheyeOptics == 0 || uFisheyeOptics == null) {
+            progFisheyeOptics = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.FISHEYE_OPTICS_FRAG)
+            uFisheyeOptics = if (progFisheyeOptics != 0) FisheyeOpticsUniforms(progFisheyeOptics) else null
+        }
+        val fishU = uFisheyeOptics ?: return null
+        if (progFisheyeOptics == 0 || vaoId == 0 || sourceTextureId == 0) return null
+
+        if (!fboFisheye.allocate(imageWidth, imageHeight)) return null
+
+        val useCrop = !params.isGeometryEditActive
+        val cLeft = if (useCrop) params.cropLeft else 0f
+        val cTop = if (useCrop) params.cropTop else 0f
+        val cRight = if (useCrop) params.cropRight else 1f
+        val cBottom = if (useCrop) params.cropBottom else 1f
+        val cropCx = (cLeft + cRight) * 0.5f
+        val cropCy = (cTop + cBottom) * 0.5f
+
+        val (centerU, centerV) = applyHomographyCpu(homography, cropCx, cropCy)
+        val (rightU, rightV) = applyHomographyCpu(homography, cRight, cropCy)
+        val (bottomU, bottomV) = applyHomographyCpu(homography, cropCx, cBottom)
+
+        val halfSpanX = hypot(
+            (rightU - centerU) * imageWidth.toFloat(),
+            (rightV - centerV) * imageHeight.toFloat()
+        ).coerceAtLeast(8f)
+        val halfSpanY = hypot(
+            (bottomU - centerU) * imageWidth.toFloat(),
+            (bottomV - centerV) * imageHeight.toFloat()
+        ).coerceAtLeast(8f)
+
+        val cacheKey = FisheyeCacheKey(
+            texGen = sourceTextureGeneration,
+            fboW = fboFisheye.width,
+            fboH = fboFisheye.height,
+            centerU = centerU,
+            centerV = centerV,
+            halfSpanX = halfSpanX,
+            halfSpanY = halfSpanY,
+            strength = params.fisheyeStrength,
+            lensCode = params.fisheyeLensType.shaderCode,
+            zoom = params.fisheyeZoom,
+            chroma = params.fisheyeChroma,
+            vignette = params.fisheyeVignette
+        )
+
+        if (cacheKey != lastFisheyeKey) {
+            GLES30.glBindVertexArray(vaoId)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboFisheye.fboId)
+            GLES30.glViewport(0, 0, fboFisheye.width, fboFisheye.height)
+            GLES30.glUseProgram(progFisheyeOptics)
+            GLES30.glUniform2f(fishU.uScale, 1.0f, 1.0f)
+            GLES30.glUniform2f(fishU.uTranslation, 0.0f, 0.0f)
+            GLES30.glUniform1f(fishU.uFlipY, 0.0f)
+            bindTextureUnit(fishU.uSourceTex, 0, sourceTextureId)
+            GLES30.glUniform2f(fishU.uTexSize, imageWidth.toFloat(), imageHeight.toFloat())
+            GLES30.glUniform2f(fishU.uCenterUv, centerU, centerV)
+            GLES30.glUniform2f(fishU.uHalfSpanPx, halfSpanX, halfSpanY)
+            GLES30.glUniform1f(fishU.uStrength, params.fisheyeStrength)
+            GLES30.glUniform1i(fishU.uLensType, params.fisheyeLensType.shaderCode)
+            GLES30.glUniform1f(fishU.uZoom, params.fisheyeZoom)
+            GLES30.glUniform1f(fishU.uChroma, params.fisheyeChroma)
+            GLES30.glUniform1f(fishU.uVignette, params.fisheyeVignette)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            GLES30.glBindVertexArray(0)
+            GLES30.glUseProgram(0)
+
+            if (checkGlErrors && drainGlErrors() != GLES30.GL_NO_ERROR) {
+                lastFisheyeKey = null
+                return null
+            }
+            lastFisheyeKey = cacheKey
+            fisheyeOutputGeneration++
+        }
+
+        val combinedGen = sourceTextureGeneration * 10007 + fisheyeOutputGeneration
+        return fboFisheye.textureId to combinedGen
+    }
+
+    private fun drawPassthrough(
+        outputFboId: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        quadScaleX: Float,
+        quadScaleY: Float,
+        quadTransX: Float,
+        quadTransY: Float,
+        flipFinalY: Boolean,
+        homography: FloatArray,
+        params: FortnoxParams,
+        inputTextureId: Int = sourceTextureId,
+        clearOutput: Boolean = true
+    ): Boolean {
+        if (progPassthrough == 0 || uPassthrough == null) {
+            progPassthrough = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.PASSTHROUGH_FRAG)
+            uPassthrough = if (progPassthrough != 0) PassthroughUniforms(progPassthrough) else null
+        }
+        val passU = uPassthrough ?: return false
+        if (progPassthrough == 0 || vaoId == 0 || inputTextureId == 0) return false
+
+        val checkGlErrors = outputFboId != 0
+        if (checkGlErrors) drainGlErrors()
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
+        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        if (clearOutput) {
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        }
+
+        GLES30.glUseProgram(progPassthrough)
+        GLES30.glUniform2f(passU.uScale, quadScaleX, quadScaleY)
+        GLES30.glUniform2f(passU.uTranslation, quadTransX, quadTransY)
+        GLES30.glUniform1f(passU.uFlipY, if (flipFinalY) 1.0f else 0.0f)
+        bindTextureUnit(passU.uBaseTexture, 0, inputTextureId)
+        GLES30.glUniformMatrix3fv(passU.uHomographyMatrix, 1, false, homography, 0)
+        GLES30.glUniform4f(
+            passU.uCropRect,
+            params.cropLeft,
+            params.cropTop,
+            params.cropRight,
+            params.cropBottom
+        )
+        GLES30.glUniform1i(passU.uApplyCropViewport, if (params.isGeometryEditActive) 0 else 1)
+
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        GLES30.glBindVertexArray(0)
+        GLES30.glUseProgram(0)
+
+        return if (checkGlErrors) drainGlErrors() == GLES30.GL_NO_ERROR else true
+    }
+
+    internal fun executePipeline(
+        outputFboId: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        quadScaleX: Float,
+        quadScaleY: Float,
+        quadTransX: Float,
+        quadTransY: Float,
+        flipFinalY: Boolean,
+        params: FortnoxParams,
+        clearOutput: Boolean = true
+    ): Boolean {
+        if (vaoId == 0 || sourceTextureId == 0) return false
+        val checkGlErrors = outputFboId != 0
+        if (checkGlErrors) drainGlErrors()
+
+        val imgAspect = imageWidth.toFloat() / imageHeight.toFloat().coerceAtLeast(1f)
+        val homography = GeometryMath.buildUvHomographyMatrix(
+            aspectRatio = imgAspect,
+            straightenDegrees = params.straightenDegrees,
+            verticalPerspective = params.verticalPerspective,
+            horizontalPerspective = params.horizontalPerspective,
+            quarterTurns = params.quarterTurns,
+            flipHorizontal = params.flipHorizontal,
+            flipVertical = params.flipVertical,
+            autoTrimBlackBorders = true
+        )
+
+        val isHoldingPureOriginal = params.isSplitEnabled && params.splitPosition >= 0.995f
+        val fisheyeResult = if (!isHoldingPureOriginal && params.hasFisheyeActive) {
+            runFisheyePass(params, homography, checkGlErrors)
+        } else {
+            null
+        }
+        val effectiveSourceTexId = fisheyeResult?.first ?: sourceTextureId
+        val effectiveSourceGen = fisheyeResult?.second ?: sourceTextureGeneration
+
+        // Guaranteed clean 1:1 passthrough on "Оригинал" or when no color/effect adjustments are active
+        if (!params.requiresCompositePipeline()) {
+            return drawPassthrough(
+                outputFboId = outputFboId,
+                outputWidth = outputWidth,
+                outputHeight = outputHeight,
+                quadScaleX = quadScaleX,
+                quadScaleY = quadScaleY,
+                quadTransX = quadTransX,
+                quadTransY = quadTransY,
+                flipFinalY = flipFinalY,
+                homography = homography,
+                params = params,
+                inputTextureId = effectiveSourceTexId,
+                clearOutput = clearOutput
+            )
+        }
+
+        val compU = uComposite
+        if (progComposite == 0 || compU == null) {
+            Log.w(TAG, "Composite shader unavailable; rolling back to clean passthrough frame")
+            return drawPassthrough(
+                outputFboId, outputWidth, outputHeight,
+                quadScaleX, quadScaleY, quadTransX, quadTransY,
+                flipFinalY, homography, params,
+                inputTextureId = effectiveSourceTexId,
+                clearOutput = clearOutput
+            )
+        }
+
+        GLES30.glBindVertexArray(vaoId)
+
+        val halColor = params.halationColorMode
+        // Normalize extraction texel step to 1800px reference so edge detection & pre-filtering match 1:1 on 4K export
+        val resScale = (max(imageWidth, imageHeight).toFloat() / 1800.0f).coerceIn(0.45f, 3.5f)
+        val srcTexelW = (1.0f / imageWidth.toFloat().coerceAtLeast(1f)) * resScale
+        val srcTexelH = (1.0f / imageHeight.toFloat().coerceAtLeast(1f)) * resScale
+
+        var effHalIntensity = if (params.bypassHalation) 0.0f else params.halationIntensity
+        var effBloomIntensity = if (params.bypassBloom) 0.0f else params.bloomIntensity
+        var effDreamMist = if (params.bypassBloom) 0.0f else params.dreamMist
+        var effGelFloodIntensity = if (params.bypassBloom) 0.0f else params.gelFloodIntensity
+        val effFilterIntensity = if (params.bypassFilmProfile) 0.0f else params.filterIntensity
+        val effPushProcess = if (params.bypassFilmProfile) 0.0f else params.pushProcess
+        val effChannelShift = if (params.bypassFilmProfile) 0.0f else params.channelShiftIntensity
+        val effFilmRollOff = if (params.bypassCompression) 0.0f else params.filmRollOff
+        val effVignette = if (params.bypassVignette) 0.0f else params.vignette
+        val effGrainAmount = if (params.bypassGrain) 0.0f else params.grainAmount
+        var effAnamorphicStreak = params.anamorphicStreak
+        val effTelecineTexture = params.telecineTexture
+        var effBleachBypass = params.bleachBypass
+        var effAutochromeStarch = params.autochromeStarch
+        var effCollodionPlate = params.collodionPlate
+        var effDyeTransfer = params.dyeTransfer
+        var effClarity = params.clarity
+        var effSpotlightIntensity = params.spotlightIntensity
+        var effShutterTrail = params.shutterTrail
+        var effEdgeGlowIntensity = params.edgeGlowIntensity
+        var effVerticalPrismFlare = params.verticalPrismFlare
+        var effSoftFocusDiffusion = params.softFocusDiffusion
+        var effAuraHaloIntensity = if (params.bypassHalation) 0.0f else params.auraHaloIntensity
+        var effVaselineVeil = params.vaselineVeil
+        val effGrainChroma = if (params.bypassGrain) 0.0f else params.grainChroma
+        var effOrtonSpillIntensity = if (params.bypassBloom) 0.0f else params.ortonSpillIntensity
+        val effRisoMisregistration = params.risoMisregistration
+        val effFlashFalloff = params.flashFalloff
+        val effStepPrintGhost = params.stepPrintGhost
+        val effVerticalGlassStreak = params.verticalGlassStreak
+        var effCausticGlint = params.causticGlint
+        val effRetroPixelIntensity = params.retroPixelIntensity
+        var effCrtIntensity = params.crtIntensity
+        val effY2kLcdIntensity = params.y2kLcdIntensity
+        var effDiagnosticMode = params.diagnosticMode
+
+        val needOpticalChemFbo = effChannelShift > 0.005f && params.filmChemistry > 1.45f && params.filmChemistry < 1.63f
+
+        val needHalationPass = effHalIntensity > 0.002f ||
+            needOpticalChemFbo ||
+            effDiagnosticMode == 1
+
+        val needBloomPass = effBloomIntensity > 0.002f ||
+            effDreamMist > 0.002f ||
+            effGelFloodIntensity > 0.002f ||
+            effEdgeGlowIntensity > 0.002f ||
+            effVerticalPrismFlare > 0.002f ||
+            effSoftFocusDiffusion > 0.002f ||
+            effAuraHaloIntensity > 0.002f ||
+            params.spectralFringeIntensity > 0.002f ||
+            effVaselineVeil > 0.002f ||
+            effOrtonSpillIntensity > 0.002f ||
+            effCausticGlint > 0.002f ||
+            effCrtIntensity > 0.002f ||
+            params.frostedGlass > 0.002f ||
+            params.rainyGlassIntensity > 0.002f ||
+            params.liquidChromeIntensity > 0.002f ||
+            params.haloPrism > 0.002f ||
+            params.spectralPrism > 0.002f ||
+            params.porcelainGloss > 0.002f ||
+            params.hologramIntensity > 0.002f ||
+            params.silkNetIntensity > 0.002f ||
+            params.dreamcorePrismIntensity > 0.002f ||
+            params.dreamcoreAuraIntensity > 0.002f ||
+            params.starDiffIntensity > 0.002f ||
+            effBleachBypass > 0.002f ||
+            effAutochromeStarch > 0.002f ||
+            effCollodionPlate > 0.002f ||
+            effDyeTransfer > 0.002f ||
+            kotlin.math.abs(effClarity) > 0.005f ||
+            effSpotlightIntensity > 0.005f ||
+            effShutterTrail > 0.002f ||
+            effAnamorphicStreak > 0.002f ||
+            needOpticalChemFbo ||
+            effDiagnosticMode == 2
+
+        var halationReady = false
+        val halExt = uHalationExtract
+        val blurU = uSeparableBlur
+        if (needHalationPass &&
+            progHalationExtract != 0 && halExt != null &&
+            progSeparableBlur != 0 && blurU != null &&
+            ensureHalationFbo(imageWidth, imageHeight)
+        ) {
+            val halKey = HalationCacheKey(
+                texGen = effectiveSourceGen,
+                fboW = fboHalationA.width,
+                fboH = fboHalationA.height,
+                threshold = params.halationThreshold,
+                radius = params.halationRadius,
+                warmth = params.halationWarmth,
+                backgroundGain = params.halationBackgroundGain,
+                smoothness = params.halationSmoothness,
+                blueCompensation = params.halationBlueCompensation,
+                colorR = halColor.r,
+                colorG = halColor.g,
+                colorB = halColor.b
+            )
+            if (lastHalationKey == halKey && !checkGlErrors) {
+                halationReady = true
+            } else {
+                // =========================================================================
+                // 1. HALATION PASS A: Edge-Aware Specular Highlight Extraction
+                // =========================================================================
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboHalationA.fboId)
+                GLES30.glViewport(0, 0, fboHalationA.width, fboHalationA.height)
+                GLES30.glUseProgram(progHalationExtract)
+                GLES30.glUniform2f(halExt.uScale, 1f, 1f)
+                GLES30.glUniform2f(halExt.uTranslation, 0f, 0f)
+                GLES30.glUniform1f(halExt.uFlipY, 0f)
+                bindTextureUnit(halExt.uSourceTex, 0, effectiveSourceTexId)
+                GLES30.glUniform2f(halExt.uTexelSize, srcTexelW, srcTexelH)
+                GLES30.glUniform1f(halExt.uThreshold, params.halationThreshold)
+                GLES30.glUniform1f(halExt.uWarmth, params.halationWarmth)
+                GLES30.glUniform1f(halExt.uBackgroundGain, params.halationBackgroundGain)
+                GLES30.glUniform1f(halExt.uSmoothness, params.halationSmoothness)
+                GLES30.glUniform1f(halExt.uBlueCompensation, params.halationBlueCompensation)
+                GLES30.glUniform3f(halExt.uHalationColor, halColor.r, halColor.g, halColor.b)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+                // =========================================================================
+                // 2. HALATION PASS B & C: 8-Axis Isotropic Emulsion Scatter (0°/90° + 45°/135°)
+                // =========================================================================
+                GLES30.glUseProgram(progSeparableBlur)
+                GLES30.glUniform2f(blurU.uScale, 1f, 1f)
+                GLES30.glUniform2f(blurU.uTranslation, 0f, 0f)
+                GLES30.glUniform1f(blurU.uFlipY, 0f)
+                GLES30.glUniform1i(blurU.uIsHalationPass, 1)
+                GLES30.glUniform1f(blurU.uWarmth, params.halationWarmth)
+
+                val halRadiusScale = 0.75f + 0.50f * params.halationSmoothness
+                runIsotropicBlurStages(
+                    blurU = blurU,
+                    targetA = fboHalationA,
+                    targetB = fboHalationB,
+                    initialSourceTexId = fboHalationA.textureId,
+                    cardinalRadius = max(0.4f, params.halationRadius * 0.72f * halRadiusScale),
+                    diagonalRadius = max(0.4f, params.halationRadius * 0.96f * halRadiusScale)
+                )
+                if (!checkGlErrors || drainGlErrors() == GLES30.GL_NO_ERROR) {
+                    halationReady = true
+                    lastHalationKey = halKey
+                } else {
+                    Log.w(TAG, "Halation module GL error; isolating module and keeping pipeline active")
+                    lastHalationKey = null
+                    effHalIntensity = 0.0f
+                    if (effDiagnosticMode == 1) effDiagnosticMode = 0
+                }
+            }
+        } else if (needHalationPass) {
+            effHalIntensity = 0.0f
+            if (effDiagnosticMode == 1) effDiagnosticMode = 0
+        }
+
+        var bloomReady = false
+        val blmExt = uBloomExtract
+        if (needBloomPass &&
+            progBloomExtract != 0 && blmExt != null &&
+            progSeparableBlur != 0 && blurU != null &&
+            ensureBloomFbo(imageWidth, imageHeight)
+        ) {
+            val maxBloomThreshDrop = maxOf(
+                params.dreamMist * 0.24f,
+                effGelFloodIntensity * 0.16f,
+                params.frostedGlass * 0.18f,
+                params.rainyGlassIntensity * 0.22f,
+                params.liquidChromeIntensity * 0.26f,
+                params.porcelainGloss * 0.28f,
+                effAuraHaloIntensity * 0.24f,
+                effOrtonSpillIntensity * 0.24f,
+                effVaselineVeil * 0.22f,
+                effSoftFocusDiffusion * 0.18f,
+                params.silkNetIntensity * 0.20f,
+                effEdgeGlowIntensity * 0.20f,
+                params.hologramIntensity * 0.22f,
+                params.dreamcoreAuraIntensity * 0.22f,
+                params.dreamcorePrismIntensity * 0.16f,
+                params.haloPrism * 0.16f,
+                params.spectralPrism * 0.16f,
+                effCausticGlint * 0.18f,
+                effCrtIntensity * 0.18f,
+                effVerticalPrismFlare * 0.16f,
+                if (params.starDiffShape == 3) params.starDiffIntensity * 0.22f else 0.0f
+            )
+            val effectiveBloomThresh = (params.bloomThreshold - maxBloomThreshDrop).coerceIn(0.14f, 0.95f)
+            val rNorm = params.bloomRadius.coerceIn(0.5f, 10.0f)
+            val bloomKey = BloomCacheKey(
+                texGen = effectiveSourceGen,
+                fboW = fboBloomHalfA.width,
+                fboH = fboBloomHalfA.height,
+                effectiveThreshold = effectiveBloomThresh,
+                radius = rNorm
+            )
+            if (lastBloomKey == bloomKey && !checkGlErrors) {
+                bloomReady = true
+            } else {
+                // =========================================================================
+                // 3. BLOOM PASS: Soft-Knee Extraction + 3-Stage Black Pro-Mist Isotropic Pyramid
+                // =========================================================================
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboBloomHalfA.fboId)
+                GLES30.glViewport(0, 0, fboBloomHalfA.width, fboBloomHalfA.height)
+                GLES30.glUseProgram(progBloomExtract)
+                GLES30.glUniform2f(blmExt.uScale, 1f, 1f)
+                GLES30.glUniform2f(blmExt.uTranslation, 0f, 0f)
+                GLES30.glUniform1f(blmExt.uFlipY, 0f)
+                bindTextureUnit(blmExt.uSourceTex, 0, effectiveSourceTexId)
+                GLES30.glUniform2f(blmExt.uTexelSize, srcTexelW, srcTexelH)
+                GLES30.glUniform1f(blmExt.uBloomThreshold, effectiveBloomThresh)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+                GLES30.glUseProgram(progSeparableBlur)
+                GLES30.glUniform2f(blurU.uScale, 1f, 1f)
+                GLES30.glUniform2f(blurU.uTranslation, 0f, 0f)
+                GLES30.glUniform1f(blurU.uFlipY, 0f)
+                GLES30.glUniform1i(blurU.uIsHalationPass, 0)
+
+                // Tier 1: Tight specular sheen (Half-Res 8-Axis Isotropic Blur)
+                runIsotropicBlurStages(
+                    blurU = blurU,
+                    targetA = fboBloomHalfA,
+                    targetB = fboBloomHalfB,
+                    initialSourceTexId = fboBloomHalfA.textureId,
+                    cardinalRadius = max(0.55f, 0.45f + rNorm * 0.52f),
+                    diagonalRadius = max(0.55f, 0.55f + rNorm * 0.64f)
+                )
+
+                // Tier 2: Medium cinema halo (Quarter-Res 8-Axis Isotropic Blur)
+                runIsotropicBlurStages(
+                    blurU = blurU,
+                    targetA = fboBloomQuarterA,
+                    targetB = fboBloomQuarterB,
+                    initialSourceTexId = fboBloomHalfA.textureId,
+                    cardinalRadius = max(0.80f, 0.70f + rNorm * 0.85f),
+                    diagonalRadius = max(0.80f, 0.90f + rNorm * 1.05f)
+                )
+
+                // Tier 3: Wide Black Pro-Mist atmospheric veil (Eighth-Res 8-Axis Isotropic Blur)
+                runIsotropicBlurStages(
+                    blurU = blurU,
+                    targetA = fboBloomEighthA,
+                    targetB = fboBloomEighthB,
+                    initialSourceTexId = fboBloomQuarterA.textureId,
+                    cardinalRadius = max(1.05f, 0.95f + rNorm * 1.15f),
+                    diagonalRadius = max(1.05f, 1.20f + rNorm * 1.40f)
+                )
+                if (!checkGlErrors || drainGlErrors() == GLES30.GL_NO_ERROR) {
+                    bloomReady = true
+                    lastBloomKey = bloomKey
+                } else {
+                    Log.w(TAG, "Bloom module GL error; isolating module and keeping pipeline active")
+                    lastBloomKey = null
+                    effBloomIntensity = 0.0f
+                    effDreamMist = 0.0f
+                    effGelFloodIntensity = 0.0f
+                    effBleachBypass = 0.0f
+                    effAutochromeStarch = 0.0f
+                    effCollodionPlate = 0.0f
+                    effDyeTransfer = 0.0f
+                    effAnamorphicStreak = 0.0f
+                    effClarity = 0.0f
+                    effSpotlightIntensity = 0.0f
+                    effShutterTrail = 0.0f
+                    effEdgeGlowIntensity = 0.0f
+                    effSoftFocusDiffusion = 0.0f
+                    effVerticalPrismFlare = 0.0f
+                    effAuraHaloIntensity = 0.0f
+                    effVaselineVeil = 0.0f
+                    effOrtonSpillIntensity = 0.0f
+                    effCausticGlint = 0.0f
+                    if (effDiagnosticMode == 2) effDiagnosticMode = 0
+                }
+            }
+        } else if (needBloomPass) {
+            effBloomIntensity = 0.0f
+            effDreamMist = 0.0f
+            effGelFloodIntensity = 0.0f
+            effBleachBypass = 0.0f
+            effAutochromeStarch = 0.0f
+            effCollodionPlate = 0.0f
+            effDyeTransfer = 0.0f
+            effAnamorphicStreak = 0.0f
+            effClarity = 0.0f
+            effSpotlightIntensity = 0.0f
+            effShutterTrail = 0.0f
+            effEdgeGlowIntensity = 0.0f
+            effSoftFocusDiffusion = 0.0f
+            effVerticalPrismFlare = 0.0f
+            effAuraHaloIntensity = 0.0f
+            effVaselineVeil = 0.0f
+            effOrtonSpillIntensity = 0.0f
+            effCausticGlint = 0.0f
+            if (effDiagnosticMode == 2) effDiagnosticMode = 0
+        }
+
+        // =========================================================================
+        // 3b. STARBURST PASS: Point-Source Peak Extraction + Multi-Pass Kawase Directional Streaks
+        // =========================================================================
+        var effStarburst = params.starburst
+        var starburstReady = false
+        val starExt = uStarburstExtract
+        val starStreak = uStarburstStreak
+        if (effStarburst > 0.002f &&
+            progStarburstExtract != 0 && starExt != null &&
+            progStarburstStreak != 0 && starStreak != null &&
+            ensureStarburstFboChains(imageWidth, imageHeight)
+        ) {
+            val starKey = StarburstCacheKey(
+                texGen = effectiveSourceGen,
+                fboW = fboStarSource.width,
+                fboH = fboStarSource.height,
+                threshold = params.starburstThreshold,
+                length = params.starburstLength,
+                angle = params.starburstAngle,
+                rays = params.starburstRays,
+                colorCode = params.starburstColorMode.shaderCode,
+                quarterTurns = params.quarterTurns,
+                flipH = params.flipHorizontal,
+                flipV = params.flipVertical,
+                straighten = params.straightenDegrees,
+                vPersp = params.verticalPerspective,
+                hPersp = params.horizontalPerspective
+            )
+            if (lastStarburstKey == starKey && !checkGlErrors) {
+                starburstReady = true
+            } else {
+                // 1) Extract genuine point lights & specular glints (suppressing sky/walls/foliage)
+                GLES30.glDisable(GLES30.GL_BLEND)
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboStarSource.fboId)
+                GLES30.glViewport(0, 0, fboStarSource.width, fboStarSource.height)
+                GLES30.glUseProgram(progStarburstExtract)
+                GLES30.glUniform2f(starExt.uScale, 1f, 1f)
+                GLES30.glUniform2f(starExt.uTranslation, 0f, 0f)
+                GLES30.glUniform1f(starExt.uFlipY, 0f)
+                bindTextureUnit(starExt.uSourceTex, 0, effectiveSourceTexId)
+                GLES30.glUniform2f(starExt.uTexelSize, srcTexelW, srcTexelH)
+                GLES30.glUniform1f(starExt.uThreshold, params.starburstThreshold)
+                GLES30.glUniform1i(starExt.uColorMode, params.starburstColorMode.shaderCode)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+                // 2) Clear accumulator FBO
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboStarAcc.fboId)
+                GLES30.glViewport(0, 0, fboStarAcc.width, fboStarAcc.height)
+                GLES30.glClearColor(0f, 0f, 0f, 0f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                GLES30.glClearColor(0.035f, 0.035f, 0.045f, 1.0f)
+
+                // 3) Run 3-pass 5-tap directional Kawase blur (125 continuous sub-texel steps) per half-axis
+                val numAxes = when (params.starburstRays) {
+                    2 -> 1
+                    4 -> 2
+                    8 -> 4
+                    else -> 3
+                }
+                val safeLen = params.starburstLength.coerceIn(0.05f, 1.0f)
+                val lenStepScale = 0.30f + 0.62f * safeLen
+                val decayBase = 0.920f + 0.042f * safeLen
+                val baseRad = Math.toRadians(params.starburstAngle.toDouble()).toFloat()
+                val axisStepRad = (Math.PI / numAxes.toDouble()).toFloat()
+
+                val safeAspect = imgAspect.coerceIn(0.2f, 5.0f)
+                val swappedAxes = ((params.quarterTurns % 4) + 4) % 4 % 2 != 0
+                val outScaleX = if (swappedAxes) 1.0f else safeAspect
+                val outScaleY = if (swappedAxes) safeAspect else 1.0f
+                val starW = fboStarSource.width.toFloat().coerceAtLeast(1f)
+                val starH = fboStarSource.height.toFloat().coerceAtLeast(1f)
+                val starRefScale = max(starW, starH) / 900.0f
+
+                GLES30.glUseProgram(progStarburstStreak)
+                GLES30.glUniform2f(starStreak.uScale, 1f, 1f)
+                GLES30.glUniform2f(starStreak.uTranslation, 0f, 0f)
+                GLES30.glUniform1f(starStreak.uFlipY, 0f)
+                GLES30.glUniform1f(starStreak.uDecayBase, decayBase)
+                GLES30.glUniform1i(starStreak.uColorMode, params.starburstColorMode.shaderCode)
+
+                for (a in 0 until numAxes) {
+                    val theta = baseRad + a * axisStepRad
+                    val dispCos = kotlin.math.cos(theta.toDouble()).toFloat()
+                    val dispSin = kotlin.math.sin(theta.toDouble()).toFloat()
+
+                    val rawPxX = ((homography[0] / outScaleX) * dispCos + (homography[3] / outScaleY) * dispSin) * safeAspect
+                    val rawPxY = (homography[1] / outScaleX) * dispCos + (homography[4] / outScaleY) * dispSin
+                    val pxLen = kotlin.math.hypot(rawPxX.toDouble(), rawPxY.toDouble()).toFloat().coerceAtLeast(1e-5f)
+                    val uvStepX = ((rawPxX / pxLen) * starRefScale) / starW
+                    val uvStepY = ((rawPxY / pxLen) * starRefScale) / starH
+
+                    GLES30.glUniform1f(starStreak.uAxisPhase, a.toFloat() * 0.22f)
+
+                    for (dirSign in floatArrayOf(1.0f, -1.0f)) {
+                        val sx = dirSign * uvStepX * lenStepScale
+                        val sy = dirSign * uvStepY * lenStepScale
+
+                        // Pass 0 (5^0 = 1): Source -> Ping
+                        GLES30.glDisable(GLES30.GL_BLEND)
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboStarPing.fboId)
+                        bindTextureUnit(starStreak.uInputTex, 0, fboStarSource.textureId)
+                        GLES30.glUniform1f(starStreak.uPassPow, 1.0f)
+                        GLES30.glUniform2f(starStreak.uStepUv, sx, sy)
+                        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+                        // Pass 1 (5^1 = 5): Ping -> Pong
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboStarPong.fboId)
+                        bindTextureUnit(starStreak.uInputTex, 0, fboStarPing.textureId)
+                        GLES30.glUniform1f(starStreak.uPassPow, 5.0f)
+                        GLES30.glUniform2f(starStreak.uStepUv, sx * 5.0f, sy * 5.0f)
+                        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+                        // Pass 2 (5^2 = 25): Pong -> Acc (Additive blend)
+                        GLES30.glEnable(GLES30.GL_BLEND)
+                        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboStarAcc.fboId)
+                        bindTextureUnit(starStreak.uInputTex, 0, fboStarPong.textureId)
+                        GLES30.glUniform1f(starStreak.uPassPow, 25.0f)
+                        GLES30.glUniform2f(starStreak.uStepUv, sx * 25.0f, sy * 25.0f)
+                        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+                    }
+                }
+                GLES30.glDisable(GLES30.GL_BLEND)
+
+                if (!checkGlErrors || drainGlErrors() == GLES30.GL_NO_ERROR) {
+                    starburstReady = true
+                    lastStarburstKey = starKey
+                } else {
+                    Log.w(TAG, "Starburst module GL error; isolating module and keeping pipeline active")
+                    lastStarburstKey = null
+                    effStarburst = 0.0f
+                }
+            }
+        } else if (effStarburst > 0.002f) {
+            effStarburst = 0.0f
+        }
+
+        // =========================================================================
+        // 4. FINAL PASS: Homography + Filter Grading + Halation + Bloom + Optical FX + Grain
+        // =========================================================================
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
+        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        if (clearOutput) {
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        }
+
+        GLES30.glUseProgram(progComposite)
+        GLES30.glUniform2f(compU.uScale, quadScaleX, quadScaleY)
+        GLES30.glUniform2f(compU.uTranslation, quadTransX, quadTransY)
+        GLES30.glUniform1f(compU.uFlipY, if (flipFinalY) 1.0f else 0.0f)
+
+        bindTextureUnit(compU.uBaseTexture, 0, effectiveSourceTexId)
+        bindTextureUnit(
+            compU.uHalationTexture,
+            1,
+            if (halationReady && fboHalationA.textureId != 0) fboHalationA.textureId else effectiveSourceTexId
+        )
+        bindTextureUnit(
+            compU.uBloomHalfTexture,
+            2,
+            if (bloomReady && fboBloomHalfA.textureId != 0) fboBloomHalfA.textureId else effectiveSourceTexId
+        )
+        bindTextureUnit(
+            compU.uBloomQuarterTexture,
+            3,
+            if (bloomReady && fboBloomQuarterA.textureId != 0) fboBloomQuarterA.textureId else effectiveSourceTexId
+        )
+        bindTextureUnit(
+            compU.uStarburstTexture,
+            4,
+            if (starburstReady && fboStarAcc.textureId != 0) fboStarAcc.textureId else effectiveSourceTexId
+        )
+        bindTextureUnit(
+            compU.uBloomEighthTexture,
+            5,
+            if (bloomReady && fboBloomEighthA.textureId != 0) fboBloomEighthA.textureId else effectiveSourceTexId
+        )
+
+        GLES30.glUniformMatrix3fv(compU.uHomographyMatrix, 1, false, homography, 0)
+        GLES30.glUniform4f(
+            compU.uCropRect,
+            params.cropLeft,
+            params.cropTop,
+            params.cropRight,
+            params.cropBottom
+        )
+        GLES30.glUniform1i(compU.uApplyCropViewport, if (params.isGeometryEditActive) 0 else 1)
+
+        GLES30.glUniform1f(compU.uHalationIntensity, effHalIntensity)
+        GLES30.glUniform1f(compU.uHalationWarmth, params.halationWarmth)
+        GLES30.glUniform1f(compU.uHalationSmoothness, params.halationSmoothness)
+        GLES30.glUniform3f(compU.uHalationColor, halColor.r, halColor.g, halColor.b)
+        GLES30.glUniform1f(compU.uBloomIntensity, effBloomIntensity)
+        GLES30.glUniform1f(compU.uBloomSoftness, params.bloomRadius)
+        GLES30.glUniform1f(compU.uBloomDetails, params.bloomDetails)
+        GLES30.glUniform1f(compU.uBloomSaveLights, params.bloomSaveLights)
+        GLES30.glUniform1i(compU.uBloomMode, params.bloomGlowMode.shaderCode)
+
+        GLES30.glUniform1f(compU.uDreamMist, effDreamMist)
+        GLES30.glUniform1f(compU.uGelFloodIntensity, effGelFloodIntensity)
+        GLES30.glUniform1f(compU.uGelFloodAngle, params.gelFloodAngle)
+        GLES30.glUniform1i(compU.uGelFloodPalette, params.gelFloodPalette.shaderCode)
+        GLES30.glUniform1f(compU.uChromaticAberration, params.chromaticAberration)
+        GLES30.glUniform1f(compU.uAnamorphicStreak, effAnamorphicStreak)
+        GLES30.glUniform1f(compU.uShutterTrail, effShutterTrail)
+        GLES30.glUniform1f(compU.uStarburst, effStarburst)
+        GLES30.glUniform1i(compU.uStarburstRays, params.starburstRays)
+        GLES30.glUniform1f(compU.uStarburstLength, params.starburstLength)
+        GLES30.glUniform1f(compU.uStarburstAngle, params.starburstAngle)
+        GLES30.glUniform1f(compU.uStarburstThreshold, params.starburstThreshold)
+        GLES30.glUniform1i(compU.uStarburstColorMode, params.starburstColorMode.shaderCode)
+        GLES30.glUniform1f(compU.uHeliosSwirl, params.heliosSwirl)
+        GLES30.glUniform1f(compU.uLomoAstigmatism, params.lomoAstigmatism)
+        GLES30.glUniform1f(compU.uTelecineTexture, effTelecineTexture)
+        GLES30.glUniform1f(compU.uBleachBypass, effBleachBypass)
+        GLES30.glUniform1f(compU.uAutochromeStarch, effAutochromeStarch)
+        GLES30.glUniform1f(compU.uCollodionPlate, effCollodionPlate)
+        GLES30.glUniform1f(compU.uDyeTransfer, effDyeTransfer)
+        GLES30.glUniform4f(
+            compU.uVhsSignal,
+            params.vhsChromaSmear,
+            params.vhsLumaSharpen,
+            params.vhsLineJitter,
+            0.0f
+        )
+        GLES30.glUniform3f(
+            compU.uVhsTape,
+            params.vhsChromaNoise,
+            params.vhsTapeFloor,
+            params.vhsFloorTint
+        )
+        GLES30.glUniform1i(
+            compU.uSpectralProfile,
+            if (params.bypassFilmProfile) 0 else params.spectralProfile
+        )
+        val effEdgeGlowStyle = if (effEdgeGlowIntensity > 0.002f && params.edgeGlowStyle == 0) {
+            1
+        } else {
+            params.edgeGlowStyle
+        }
+        GLES30.glUniform4f(
+            compU.uEditorialOptics,
+            params.offsetPrintScreen,
+            effEdgeGlowIntensity,
+            effEdgeGlowStyle.toFloat(),
+            effVerticalPrismFlare
+        )
+        GLES30.glUniform4f(
+            compU.uLabPrintExtra,
+            params.risographPrint,
+            params.sabattierSolarize,
+            params.platinumPrint,
+            params.risographPalette.shaderCode.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uAnalogPrint,
+            params.zineCopyPrint,
+            params.lithoPrint,
+            params.printScale,
+            params.printShiftContrast
+        )
+        GLES30.glUniform2f(
+            compU.uAnalogPrintModes,
+            params.zineColorMode.shaderCode.toFloat(),
+            params.lithoToneMode.shaderCode.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uDreamOptics,
+            effSoftFocusDiffusion,
+            effStepPrintGhost,
+            effVerticalGlassStreak,
+            effCausticGlint
+        )
+        GLES30.glUniform4f(
+            compU.uDreamLensA,
+            params.frostedGlass,
+            params.prismEdgeSmear,
+            Math.toRadians(params.prismEdgeAngle.toDouble()).toFloat(),
+            params.prismEdgeWidth
+        )
+        GLES30.glUniform4f(
+            compU.uDreamLensB,
+            params.fractalEcho,
+            params.fractalEchoSpread,
+            params.icmShutterBlur,
+            Math.toRadians(params.icmShutterAngle.toDouble()).toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uDreamLensC,
+            params.splitPrism,
+            Math.toRadians(params.splitPrismAngle.toDouble()).toFloat(),
+            params.haloPrism,
+            params.haloPrismCenter
+        )
+        GLES30.glUniform4f(
+            compU.uDreamLensD,
+            params.spectralPrism,
+            Math.toRadians(params.spectralPrismAngle.toDouble()).toFloat(),
+            0.0f,
+            0.0f
+        )
+        GLES30.glUniform4f(
+            compU.uPorcelainGloss,
+            params.porcelainGloss,
+            params.porcelainTint,
+            0.0f,
+            0.0f
+        )
+        GLES30.glUniform4f(
+            compU.uStarDiffraction,
+            params.starDiffIntensity,
+            (0.50f + params.starDiffLength).coerceIn(0.08f, 1.0f),
+            Math.toRadians(params.starDiffAngle.toDouble()).toFloat(),
+            (0.78f + params.starDiffThreshold).coerceIn(0.40f, 0.98f)
+        )
+        GLES30.glUniform1f(
+            compU.uStarDiffRays,
+            if (params.starDiffRays >= 0.5f) 6.0f else 4.0f
+        )
+        GLES30.glUniform4f(
+            compU.uSpectralCross,
+            params.spectralCrossIntensity,
+            params.spectralCrossHiHue,
+            params.spectralCrossShHue,
+            0.0f
+        )
+        GLES30.glUniform4f(
+            compU.uHologram,
+            params.hologramIntensity,
+            params.hologramSpectrum,
+            (0.50f + params.hologramReach).coerceIn(0.15f, 0.95f),
+            params.hologramPalette.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uSilkNet,
+            params.silkNetIntensity,
+            params.silkNetGrid,
+            params.silkNetWarmth,
+            0.0f
+        )
+        GLES30.glUniform4f(
+            compU.uCcdFlash,
+            params.ccdFlashIntensity,
+            params.ccdVerticalSmear,
+            params.ccdFlashTone,
+            0.0f
+        )
+        GLES30.glUniform4f(
+            compU.uFilmLeak,
+            params.filmLeakIntensity,
+            Math.toRadians(params.filmLeakAngle.toDouble()).toFloat(),
+            (0.50f + params.filmLeakSoftness).coerceIn(0.05f, 1.0f),
+            params.filmLeakPalette.shaderCode.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uDreamcoreOptics,
+            params.dreamcorePrismIntensity,
+            Math.toRadians(params.dreamcorePrismAngle.toDouble()).toFloat(),
+            params.dreamcoreAuraIntensity,
+            params.dreamcoreAuraStyle.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uRainyGlass,
+            params.rainyGlassIntensity,
+            params.rainyGlassCenter,
+            params.rainyGlassGlow,
+            params.rainyGlassTone.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uLiquidChrome,
+            params.liquidChromeIntensity,
+            params.liquidChromeScale,
+            params.liquidChromeMetal,
+            params.liquidChromeStyle.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uAuraHalo,
+            effAuraHaloIntensity,
+            params.auraHaloRadius,
+            params.auraHaloSoftness,
+            params.auraHaloPalette.toFloat()
+        )
+        GLES30.glUniform2f(
+            compU.uGelFloodExtra,
+            params.gelFloodSoftness,
+            params.gelFloodBalance
+        )
+        GLES30.glUniform4f(
+            compU.uEditorialFringe,
+            params.spectralFringeIntensity,
+            Math.toRadians(params.spectralFringeAngle.toDouble()).toFloat(),
+            params.spectralFringeSpread,
+            effVaselineVeil
+        )
+        GLES30.glUniform4f(
+            compU.uBatch11Optics,
+            effGrainChroma,
+            effOrtonSpillIntensity,
+            params.ortonSpillTone,
+            effRisoMisregistration
+        )
+        GLES30.glUniform1f(compU.uFlashFalloff, effFlashFalloff)
+        GLES30.glUniform4f(
+            compU.uStarDiffExt,
+            params.starDiffShape.toFloat(),
+            (0.72f + params.starDiffDispersion).coerceIn(0.0f, 1.0f),
+            params.starDiffSoftness.coerceIn(0.0f, 1.0f),
+            params.starDiffTone.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uFrostedGlassExt,
+            params.frostedGlassPattern.toFloat(),
+            (0.50f + params.frostedGlassScale).coerceIn(0.05f, 1.05f),
+            Math.toRadians(params.frostedGlassAngle.toDouble()).toFloat(),
+            0.0f
+        )
+        GLES30.glUniform4f(
+            compU.uRetroPixel,
+            effRetroPixelIntensity,
+            params.retroPixelScale.coerceIn(0.0f, 1.0f),
+            params.retroPixelDither.coerceIn(0.0f, 1.0f),
+            params.retroPixelPalette.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uCrtMonitor,
+            effCrtIntensity,
+            params.crtPitch.coerceIn(0.0f, 1.0f),
+            params.crtGlow.coerceIn(0.0f, 1.0f),
+            params.crtStyle.toFloat()
+        )
+        GLES30.glUniform4f(
+            compU.uY2kLcd,
+            effY2kLcdIntensity,
+            params.y2kLcdScale.coerceIn(0.0f, 1.0f),
+            params.y2kLcdGlare.coerceIn(0.0f, 1.0f),
+            params.y2kLcdStyle.toFloat()
+        )
+        GLES30.glUniform1f(compU.uPushProcess, effPushProcess)
+        GLES30.glUniform1f(compU.uFilmRollOff, effFilmRollOff)
+        GLES30.glUniform1f(compU.uFilmChemistry, params.filmChemistry)
+        GLES30.glUniform1f(compU.uChannelShiftIntensity, effChannelShift)
+        GLES30.glUniform1f(compU.uVignette, effVignette)
+        GLES30.glUniform1f(compU.uVignetteSize, params.vignetteSize)
+        GLES30.glUniform1f(compU.uVignetteAspectRatio, params.vignetteAspectRatio)
+        GLES30.glUniform1f(compU.uVignetteFeather, params.vignetteFeather)
+
+        // Dehancer Modular Analog Stages
+        if (params.bypassDeveloper) {
+            GLES30.glUniform3f(compU.uDeveloperParams, 0.0f, 0.0f, 0.0f)
+        } else {
+            GLES30.glUniform3f(
+                compU.uDeveloperParams,
+                params.devContrastBoost,
+                params.devGamma,
+                params.devColorSeparation
+            )
+        }
+
+        if (params.bypassCompression) {
+            GLES30.glUniform3f(compU.uCompressionParams, 0.85f, 0.50f, 0.0f)
+        } else {
+            GLES30.glUniform3f(
+                compU.uCompressionParams,
+                params.compWhitePoint,
+                params.compTonalRange,
+                params.compImpact
+            )
+        }
+
+        if (params.bypassExpand) {
+            GLES30.glUniform2f(compU.uExpandParams, 0.0f, 0.0f)
+        } else {
+            GLES30.glUniform2f(
+                compU.uExpandParams,
+                params.expandBlackPoint,
+                params.expandWhitePoint
+            )
+        }
+
+        if (params.bypassPrint) {
+            GLES30.glUniform1i(compU.uPrintPaperProfile, 0)
+            GLES30.glUniform1f(compU.uPrintTonalContrast, 0.0f)
+        } else {
+            GLES30.glUniform1i(compU.uPrintPaperProfile, params.printPaperProfile.shaderCode)
+            GLES30.glUniform1f(compU.uPrintTonalContrast, params.printTonalContrast)
+        }
+
+        if (params.bypassColorHead) {
+            GLES30.glUniform3f(compU.uColorHeadYMC, 0.0f, 0.0f, 0.0f)
+            GLES30.glUniform3f(compU.uColorHeadTones, 0.50f, 0.75f, 0.50f)
+            GLES30.glUniform1f(compU.uColorHeadPreserveExp, 1.0f)
+        } else {
+            GLES30.glUniform3f(
+                compU.uColorHeadYMC,
+                params.colorHeadYellowBlue,
+                params.colorHeadMagentaGreen,
+                params.colorHeadCyanRed
+            )
+            GLES30.glUniform3f(
+                compU.uColorHeadTones,
+                params.colorHeadShadowsTone,
+                params.colorHeadMidtonesTone,
+                params.colorHeadHighlightsTone
+            )
+            GLES30.glUniform1f(compU.uColorHeadPreserveExp, params.colorHeadPreserveExposure)
+        }
+
+        GLES30.glUniform1f(compU.uFilterIntensity, effFilterIntensity)
+        GLES30.glUniform1f(compU.uExposure, params.exposure)
+        GLES30.glUniform1f(compU.uBrightness, params.brightness)
+        GLES30.glUniform1f(compU.uContrast, params.contrast)
+        GLES30.glUniform1f(compU.uClarity, effClarity)
+        GLES30.glUniform1f(compU.uDehaze, params.dehaze)
+        GLES30.glUniform1f(compU.uDenoise, params.denoise)
+        GLES30.glUniform1f(compU.uSharpness, params.sharpness)
+        GLES30.glUniform1f(compU.uHighlights, params.highlights)
+        GLES30.glUniform1f(compU.uShadows, params.shadows)
+        GLES30.glUniform1f(compU.uWarmthShift, params.warmthShift)
+        GLES30.glUniform1f(compU.uTintShift, params.tintShift)
+        GLES30.glUniform1f(compU.uSaturation, params.saturation)
+        GLES30.glUniform1f(compU.uColorDensity, params.colorDensity)
+        GLES30.glUniform1f(compU.uSubtractiveDepth, params.subtractiveDepth)
+
+        GLES30.glUniform1f(compU.uFade, params.fade)
+        GLES30.glUniform3f(compU.uShadowTint, params.shadowTintR, params.shadowTintG, params.shadowTintB)
+        GLES30.glUniform3f(compU.uHighlightTint, params.highlightTintR, params.highlightTintG, params.highlightTintB)
+
+        GLES30.glUniform1f(compU.uSpotlightIntensity, effSpotlightIntensity)
+        GLES30.glUniform1f(compU.uSpotlightRadius, params.spotlightRadius)
+        GLES30.glUniform2f(compU.uSpotlightCenter, params.spotlightX, params.spotlightY)
+
+        GLES30.glUniform1i(compU.uHasHslAdjustments, if (params.hasHslAdjustments) 1 else 0)
+        GLES30.glUniform3f(compU.uHslRed, params.hslRedHue, params.hslRedSat, params.hslRedLum)
+        GLES30.glUniform3f(compU.uHslOrange, params.hslOrangeHue, params.hslOrangeSat, params.hslOrangeLum)
+        GLES30.glUniform3f(compU.uHslYellow, params.hslYellowHue, params.hslYellowSat, params.hslYellowLum)
+        GLES30.glUniform3f(compU.uHslGreen, params.hslGreenHue, params.hslGreenSat, params.hslGreenLum)
+        GLES30.glUniform3f(compU.uHslCyan, params.hslCyanHue, params.hslCyanSat, params.hslCyanLum)
+        GLES30.glUniform3f(compU.uHslBlue, params.hslBlueHue, params.hslBlueSat, params.hslBlueLum)
+
+        GLES30.glUniform1i(compU.uHasCustomCurve, if (params.hasCurveAdjustments) 1 else 0)
+        GLES30.glUniform4f(
+            compU.uCurveBlack,
+            params.curveMasterBlack,
+            params.curveRedBlack,
+            params.curveGreenBlack,
+            params.curveBlueBlack
+        )
+        GLES30.glUniform4f(
+            compU.uCurveShadows,
+            params.curveMasterShadows,
+            params.curveRedShadows,
+            params.curveGreenShadows,
+            params.curveBlueShadows
+        )
+        GLES30.glUniform4f(
+            compU.uCurveMidtones,
+            params.curveMasterMidtones,
+            params.curveRedMidtones,
+            params.curveGreenMidtones,
+            params.curveBlueMidtones
+        )
+        GLES30.glUniform4f(
+            compU.uCurveHighlights,
+            params.curveMasterHighlights,
+            params.curveRedHighlights,
+            params.curveGreenHighlights,
+            params.curveBlueHighlights
+        )
+        GLES30.glUniform4f(
+            compU.uCurveWhite,
+            params.curveMasterWhite,
+            params.curveRedWhite,
+            params.curveGreenWhite,
+            params.curveBlueWhite
+        )
+
+        GLES30.glUniform1f(compU.uGrainAmount, effGrainAmount)
+        GLES30.glUniform1f(compU.uGrainSize, params.grainSize)
+        GLES30.glUniform1f(compU.uGrainResolution, params.grainResolution)
+        GLES30.glUniform1f(compU.uGrainShadows, params.grainShadows)
+        GLES30.glUniform1f(compU.uGrainMidtones, params.grainMidtones)
+        GLES30.glUniform1f(compU.uGrainHighlights, params.grainHighlights)
+        GLES30.glUniform1f(compU.uGrainRoughness, params.grainRoughness)
+        GLES30.glUniform1f(compU.uSeed, params.grainSeed)
+        GLES30.glUniform2f(compU.uResolution, imageWidth.toFloat(), imageHeight.toFloat())
+        val swappedAxes = ((params.quarterTurns % 2) + 2) % 2 != 0
+        val uprightW = if (swappedAxes) imageHeight.toFloat() else imageWidth.toFloat()
+        val uprightH = if (swappedAxes) imageWidth.toFloat() else imageHeight.toFloat()
+        val applyCrop = !params.isGeometryEditActive
+        val cropSpanW = if (applyCrop) (params.cropRight - params.cropLeft).coerceIn(0.05f, 1.0f) else 1.0f
+        val cropSpanH = if (applyCrop) (params.cropBottom - params.cropTop).coerceIn(0.05f, 1.0f) else 1.0f
+        GLES30.glUniform2f(
+            compU.uFrameResolution,
+            max(1.0f, uprightW * cropSpanW),
+            max(1.0f, uprightH * cropSpanH)
+        )
+        GLES30.glUniform1i(compU.uSplitEnabled, if (params.isSplitEnabled) 1 else 0)
+        GLES30.glUniform1f(compU.uSplitPosition, params.splitPosition)
+        GLES30.glUniform1i(compU.uDiagnosticMode, effDiagnosticMode)
+
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glUseProgram(0)
+
+        if (checkGlErrors) {
+            val compError = drainGlErrors()
+            if (compError != GLES30.GL_NO_ERROR) {
+                Log.e(TAG, "Composite shader GL error ($compError); falling back to clean passthrough")
+                return drawPassthrough(
+                    outputFboId, outputWidth, outputHeight,
+                    quadScaleX, quadScaleY, quadTransX, quadTransY,
+                    flipFinalY, homography, params,
+                    inputTextureId = effectiveSourceTexId,
+                    clearOutput = clearOutput
+                )
+            }
+        }
+        return true
+    }
+
+    fun releaseGlResources() {
+        fboSourceWidth = 0
+        fboSourceHeight = 0
+        lastFisheyeKey = null
+        lastHalationKey = null
+        lastBloomKey = null
+        lastStarburstKey = null
+        fboFisheye.release()
+        fboHalationA.release()
+        fboHalationB.release()
+        fboBloomHalfA.release()
+        fboBloomHalfB.release()
+        fboBloomQuarterA.release()
+        fboBloomQuarterB.release()
+        fboBloomEighthA.release()
+        fboBloomEighthB.release()
+        fboStarSource.release()
+        fboStarPing.release()
+        fboStarPong.release()
+        fboStarAcc.release()
+
+        if (sourceTextureId != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(sourceTextureId), 0)
+            sourceTextureId = 0
+        }
+        uploadedBitmapGenerationId = -1
+        uploadedBitmapRefHash = 0
+        if (vboId != 0) {
+            GLES30.glDeleteBuffers(1, intArrayOf(vboId), 0)
+            vboId = 0
+        }
+        if (vaoId != 0) {
+            GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)
+            vaoId = 0
+        }
+        if (progPassthrough != 0) {
+            GLES30.glDeleteProgram(progPassthrough)
+            progPassthrough = 0
+        }
+        if (progSolidMatte != 0) {
+            GLES30.glDeleteProgram(progSolidMatte)
+            progSolidMatte = 0
+        }
+        if (progFisheyeOptics != 0) {
+            GLES30.glDeleteProgram(progFisheyeOptics)
+            progFisheyeOptics = 0
+        }
+        if (progHalationExtract != 0) {
+            GLES30.glDeleteProgram(progHalationExtract)
+            progHalationExtract = 0
+        }
+        if (progBloomExtract != 0) {
+            GLES30.glDeleteProgram(progBloomExtract)
+            progBloomExtract = 0
+        }
+        if (progSeparableBlur != 0) {
+            GLES30.glDeleteProgram(progSeparableBlur)
+            progSeparableBlur = 0
+        }
+        if (progStarburstExtract != 0) {
+            GLES30.glDeleteProgram(progStarburstExtract)
+            progStarburstExtract = 0
+        }
+        if (progStarburstStreak != 0) {
+            GLES30.glDeleteProgram(progStarburstStreak)
+            progStarburstStreak = 0
+        }
+        if (progComposite != 0) {
+            GLES30.glDeleteProgram(progComposite)
+            progComposite = 0
+        }
+        uPassthrough = null
+        uSolidMatte = null
+        uFisheyeOptics = null
+        uHalationExtract = null
+        uBloomExtract = null
+        uSeparableBlur = null
+        uStarburstExtract = null
+        uStarburstStreak = null
+        uComposite = null
+    }
+
+    private fun drainGlErrors(): Int {
+        var firstError = GLES30.GL_NO_ERROR
+        var err = GLES30.glGetError()
+        while (err != GLES30.GL_NO_ERROR) {
+            if (firstError == GLES30.GL_NO_ERROR) {
+                firstError = err
+            }
+            err = GLES30.glGetError()
+        }
+        return firstError
+    }
+
+    private fun bindTextureUnit(uniformLoc: Int, unit: Int, textureId: Int) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+        if (uniformLoc >= 0) {
+            GLES30.glUniform1i(uniformLoc, unit)
+        }
+    }
+
+    private fun createProgram(vertexSource: String, fragmentSource: String): Int {
+        val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSource)
+        if (vs == 0) return 0
+        val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
+        if (fs == 0) {
+            GLES30.glDeleteShader(vs)
+            return 0
+        }
+        val program = GLES30.glCreateProgram()
+        if (program == 0) {
+            GLES30.glDeleteShader(vs)
+            GLES30.glDeleteShader(fs)
+            return 0
+        }
+        GLES30.glAttachShader(program, vs)
+        GLES30.glAttachShader(program, fs)
+        GLES30.glLinkProgram(program)
+
+        val linkStatus = IntArray(1)
+        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, linkStatus, 0)
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        if (linkStatus[0] == 0) {
+            val info = GLES30.glGetProgramInfoLog(program)
+            Log.e(TAG, "Program link error: $info")
+            GLES30.glDeleteProgram(program)
+            return 0
+        }
+        return program
+    }
+
+    private fun compileShader(type: Int, source: String): Int {
+        val shader = GLES30.glCreateShader(type)
+        if (shader == 0) return 0
+        GLES30.glShaderSource(shader, source)
+        GLES30.glCompileShader(shader)
+        val compiled = IntArray(1)
+        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, compiled, 0)
+        if (compiled[0] == 0) {
+            val info = GLES30.glGetShaderInfoLog(shader)
+            Log.e(TAG, "Shader compile error ($type): $info")
+            GLES30.glDeleteShader(shader)
+            return 0
+        }
+        return shader
+    }
+}

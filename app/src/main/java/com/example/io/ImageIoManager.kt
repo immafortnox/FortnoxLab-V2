@@ -1,0 +1,369 @@
+package com.example.io
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Log
+import androidx.exifinterface.media.ExifInterface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Handles memory-safe Bitmap decoding with EXIF orientation normalization
+ * and configurable MediaStore image export.
+ */
+object ImageIoManager {
+
+    private const val TAG = "ImageIoManager"
+    private const val MAX_PREVIEW_DIMENSION = 1920
+    private const val MAX_EXPORT_DIMENSION = 4096
+
+    data class DecodedPlate(
+        val bitmap: Bitmap,
+        val originalWidth: Int,
+        val originalHeight: Int,
+        val isRawDng: Boolean = false
+    )
+
+    private fun isRawMimeOrExtension(context: Context, uri: Uri): Boolean {
+        val mime = try {
+            context.contentResolver.getType(uri)?.lowercase(Locale.US) ?: ""
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to query MIME type for $uri", e)
+            ""
+        }
+        if (mime.contains("dng") || mime.contains("raw") || mime.contains("x-adobe") ||
+            mime.contains("x-canon") || mime.contains("x-nikon") || mime.contains("x-sony")
+        ) {
+            return true
+        }
+        val pathStr = (uri.lastPathSegment ?: uri.toString()).lowercase(Locale.US)
+        return pathStr.endsWith(".dng") || pathStr.endsWith(".raw") || pathStr.endsWith(".cr2") ||
+            pathStr.endsWith(".nef") || pathStr.endsWith(".arw") || pathStr.endsWith(".rw2") ||
+            pathStr.endsWith(".orf") || pathStr.endsWith(".pef")
+    }
+
+    private fun ensureSoftwareArgb8888(source: Bitmap): Bitmap {
+        if (source.config == Bitmap.Config.ARGB_8888) return source
+        return try {
+            val converted = source.copy(Bitmap.Config.ARGB_8888, false)
+            if (converted != null && converted !== source && !source.isRecycled) {
+                source.recycle()
+                converted
+            } else {
+                converted ?: source
+            }
+        } catch (_: OutOfMemoryError) {
+            source
+        }
+    }
+
+    private fun clampBitmapMaxDimension(source: Bitmap, maxDim: Int): Bitmap {
+        val argbSource = ensureSoftwareArgb8888(source)
+        val maxSide = max(argbSource.width, argbSource.height)
+        if (maxSide <= maxDim || maxDim <= 0) return argbSource
+        val scale = maxDim.toFloat() / maxSide.toFloat()
+        val targetW = max(16, (argbSource.width * scale).roundToInt())
+        val targetH = max(16, (argbSource.height * scale).roundToInt())
+        return try {
+            val scaled = Bitmap.createScaledBitmap(argbSource, targetW, targetH, true)
+            if (scaled != argbSource && !argbSource.isRecycled) {
+                argbSource.recycle()
+            }
+            ensureSoftwareArgb8888(scaled)
+        } catch (_: OutOfMemoryError) {
+            argbSource
+        }
+    }
+
+    private fun decodeScaledPlate(
+        context: Context,
+        uri: Uri,
+        maxDimension: Int,
+        logTagContext: String
+    ): DecodedPlate? {
+        return try {
+            val isRaw = isRawMimeOrExtension(context, uri)
+            val boundsOptions = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOptions)
+            }
+            val rawW = boundsOptions.outWidth
+            val rawH = boundsOptions.outHeight
+
+            val exifOrientation = try {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            } catch (_: Throwable) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+
+            var decoded: Bitmap? = null
+            if (rawW > 0 && rawH > 0) {
+                val decodeOptions = BitmapFactory.Options().apply {
+                    inSampleSize = calculateInSampleSize(rawW, rawH, maxDimension, maxDimension)
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+                    }
+                }
+                decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOptions)
+                }
+            }
+
+            // Fallback to ExifInterface embedded preview if a RAW container returned null or a tiny IFD0 sub-thumbnail
+            if (decoded == null || (isRaw && max(decoded.width, decoded.height) < 512)) {
+                val exifPreview = try {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        ExifInterface(stream).thumbnailBitmap
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+                if (exifPreview != null && (decoded == null || exifPreview.width > decoded.width)) {
+                    if (decoded != null && decoded != exifPreview && !decoded.isRecycled) {
+                        decoded.recycle()
+                    }
+                    decoded = exifPreview
+                }
+            }
+
+            // Universal API 28+ ImageDecoder software fallback for HEIC/AVIF/modern containers
+            // Note: ImageDecoder already applies EXIF orientation automatically.
+            var decodedViaImageDecoder = false
+            if (decoded == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                decoded = decodeViaImageDecoder(context, uri, maxDimension)
+                decodedViaImageDecoder = decoded != null
+            }
+
+            val validBitmap = decoded ?: return null
+
+            val orientedRaw = if (decodedViaImageDecoder) {
+                validBitmap
+            } else {
+                applyExifOrientation(validBitmap, exifOrientation)
+            }
+            val oriented = clampBitmapMaxDimension(orientedRaw, maxDimension)
+
+            val isSwapped = exifOrientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+                exifOrientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+                exifOrientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+                exifOrientation == ExifInterface.ORIENTATION_TRANSVERSE
+            val fullW = if (rawW > 0 && rawH > 0) (if (isSwapped) rawH else rawW) else oriented.width
+            val fullH = if (rawW > 0 && rawH > 0) (if (isSwapped) rawW else rawH) else oriented.height
+
+            DecodedPlate(
+                bitmap = oriented,
+                originalWidth = max(oriented.width, fullW),
+                originalHeight = max(oriented.height, fullH),
+                isRawDng = isRaw
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to decode $logTagContext bitmap from URI: $uri", e)
+            null
+        }
+    }
+
+    suspend fun decodeFromUri(context: Context, uri: Uri): DecodedPlate? = withContext(Dispatchers.IO) {
+        decodeScaledPlate(
+            context = context,
+            uri = uri,
+            maxDimension = MAX_PREVIEW_DIMENSION,
+            logTagContext = "preview"
+        )
+    }
+
+    /**
+     * Decodes a full-resolution bitmap (up to [maxDim] = 4096px) on a background thread
+     * exclusively for high-resolution export, avoiding keeping 4K bitmaps in interactive RAM.
+     */
+    suspend fun decodeHighResBitmapForExport(
+        context: Context,
+        uri: Uri,
+        maxDim: Int = MAX_EXPORT_DIMENSION
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val targetCap = if (maxDim > 0) min(maxDim, MAX_EXPORT_DIMENSION) else MAX_EXPORT_DIMENSION
+        decodeScaledPlate(
+            context = context,
+            uri = uri,
+            maxDimension = targetCap,
+            logTagContext = "high-resolution export"
+        )?.bitmap
+    }
+
+    private fun decodeViaImageDecoder(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = false
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                val w = info.size.width
+                val h = info.size.height
+                val maxSide = max(w, h)
+                if (maxSide > maxDim && maxDim > 0) {
+                    val scale = maxDim.toFloat() / maxSide.toFloat()
+                    decoder.setTargetSize(max(16, (w * scale).roundToInt()), max(16, (h * scale).roundToInt()))
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "ImageDecoder fallback failed for URI: $uri", t)
+            null
+        }
+    }
+
+    suspend fun saveBitmapToMediaStore(
+        context: Context,
+        bitmap: Bitmap,
+        asPng: Boolean = false,
+        jpegQuality: Int = 98,
+        maxDimension: Int = 0
+    ): String? = withContext(Dispatchers.IO) {
+        val finalBitmap = if (maxDimension > 0 && max(bitmap.width, bitmap.height) > maxDimension) {
+            val scale = maxDimension.toFloat() / max(bitmap.width, bitmap.height).toFloat()
+            val targetW = max(16, (bitmap.width * scale).roundToInt())
+            val targetH = max(16, (bitmap.height * scale).roundToInt())
+            try {
+                Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+            } catch (_: OutOfMemoryError) {
+                bitmap
+            }
+        } else {
+            bitmap
+        }
+
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+        val extension = if (asPng) "png" else "jpg"
+        val mimeType = if (asPng) "image/png" else "image/jpeg"
+        val fileName = "FORTNOX_${timestamp}.$extension"
+
+        val contentValues = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+            put(MediaStore.Images.Media.WIDTH, finalBitmap.width)
+            put(MediaStore.Images.Media.HEIGHT, finalBitmap.height)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_PICTURES}/FortnoxLab"
+                )
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+
+        val resolver = context.contentResolver
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+
+        var itemUri: Uri? = null
+        try {
+            itemUri = resolver.insert(collection, contentValues) ?: return@withContext null
+            val format = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            val quality = if (asPng) 100 else jpegQuality.coerceIn(70, 100)
+            val outStream: OutputStream? = resolver.openOutputStream(itemUri)
+            if (outStream == null) {
+                resolver.delete(itemUri, null, null)
+                return@withContext null
+            }
+            outStream.use { stream ->
+                if (!finalBitmap.compress(format, quality, stream)) {
+                    throw IllegalStateException("Bitmap compression failed")
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val publishValues = ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                resolver.update(itemUri, publishValues, null, null)
+            }
+            fileName
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save exported bitmap to MediaStore", e)
+            itemUri?.let { uri ->
+                try {
+                    resolver.delete(uri, null, null)
+                } catch (deleteError: Exception) {
+                    Log.w(TAG, "Failed to clean up pending MediaStore entry: $uri", deleteError)
+                }
+            }
+            null
+        } finally {
+            if (finalBitmap !== bitmap && !finalBitmap.isRecycled) {
+                finalBitmap.recycle()
+            }
+        }
+    }
+
+    private fun calculateInSampleSize(
+        width: Int,
+        height: Int,
+        reqWidth: Int,
+        reqHeight: Int
+    ): Int {
+        var inSampleSize = 1
+        if (height > reqHeight || width > reqWidth) {
+            val halfHeight = height / 2
+            val halfWidth = width / 2
+            while (halfHeight / inSampleSize >= reqHeight || halfWidth / inSampleSize >= reqWidth) {
+                inSampleSize *= 2
+            }
+        }
+        return max(1, inSampleSize)
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.preScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.preScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        return try {
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated != bitmap) {
+                bitmap.recycle()
+            }
+            rotated
+        } catch (e: OutOfMemoryError) {
+            bitmap
+        }
+    }
+}

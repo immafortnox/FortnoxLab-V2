@@ -1,0 +1,6 @@
+{
+  "name": "FortnoxLab",
+  "description": "Real-time GPU-accelerated OpenGL ES 3.0 analog film darkroom for cinematic Halation, Bloom, and Grain processing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
