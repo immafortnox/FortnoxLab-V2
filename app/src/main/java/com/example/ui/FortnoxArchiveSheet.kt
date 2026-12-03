@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
@@ -122,6 +123,7 @@ internal fun StudioMenuSheetDialog(
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom)))
                 .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), RoundedCornerShape(24.dp))
+                .verticalScroll(rememberScrollState())
                 .testTag("studio_menu_dialog")
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -335,6 +337,7 @@ internal fun PresetContextActionDialog(
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom)))
                 .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), RoundedCornerShape(24.dp))
+                .verticalScroll(rememberScrollState())
                 .testTag("preset_context_menu_dialog")
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

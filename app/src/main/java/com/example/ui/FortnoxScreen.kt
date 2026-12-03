@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -294,7 +295,11 @@ fun FortnoxScreen(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             } catch (_: Exception) {
-                fallbackGetContentLauncher.launch("image/*")
+                try {
+                    fallbackGetContentLauncher.launch("image/*")
+                } catch (_: Exception) {
+                    viewModel.notifyUserMessage("На устройстве не найдена галерея")
+                }
             }
         }
     }
@@ -333,7 +338,7 @@ fun FortnoxScreen(
         try {
             importCubeLutLauncher.launch(arrayOf("*/*"))
         } catch (_: Exception) {
-            // Device without document picker
+            viewModel.notifyUserMessage("На устройстве не найден файловый менеджер")
         }
     }
 
@@ -341,7 +346,7 @@ fun FortnoxScreen(
         try {
             exportCubeLutLauncher.launch(viewModel.suggestedCubeLutFileName())
         } catch (_: Exception) {
-            // Device without document creator
+            viewModel.notifyUserMessage("На устройстве не найден файловый менеджер")
         }
     }
 
@@ -4924,10 +4929,11 @@ private fun UnsavedChangesLiquidGlassDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                .background(glassBg)
-                .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), cardShape)
-                .testTag("unsaved_changes_dialog")
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .background(glassBg)
+                    .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), cardShape)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("unsaved_changes_dialog")
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -5041,12 +5047,14 @@ private fun RenameRecipeLiquidGlassDialog(
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
+                    .imePadding()
                     .fillMaxWidth()
                     .clip(cardShape)
-                .background(glassBg)
-                .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), cardShape)
-                .testTag("rename_recipe_dialog")
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .background(glassBg)
+                    .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), cardShape)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("rename_recipe_dialog")
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(

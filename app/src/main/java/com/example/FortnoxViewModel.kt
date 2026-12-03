@@ -1904,6 +1904,10 @@ class FortnoxViewModel : ViewModel() {
      */
     val presets: List<FilmPreset> = FortnoxPresetCatalog.presets
 
+    fun notifyUserMessage(message: String, durationMs: Long = 1800L) {
+        postTransientBanner(message, durationMs)
+    }
+
     private fun postTransientBanner(
         message: String?,
         durationMs: Long = 1800L,
@@ -3103,6 +3107,8 @@ class FortnoxViewModel : ViewModel() {
                 lastSavedParams = FortnoxParams(),
                 lastSavedFilterId = "bypass_raw",
                 lastSavedPresetId = "bypass_raw",
+                lastSavedCustomLutId = null,
+                customLut = null,
                 params = FortnoxParams(
                     isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
                 )
@@ -3139,6 +3145,8 @@ class FortnoxViewModel : ViewModel() {
                 lastSavedParams = FortnoxParams(),
                 lastSavedFilterId = "bypass_raw",
                 lastSavedPresetId = "bypass_raw",
+                lastSavedCustomLutId = null,
+                customLut = null,
                 params = FortnoxParams(
                     isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
                 )

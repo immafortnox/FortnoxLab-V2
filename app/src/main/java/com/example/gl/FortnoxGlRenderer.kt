@@ -348,7 +348,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
                 val configs = arrayOfNulls<EGLConfig>(1)
                 val numConfigs = IntArray(1)
-                val configAttribs = intArrayOf(
+                val configAttribsEs3 = intArrayOf(
                     EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT or 0x0040,
                     EGL14.EGL_RED_SIZE, 8,
                     EGL14.EGL_GREEN_SIZE, 8,
@@ -357,7 +357,19 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
                     EGL14.EGL_NONE
                 )
-                if (!EGL14.eglChooseConfig(eglDisplay, configAttribs, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] <= 0) {
+                val configAttribsEs2Fallback = intArrayOf(
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                    EGL14.EGL_RED_SIZE, 8,
+                    EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_NONE
+                )
+                val choseConfig =
+                    (EGL14.eglChooseConfig(eglDisplay, configAttribsEs3, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0) ||
+                        (EGL14.eglChooseConfig(eglDisplay, configAttribsEs2Fallback, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0)
+                if (!choseConfig) {
                     return null
                 }
                 val eglConfig = configs[0] ?: return null

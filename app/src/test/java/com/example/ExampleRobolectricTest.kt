@@ -6727,5 +6727,61 @@ class ExampleRobolectricTest {
         assertEquals(SpectrumSubTag.IR, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "scarlet_garden_bicycle" }))
         assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "pearl_lace_sky_portrait" }))
     }
+
+    @Test
+    fun finalPolish_newPlateResetsCustomLutAndNotifyUserMessageWorks() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val viewModel = FortnoxViewModel()
+        val firstPlate = Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(90, 110, 130))
+        }
+        viewModel.setDecodedPlate(firstPlate, "FIRST_PLATE.JPG")
+
+        val cubeFile = java.io.File(context.cacheDir, "polish_test.cube")
+        cubeFile.writeText(
+            """
+            TITLE "Polish Test"
+            LUT_3D_SIZE 2
+            0.0 0.0 0.0
+            1.0 0.0 0.0
+            0.0 1.0 0.0
+            1.0 1.0 0.0
+            0.0 0.0 1.0
+            1.0 0.0 1.0
+            0.0 1.0 1.0
+            1.0 1.0 1.0
+            """.trimIndent()
+        )
+        try {
+            viewModel.importCubeLutFromUri(context, android.net.Uri.fromFile(cubeFile))
+            val deadline = System.currentTimeMillis() + 3000L
+            while (viewModel.uiState.value.customLut == null && System.currentTimeMillis() < deadline) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                Thread.sleep(20L)
+            }
+            assertNotNull(
+                "Expected customLut to load; status=${viewModel.uiState.value.statusBannerMessage}",
+                viewModel.uiState.value.customLut
+            )
+            assertEquals("Polish Test", viewModel.uiState.value.customLut?.title)
+            assertEquals(1.0f, viewModel.uiState.value.params.customLutIntensity, 1e-4f)
+            assertTrue(viewModel.uiState.value.hasUnsavedChanges)
+
+            // Opening a second photo must reset customLut, lastSavedCustomLutId, and dirty state
+            val secondPlate = Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.rgb(140, 120, 100))
+            }
+            viewModel.setDecodedPlate(secondPlate, "SECOND_PLATE.JPG")
+            assertNull(viewModel.uiState.value.customLut)
+            assertNull(viewModel.uiState.value.lastSavedCustomLutId)
+            assertEquals(0.0f, viewModel.uiState.value.params.customLutIntensity, 1e-5f)
+            assertFalse(viewModel.uiState.value.hasUnsavedChanges)
+
+            viewModel.notifyUserMessage("На устройстве не найдена галерея")
+            assertEquals("На устройстве не найдена галерея", viewModel.uiState.value.statusBannerMessage)
+        } finally {
+            cubeFile.delete()
+        }
+    }
 }
 
