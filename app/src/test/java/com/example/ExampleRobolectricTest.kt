@@ -560,7 +560,7 @@ class ExampleRobolectricTest {
 
         // 6. Test Clean 2-Level «Эффекты» (EFFECTS) Section:
         //    - Flat horizontal strip of 6 optical/print tools (`EffectToolItem`), no extra nesting groups or redundant stack clutter
-        //    - Repeat tap on active selected effect toggles it off (0%)
+        //    - Repeat selection preserves the effect; the menu has a separate reset
         //    - Layering multiple effects simultaneously + single-effect reset + reset all
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
@@ -578,10 +578,13 @@ class ExampleRobolectricTest {
         viewModel.updateHalationRadius(2.4f)
         composeTestRule.waitForIdle()
         assertTrue("Adjusting Halation radius from 0 intensity must auto-engage Halation", viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
-        // Repeat tap on active selected HALATION pill toggles it off
         composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        assertFalse("Repeat tap on active selected Halation pill must turn it off", viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
+        assertTrue(viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
+        composeTestRule.onNodeWithTag("all_effects_menu").performClick()
+        composeTestRule.onNodeWithTag("reset_selected_effect").performClick()
+        composeTestRule.waitForIdle()
+        assertFalse(viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
         // Re-engage Halation via slider/API for multi-effect layering
         viewModel.updateHalationIntensity(0.45f)
         composeTestRule.waitForIdle()
@@ -715,7 +718,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertFalse("Confirming crop should exit geometry edit overlay mode", viewModel.uiState.value.params.isGeometryEditActive)
 
-        composeTestRule.mainClock.advanceTimeBy(2000L)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2000L, java.util.concurrent.TimeUnit.MILLISECONDS)
         composeTestRule.waitForIdle()
         assertNull("Crop confirmation toast must automatically disappear after timeout", viewModel.uiState.value.statusBannerMessage)
     }
@@ -1855,7 +1858,10 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         val initialBounds = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
-        assertTrue("Viewport height must be positive", (initialBounds.bottom - initialBounds.top).value > 50f)
+        assertTrue(
+            "Viewport must leave usable space for the photo: $initialBounds",
+            (initialBounds.bottom - initialBounds.top).value > 50f
+        )
 
         // Toggle preset search ON and OFF — preview viewport must NOT shrink or shift!
         composeTestRule.onNodeWithTag("search_presets_toggle").performClick()
@@ -5508,6 +5514,10 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("effects_tools_strip").assertIsDisplayed()
 
+        composeTestRule.onNodeWithTag("all_effects_menu").performClick()
+        composeTestRule.onNodeWithTag("effects_menu_bloom").performClick()
+        assertEquals(EffectToolItem.BLOOM, viewModel.uiState.value.selectedEffectTool)
+
         // Walk through EVERY single EffectToolItem (all 11) and verify its inspector renders cleanly
         EffectToolItem.entries.forEach { tool ->
             val tag = "effect_tool_${tool.name.lowercase(java.util.Locale.US)}"
@@ -6366,6 +6376,17 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("focus_preview_button").performClick()
+        composeTestRule.onNodeWithTag("tab_light").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("focus_preview_button").performClick()
+        composeTestRule.onNodeWithTag("tab_light").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { viewModel.updateExposure(0.35f) }
+        composeTestRule.onNodeWithTag("compare_photo_button").performClick()
+        assertTrue(viewModel.uiState.value.params.isSplitEnabled)
+        composeTestRule.onNodeWithTag("compare_photo_button").performClick()
+        assertFalse(viewModel.uiState.value.params.isSplitEnabled)
 
         // 1. Sliding bottom navigation pill & directional deck transitions across all 5 tabs
         composeTestRule.onNodeWithTag("tab_light").performClick()

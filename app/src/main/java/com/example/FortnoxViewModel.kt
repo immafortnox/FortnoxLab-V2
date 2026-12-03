@@ -3343,16 +3343,8 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { it.copy(selectedColorSubGroup = group) }
     }
 
-    /**
-     * Выбор эффекта на плоской панели «Эффекты».
-     * Повторное нажатие на уже выбранный и активный эффект отключает его (сбрасывает в 0%).
-     */
     fun selectEffectTool(tool: EffectToolItem) {
-        val state = _uiState.value
-        if (state.selectedEffectTool == tool && state.params.isEffectActive(tool)) {
-            resetSingleEffect(tool)
-            return
-        }
+        if (_uiState.value.selectedEffectTool == tool) return
         _uiState.update { cur ->
             cur.copy(
                 selectedEffectTool = tool,
