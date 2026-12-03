@@ -108,10 +108,10 @@ import kotlinx.coroutines.launch
 // A tinted pane with a directional reflection. The translucent stops allow
 // image detail through on the viewport while the dark base supports light text.
 private val paneFill = Brush.linearGradient(
-    listOf(Color(0xED334448), Color(0xF3232D30), Color(0xEF1C2528))
+    listOf(Color(0xED39393B), Color(0xF329292B), Color(0xEF202022))
 )
 private val paneEdge = Brush.linearGradient(
-    listOf(Color(0x5CE4FFF8), Color(0x12FFFFFF), Color(0x3078A6AC))
+    listOf(Color(0x4DF8F6F2), Color(0x12FFFFFF), Color(0x248F8D89))
 )
 
 internal fun Modifier.studioPane(shape: Shape): Modifier =
@@ -602,7 +602,7 @@ internal fun LiquidGlassChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
                 fontFeatureSettings = "tnum",
@@ -648,7 +648,7 @@ internal fun LiquidGlassResetButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive) StudioAccent.copy(alpha = 0.18f) else GlassChipIdle.copy(alpha = 0.42f),
+        targetValue = if (isActive) StudioAccent.copy(alpha = 0.10f) else Color.Transparent,
         animationSpec = tween(durationMillis = 150),
         label = "reset_bg"
     )
@@ -751,14 +751,9 @@ internal fun LiquidGlassIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive && enabled) accentColor.copy(alpha = 0.22f) else GlassChipIdle,
+        targetValue = if (isActive && enabled) accentColor.copy(alpha = 0.10f) else Color.Transparent,
         animationSpec = tween(durationMillis = 150),
         label = "icon_btn_bg"
-    )
-    val rimColor by animateColorAsState(
-        targetValue = if (isActive && enabled) accentColor.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.06f),
-        animationSpec = tween(durationMillis = 150),
-        label = "icon_btn_rim"
     )
     val iconTint by animateColorAsState(
         targetValue = when {
@@ -781,7 +776,6 @@ internal fun LiquidGlassIconButton(
             .size(FortnoxGlassMetrics.IconButtonSize)
             .clip(CircleShape)
             .background(bgColor)
-            .border(0.75.dp, rimColor, CircleShape)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable(
                 interactionSource = interactionSource,
@@ -894,7 +888,7 @@ internal fun LiquidGlassSwatchChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -921,7 +915,7 @@ internal fun LiquidGlassSegmentedRow(
 ) {
     if (tabs.isEmpty()) return
     val labelStyle = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp
+        fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp
     )
     val density = LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -1053,7 +1047,7 @@ internal fun StockCodeBadge(
         Text(
             text = cleanCode,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 fontSize = baseFontSize.sp,
                 lineHeight = baseFontSize.sp,
                 letterSpacing = letterSpacingSp,

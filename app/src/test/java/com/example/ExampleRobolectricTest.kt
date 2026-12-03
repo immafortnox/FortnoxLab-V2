@@ -53,6 +53,38 @@ class ExampleRobolectricTest {
     val composeTestRule = createComposeRule()
 
     @Test
+    @Config(qualifiers = "w640dp-h320dp-land-mdpi")
+    fun galleryAction_staysVisibleWithLargeTextAndLongRecentNames() {
+        var opened = false
+        composeTestRule.setContent {
+            val host = androidx.compose.ui.platform.LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.8f)) {
+                FortnoxLabTheme {
+                    com.example.ui.StudioGallerySourceSheet(
+                        recentPlates = listOf(
+                            com.example.io.RecentPlateItem(
+                                "test", "Длинное название фотографии из недавних снимков", null,
+                                null, "", 3000, 4000, 0L
+                            )
+                        ),
+                        hostView = host,
+                        onDismiss = {},
+                        onSelectRecent = {},
+                        onClearRecent = {},
+                        onOpenVisualGallery = { opened = true }
+                    )
+                }
+            }
+        }
+        val button = composeTestRule.onNodeWithTag("gallery_open_visual_albums")
+        button.assertIsDisplayed()
+        val bounds = button.getUnclippedBoundsInRoot()
+        assertTrue("The entire gallery button must fit on screen", bounds.top >= 0.dp && bounds.bottom <= 320.dp)
+        button.performClick()
+        composeTestRule.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test
     @Config(qualifiers = "w320dp-h700dp-port-mdpi")
     fun largeTextNavigation_keepsEveryDestinationOnScreen() {
         val model = FortnoxViewModel()
@@ -479,6 +511,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("category_recipes").assertIsDisplayed()
         composeTestRule.onAllNodesWithTag("save_recipe_button").assertCountEquals(0)
         composeTestRule.onAllNodesWithTag("dehancer_quick_save_preset_button").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("preset_actions_button").performClick()
         composeTestRule.onNodeWithTag("save_custom_preset_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals(1, viewModel.uiState.value.userRecipes.size)
@@ -865,6 +898,7 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.presets.size >= 60)
 
         val initialRecipesCount = viewModel.uiState.value.userRecipes.size
+        composeTestRule.onNodeWithTag("preset_actions_button").performClick()
         composeTestRule.onNodeWithTag("save_custom_preset_button").performClick()
         composeTestRule.waitForIdle()
         assertEquals(initialRecipesCount + 1, viewModel.uiState.value.userRecipes.size)

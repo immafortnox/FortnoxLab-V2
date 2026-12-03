@@ -125,6 +125,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -655,7 +657,7 @@ private fun StudioTopBar(
         val textMeasurer = rememberTextMeasurer()
         val title = stringResource(R.string.app_name)
         val titleStyle = MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
             lineHeight = 19.sp
         )
@@ -853,7 +855,7 @@ private fun StudioTopBar(
                         Text(
                             text = stringResource(R.string.action_export_image),
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
@@ -1688,7 +1690,7 @@ private fun ViewportFloatingHud(
                         Text(
                             text = stringResource(R.string.action_undo),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 11.sp
                             ),
                             color = StudioAccent
@@ -1833,7 +1835,6 @@ private fun StudioBottomSheetDeck(
                                     viewModel.stepActivePreset(delta)
                                     presetStepCounter++
                                 },
-                                onQuickSavePreset = { viewModel.quickSaveCurrentAsUserPreset(localContext) },
                                 onOpenArchive = onOpenArchive
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -1847,6 +1848,7 @@ private fun StudioBottomSheetDeck(
                                 isCatalogExpanded = isPresetsCatalogExpanded,
                                 hostView = hostView,
                                 onSelectMode = viewModel::setFilterApplyMode,
+                                onQuickSavePreset = { viewModel.quickSaveCurrentAsUserPreset(localContext) },
                                 onToggleSearch = viewModel::togglePresetSearch,
                                 onToggleCatalogExpanded = onTogglePresetsCatalogExpanded,
                                 onSearchQueryChange = viewModel::updatePresetSearchQuery,
@@ -1974,7 +1976,7 @@ private fun StudioBottomSheetDeck(
                 val navGap = 4.dp
                 val density = LocalDensity.current
                 val textMeasurer = rememberTextMeasurer()
-                val tabStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                val tabStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 val labelWidth = with(density) {
                     tabs.maxOf { textMeasurer.measure(it.title, tabStyle).size.width }.toDp() + 8.dp
                 }
@@ -2102,7 +2104,7 @@ private fun StudioBottomSheetDeck(
                                     Text(
                                         text = tab.title,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                             fontSize = 11.sp,
                                             lineHeight = 13.sp,
                                             platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -2131,6 +2133,7 @@ private fun FilterApplyModeStrip(
     isCatalogExpanded: Boolean,
     hostView: View,
     onSelectMode: (FilterApplyMode) -> Unit,
+    onQuickSavePreset: () -> Unit,
     onToggleSearch: () -> Unit,
     onToggleCatalogExpanded: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -2239,7 +2242,7 @@ private fun FilterApplyModeStrip(
                                 Text(
                                     text = mode.label,
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                         fontSize = 11.sp,
                                         lineHeight = 14.sp,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -2269,28 +2272,44 @@ private fun FilterApplyModeStrip(
                         }
                     )
 
-                    LiquidGlassIconButton(
-                        icon = if (isCatalogExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                        contentDescription = if (isCatalogExpanded) "Свернуть каталог пресетов" else "Развернуть каталог пресетов",
-                        isActive = isCatalogExpanded,
-                        testTag = "expand_presets_catalog_button",
-                        onClick = {
-                            FortnoxHaptics.apertureDetent(hostView)
-                            onToggleCatalogExpanded()
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        LiquidGlassIconButton(
+                            icon = Icons.Default.MoreHoriz,
+                            contentDescription = "Действия с пресетами",
+                            isActive = menuOpen,
+                            testTag = "preset_actions_button",
+                            onClick = { menuOpen = true }
+                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Сохранить свой пресет") },
+                                modifier = Modifier.testTag("save_custom_preset_button"),
+                                onClick = {
+                                    menuOpen = false
+                                    FortnoxHaptics.shutterConfirm(hostView)
+                                    onQuickSavePreset()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isCatalogExpanded) "Свернуть каталог" else "Развернуть каталог") },
+                                modifier = Modifier.testTag("expand_presets_catalog_button"),
+                                onClick = {
+                                    menuOpen = false
+                                    onToggleCatalogExpanded()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Сбросить профиль") },
+                                modifier = Modifier.testTag("reset_filter_mode_button"),
+                                enabled = hasActiveFilter,
+                                onClick = {
+                                    menuOpen = false
+                                    onResetFilter()
+                                }
+                            )
                         }
-                    )
-
-                    LiquidGlassResetButton(
-                        label = "Сброс",
-                        isActive = hasActiveFilter,
-                        compact = true,
-                        testTag = "reset_filter_mode_button",
-                        contentDescription = "Сбросить профиль",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            onResetFilter()
-                        }
-                    )
+                    }
                 }
             }
         }
@@ -2388,7 +2407,6 @@ private fun PresetCategoryStrip(
     hostView: View,
     onSelectCategory: (PresetCategory) -> Unit,
     onStepPreset: (Int) -> Unit,
-    onQuickSavePreset: () -> Unit,
     onOpenArchive: () -> Unit
 ) {
     Row(
@@ -2433,8 +2451,7 @@ private fun PresetCategoryStrip(
                                 .background(
                                     when {
                                         selected -> StudioAccentSoft
-                                        count > 0 -> StudioAccent.copy(alpha = 0.10f)
-                                        else -> GlassChipIdle
+                                        else -> Color.Transparent
                                     }
                                 )
                                 .testTag(tag)
@@ -2529,24 +2546,11 @@ private fun PresetCategoryStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Кнопка сохранения пользовательского пресета внутри «Фильтры»
-            LiquidGlassIconButton(
-                icon = Icons.Default.BookmarkAdd,
-                contentDescription = "Сохранить свой пресет",
-                isActive = false,
-                testTag = "save_custom_preset_button",
-                onClick = {
-                    FortnoxHaptics.shutterConfirm(hostView)
-                    onQuickSavePreset()
-                }
-            )
-
             // Капсула быстрого переключения предыдущего/следующего профиля
             Row(
                 modifier = Modifier
                     .height(FortnoxGlassMetrics.ChipHeight)
-                    .clip(CircleShape)
-                    .background(GlassChipIdle),
+                    .clip(CircleShape),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -2856,7 +2860,7 @@ private fun PresetsGridSection(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Ничего не найдено",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -2901,7 +2905,7 @@ private fun PresetsGridSection(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Избранных профилей пока нет",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                             color = TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
@@ -2935,7 +2939,7 @@ private fun PresetsGridSection(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Сохранённых пресетов пока нет",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                             color = TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
@@ -3037,7 +3041,7 @@ private fun PresetGridCard(
             Text(
                 text = preset.name,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 12.5.sp,
                     lineHeight = 16.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -4313,7 +4317,7 @@ private fun CurvesInteractiveEditor(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
-                            fontWeight = if (deltaPct != 0) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (deltaPct != 0) FontWeight.Medium else FontWeight.Normal,
                             fontFeatureSettings = "tnum",
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
@@ -4445,7 +4449,7 @@ private fun GeometrySubToolbar(
                         stringResource(R.string.action_edit_crop)
                     },
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -4738,8 +4742,8 @@ internal fun StudioParameterSlider(
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = if (compact) 12.sp else 14.sp,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = if (compact) 12.sp else 13.sp,
                     lineHeight = if (compact) 15.sp else 18.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
@@ -4750,7 +4754,7 @@ internal fun StudioParameterSlider(
             Text(
                 text = formattedValue,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     fontSize = 13.sp,
                     lineHeight = if (compact) 15.sp else 18.sp,
                     fontFeatureSettings = "tnum",
@@ -4761,8 +4765,6 @@ internal fun StudioParameterSlider(
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
-                    .background(if (isModified) accentColor.copy(alpha = 0.11f) else GlassTroughBg, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
                     .widthIn(min = (valueWidth * 0.35f).coerceAtLeast(20.dp))
             )
         }
@@ -4773,24 +4775,10 @@ internal fun StudioParameterSlider(
         val isSliderDragged by sliderInteractionSource.collectIsDraggedAsState()
         val isSliderPressed by sliderInteractionSource.collectIsPressedAsState()
         val isSliderEngaged = isSliderDragged || isSliderPressed
-        val thumbCoreRadius by animateDpAsState(
-            targetValue = if (isSliderEngaged) 6.0.dp else 4.8.dp,
+        val thumbRadius by animateDpAsState(
+            targetValue = if (isSliderEngaged) 7.dp else 5.dp,
             animationSpec = FortnoxMotion.pillSpring(),
-            label = "slider_thumb_core"
-        )
-        val thumbOuterRadius by animateDpAsState(
-            targetValue = if (isSliderEngaged) 7.6.dp else 6.2.dp,
-            animationSpec = FortnoxMotion.pillSpring(),
-            label = "slider_thumb_outer"
-        )
-        val thumbHaloRadius by animateDpAsState(
-            targetValue = when {
-                isSliderEngaged -> 11.4.dp
-                isModified -> 8.4.dp
-                else -> 0.dp
-            },
-            animationSpec = FortnoxMotion.pillSpring(),
-            label = "slider_thumb_halo"
+            label = "slider_thumb_radius"
         )
 
         Box(
@@ -4850,7 +4838,7 @@ internal fun StudioParameterSlider(
             ) {
                 val trackW = size.width.coerceAtLeast(1f)
                 val centerY = size.height * 0.5f
-                val trackStroke = 3.dp.toPx()
+                val trackStroke = 2.dp.toPx()
 
                 val valFraction = ((safeValue - valueRange.start) / span).coerceIn(0f, 1f)
                 val defaultFraction = ((safeDefault - valueRange.start) / span).coerceIn(0f, 1f)
@@ -4866,18 +4854,6 @@ internal fun StudioParameterSlider(
                     cap = StrokeCap.Round
                 )
 
-                // 2. Delicate Center / Default Detent Tick
-                if (isBipolar || (defaultFraction > 0.04f && defaultFraction < 0.96f)) {
-                    val tickHalfH = 4.2.dp.toPx()
-                    drawLine(
-                        color = TextSecondary.copy(alpha = 0.62f),
-                        start = Offset(defaultX, centerY - tickHalfH),
-                        end = Offset(defaultX, centerY + tickHalfH),
-                        strokeWidth = 1.3.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-
                 // 3. Active Value Fill (From Center 0 for Bipolar Sliders; From Left for Unipolar)
                 val fillStartX = if (isBipolar) defaultX else 0f
                 if (abs(thumbX - fillStartX) > 0.5f) {
@@ -4890,17 +4866,13 @@ internal fun StudioParameterSlider(
                     )
                 }
 
-                val thumbHeight = thumbOuterRadius.toPx() * 2.5f
-                val thumbWidth = thumbCoreRadius.toPx()
-                if (isSliderEngaged) {
-                    drawCircle(accentColor.copy(alpha = 0.18f), thumbHaloRadius.toPx(), Offset(thumbX, centerY))
+                if (isBipolar && abs(thumbX - defaultX) > thumbRadius.toPx() + 2.dp.toPx()) {
+                    drawCircle(TextMuted, 1.5.dp.toPx(), Offset(defaultX, centerY))
                 }
-                drawRoundRect(
-                    color = if (isModified || isSliderEngaged) accentColor else TextPrimary,
-                    topLeft = Offset(thumbX - thumbWidth / 2, centerY - thumbHeight / 2),
-                    size = androidx.compose.ui.geometry.Size(thumbWidth, thumbHeight),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbWidth / 2)
-                )
+                val center = Offset(thumbX, centerY)
+                if (isSliderEngaged) drawCircle(accentColor.copy(alpha = 0.14f), 11.dp.toPx(), center)
+                drawCircle(GlassSheetTop, thumbRadius.toPx() + 1.dp.toPx(), center)
+                drawCircle(TextPrimary, thumbRadius.toPx(), center)
             }
 
             // Transparent Interactive Slider Layer (preserves native M3 drag, tap & accessibility semantics)
@@ -4988,7 +4960,7 @@ private fun UnsavedChangesLiquidGlassDialog(
             Text(
                 text = stringResource(R.string.dialog_unsaved_title),
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 16.sp
                 ),
                 color = TextPrimary,
@@ -5052,7 +5024,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                     Text(
                         text = stringResource(R.string.action_exit),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         ),
                         color = HalationRed
                     )
@@ -5106,7 +5078,7 @@ private fun RenameRecipeLiquidGlassDialog(
             Text(
                 text = "Настройка пресета",
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 16.sp
                 ),
                 color = TextPrimary,
@@ -5137,7 +5109,7 @@ private fun RenameRecipeLiquidGlassDialog(
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 14.sp
                     ),
                     cursorBrush = SolidColor(StudioAccent),
@@ -5175,7 +5147,7 @@ private fun RenameRecipeLiquidGlassDialog(
                 Text(
                     text = "Обновить текущими настройками",
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 11.5.sp
                     ),
                     color = TextPrimary,
@@ -5236,7 +5208,7 @@ private fun RenameRecipeLiquidGlassDialog(
                         Text(
                             text = "Сохранить",
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             ),
                             color = StudioAccent
                         )

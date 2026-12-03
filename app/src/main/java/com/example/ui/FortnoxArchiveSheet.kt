@@ -129,7 +129,7 @@ internal fun StudioMenuSheetDialog(
                     Text(
                         text = "Студия",
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 17.sp
                         ),
                         color = TextPrimary
@@ -269,7 +269,7 @@ private fun StudioMenuActionCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 13.5.sp
                 ),
                 color = TextPrimary
@@ -291,7 +291,7 @@ private fun StudioMenuActionCard(
                 Text(
                     text = badgeText,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 11.sp,
                         fontFeatureSettings = "tnum"
                     ),
@@ -349,7 +349,7 @@ internal fun PresetContextActionDialog(
                     Text(
                         text = preset.name,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 15.5.sp
                         ),
                         color = TextPrimary,
@@ -485,7 +485,7 @@ private fun PresetContextActionRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 fontSize = 13.sp
             ),
             color = if (tint == HalationRed) HalationRed else TextPrimary,
@@ -619,7 +619,7 @@ internal fun PresetArchiveSheetDialog(
                             Text(
                                 text = stringResource(R.string.archive_title),
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     fontSize = 16.5.sp
                                 ),
                                 color = TextPrimary
@@ -810,7 +810,7 @@ internal fun PresetArchiveSheetDialog(
                                             Text(
                                                 text = stringResource(R.string.archive_action_restore_all),
                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontWeight = FontWeight.Medium,
                                                     fontSize = 11.sp
                                                 ),
                                                 color = StudioAccent
@@ -964,7 +964,7 @@ private fun ArchivePresetItemRow(
             Text(
                 text = preset.name,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 14.sp
                 ),
                 color = TextPrimary
@@ -1023,7 +1023,7 @@ private fun ArchiveEmptyState(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 fontSize = 15.sp
             ),
             color = TextPrimary,
@@ -1053,7 +1053,7 @@ private fun ArchiveEmptyState(
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 12.sp
                 ),
                 color = StudioAccent

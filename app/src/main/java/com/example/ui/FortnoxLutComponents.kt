@@ -126,7 +126,7 @@ internal fun Lut3dStudioSection(
                     Text(
                         text = stringResource(R.string.lut3d_import_title),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
@@ -185,7 +185,7 @@ internal fun Lut3dStudioSection(
                         Text(
                             text = activeLut.title,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 13.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
@@ -334,7 +334,7 @@ internal fun Lut3dStudioSection(
                         stringResource(R.string.lut3d_export_title)
                     },
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 12.8.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
@@ -360,7 +360,7 @@ internal fun Lut3dStudioSection(
                 Text(
                     text = "33³",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 10.5.sp,
                         fontFeatureSettings = "tnum"
                     ),
