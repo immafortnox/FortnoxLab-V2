@@ -316,7 +316,7 @@ fun FortnoxScreen(
         }
     }
 
-    var showGallerySheet by rememberSaveable { mutableStateOf(false) }
+    var showGalleryDialog by rememberSaveable { mutableStateOf(false) }
 
     val launchSystemPhotoPicker = {
         if (onOpenGallery != null) {
@@ -324,7 +324,7 @@ fun FortnoxScreen(
         } else if (uiState.recentPlates.isEmpty()) {
             launchVisualGallery()
         } else {
-            showGallerySheet = true
+            showGalleryDialog = true
         }
     }
 
@@ -385,13 +385,13 @@ fun FortnoxScreen(
     BackHandler(
         enabled = uiState.hasUnsavedChanges ||
             pendingExitAction != null ||
-            showGallerySheet ||
+            showGalleryDialog ||
             showStudioMenuSheet ||
             showArchiveSheet ||
             isPresetsCatalogExpanded
     ) {
         when {
-            showGallerySheet -> showGallerySheet = false
+            showGalleryDialog -> showGalleryDialog = false
             showArchiveSheet -> showArchiveSheet = false
             showStudioMenuSheet -> showStudioMenuSheet = false
             isPresetsCatalogExpanded -> isPresetsCatalogExpanded = false
@@ -403,21 +403,21 @@ fun FortnoxScreen(
         }
     }
 
-    if (showGallerySheet) {
-        StudioGallerySourceSheet(
+    if (showGalleryDialog) {
+        StudioGallerySourceDialog(
             recentPlates = uiState.recentPlates,
             hostView = hostView,
-            onDismiss = { showGallerySheet = false },
+            onDismiss = { showGalleryDialog = false },
             onSelectRecent = { item ->
-                showGallerySheet = false
+                showGalleryDialog = false
                 viewModel.openRecentPlate(context, item)
             },
             onClearRecent = {
                 viewModel.clearRecentPlates(context)
-                showGallerySheet = false
+                showGalleryDialog = false
             },
             onOpenVisualGallery = {
-                showGallerySheet = false
+                showGalleryDialog = false
                 launchVisualGallery()
             }
         )

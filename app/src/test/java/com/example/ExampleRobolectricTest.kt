@@ -60,13 +60,13 @@ class ExampleRobolectricTest {
             val host = androidx.compose.ui.platform.LocalView.current
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.8f)) {
                 FortnoxLabTheme {
-                    com.example.ui.StudioGallerySourceSheet(
-                        recentPlates = listOf(
+                    com.example.ui.StudioGallerySourceDialog(
+                        recentPlates = List(8) { index ->
                             com.example.io.RecentPlateItem(
-                                "test", "Длинное название фотографии из недавних снимков", null,
+                                "test-$index", "Длинное название фотографии из недавних снимков", null,
                                 null, "", 3000, 4000, 0L
                             )
-                        ),
+                        },
                         hostView = host,
                         onDismiss = {},
                         onSelectRecent = {},
@@ -80,6 +80,11 @@ class ExampleRobolectricTest {
         button.assertIsDisplayed()
         val bounds = button.getUnclippedBoundsInRoot()
         assertTrue("The entire gallery button must fit on screen", bounds.top >= 0.dp && bounds.bottom <= 320.dp)
+        val recentHeader = composeTestRule.onNodeWithTag("gallery_recent_header").getUnclippedBoundsInRoot()
+        assertTrue("Gallery button must precede the recent photos", bounds.bottom <= recentHeader.top)
+        composeTestRule.onNodeWithTag("gallery_recent_strip").performScrollToNode(hasTestTag("recent_plate_test-7"))
+        composeTestRule.onNodeWithTag("recent_plate_test-7").assertIsDisplayed()
+        assertEquals(bounds, button.getUnclippedBoundsInRoot())
         button.performClick()
         composeTestRule.runOnIdle { assertTrue(opened) }
     }
