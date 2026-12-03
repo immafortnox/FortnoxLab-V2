@@ -643,7 +643,7 @@ private fun StudioTopBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(56.dp)
     ) {
         val isCompactWidth = maxWidth < 370.dp
         val isUltraCompactWidth = maxWidth < 335.dp
@@ -1947,8 +1947,8 @@ private fun StudioBottomSheetDeck(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxWidth()
-                    .height(70.dp)
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
+                    .height(64.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
             val tabs = LabControlTab.entries
             val navGap = 4.dp
