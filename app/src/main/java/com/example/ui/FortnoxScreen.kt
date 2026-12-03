@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,9 +85,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -124,8 +122,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -138,7 +134,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -155,8 +150,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -179,12 +172,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -270,8 +259,6 @@ fun FortnoxScreen(
     val hostView = LocalView.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showExportDialog by remember { mutableStateOf(false) }
-    var focusPreview by rememberSaveable { mutableStateOf(false) }
-    val toolsState = rememberSaveableStateHolder()
     var pendingExitAction by remember { mutableStateOf<PendingExitAction?>(null) }
 
     LaunchedEffect(Unit) {
@@ -404,14 +391,12 @@ fun FortnoxScreen(
             showGallerySheet ||
             showStudioMenuSheet ||
             showArchiveSheet ||
-            isPresetsCatalogExpanded ||
-            focusPreview
+            isPresetsCatalogExpanded
     ) {
         when {
             showGallerySheet -> showGallerySheet = false
             showArchiveSheet -> showArchiveSheet = false
             showStudioMenuSheet -> showStudioMenuSheet = false
-            focusPreview -> focusPreview = false
             isPresetsCatalogExpanded -> isPresetsCatalogExpanded = false
             pendingExitAction != null -> pendingExitAction = null
             uiState.sourceUri != null && onExitApp == null -> viewModel.saveDraftBeforeExit(performExitApp)
@@ -554,34 +539,31 @@ fun FortnoxScreen(
         } else {
             (maxHeight * 0.56f).coerceIn(360.dp, 468.dp)
         }
-        val showTools = !focusPreview || uiState.bitmap == null
+        val sideBySide = maxWidth >= 640.dp && maxWidth > maxHeight
+        val sidePanelWidth = (maxWidth * 0.47f).coerceIn(300.dp, 460.dp)
         // Use discrete viewport sizes so the GL surface doesn't resize on every animation frame.
-        val deckHeight = if (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS) {
+        val deckHeight = if (sideBySide) {
+            (maxHeight - 124.dp).coerceAtLeast(116.dp)
+        } else if (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS) {
             maxOf(baseDeckHeight, catalogHeight)
         } else {
             baseDeckHeight
         }
         // Preserve room for the photo when the header, navigation and tool panel
         // leave too little height for a separate row of photo actions.
-        val compactChrome = showTools && maxHeight - deckHeight < 252.dp
-        val overlayPhotoActions = compactChrome && uiState.bitmap != null
+        val compactChrome = sideBySide || maxHeight - deckHeight < 252.dp
+        val overlayPhotoActions = !sideBySide && compactChrome && uiState.bitmap != null
         val photoActions: @Composable (Modifier) -> Unit = { actionModifier ->
             PhotoActionBar(
                 modifier = actionModifier,
-                isShowingOriginal = uiState.params.isSplitEnabled,
-                canCompare = !uiState.params.isGeometryEditActive &&
-                    (uiState.params.isSplitEnabled || uiState.params.requiresCompositePipeline()),
                 canUndo = uiState.canUndo,
                 canRedo = uiState.canRedo,
                 canReset = uiState.params.hasGeometryAdjustments || uiState.params.isSplitEnabled ||
                     uiState.params.requiresCompositePipeline() || uiState.activeFilterId != "bypass_raw" ||
                     uiState.activePresetId != "bypass_raw",
-                focusPreview = focusPreview,
-                onCompare = { viewModel.setHoldingOriginal(!uiState.params.isSplitEnabled) },
                 onUndo = viewModel::undoLastAction,
                 onRedo = viewModel::redoLastAction,
-                onReset = viewModel::resetAllParameters,
-                onToggleFocus = { focusPreview = !focusPreview }
+                onReset = viewModel::resetAllParameters
             )
         }
         Column(
@@ -611,83 +593,95 @@ fun FortnoxScreen(
                 onExportImage = { showExportDialog = true }
             )
 
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 860.dp)
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 12.dp, vertical = if (compactChrome) 2.dp else 4.dp)
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .background(PreviewSurface)
-            ) {
-                if (uiState.bitmap == null) {
-                    if (!uiState.isLoadingImage) {
-                        EmptyPhotoPreview(Modifier.align(Alignment.Center))
-                    }
-                } else {
-                    OpenGlViewportCanvas(
-                        uiState = uiState,
-                        hostView = hostView,
-                        onTransformGesture = viewModel::onTransformGesture,
-                        onResetZoom = viewModel::resetViewportTransform,
-                        onUpdateCropRect = viewModel::updateCropRect,
-                        onHoldOriginalChanged = viewModel::setHoldingOriginal,
-                        onSetSpotlightCenter = viewModel::setSpotlightCenterAtPoint
-                    )
-                }
-
-                ViewportFloatingHud(
-                    uiState = uiState,
-                    presets = viewModel.presets,
-                    bottomInset = if (overlayPhotoActions) 46.dp else 0.dp,
-                    onDismissBanner = viewModel::clearStatusBanner,
-                    onUndoArchive = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        viewModel.undoLastArchive(context)
-                    },
-                    onResetZoom = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.resetViewportTransform()
-                    },
-                    onCycleDiagnostic = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.cycleDiagnosticMode()
-                    }
-                )
-                if (overlayPhotoActions) {
-                    photoActions(
-                        Modifier.align(Alignment.BottomCenter).background(
-                            Brush.verticalGradient(listOf(Color.Transparent, GlassHudPill))
+            val viewport: @Composable (Modifier) -> Unit = { viewportModifier ->
+                Box(
+                    modifier = viewportModifier
+                        .widthIn(max = 860.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = if (compactChrome) 2.dp else 4.dp)
+                        .clip(MaterialTheme.shapes.extraLarge)
+                        .background(PreviewSurface)
+                ) {
+                    if (uiState.bitmap == null) {
+                        if (!uiState.isLoadingImage) {
+                            EmptyPhotoPreview(Modifier.align(Alignment.Center))
+                        }
+                    } else {
+                        OpenGlViewportCanvas(
+                            uiState = uiState,
+                            hostView = hostView,
+                            onTransformGesture = viewModel::onTransformGesture,
+                            onResetZoom = viewModel::resetViewportTransform,
+                            onUpdateCropRect = viewModel::updateCropRect,
+                            onHoldOriginalChanged = viewModel::setHoldingOriginal,
+                            onSetSpotlightCenter = viewModel::setSpotlightCenterAtPoint
                         )
-                    )
-                }
-            }
+                    }
 
-            if (uiState.bitmap != null && !overlayPhotoActions) {
-                photoActions(Modifier)
-            }
-
-            if (showTools) {
-                toolsState.SaveableStateProvider("adjustments") {
-                    StudioBottomSheetDeck(
+                    ViewportFloatingHud(
                         uiState = uiState,
-                        viewModel = viewModel,
                         presets = viewModel.presets,
-                        hostView = hostView,
-                        deckContentHeight = deckHeight,
-                        compactChrome = compactChrome,
-                        isPresetsCatalogExpanded = isPresetsCatalogExpanded,
-                        onTogglePresetsCatalogExpanded = {
-                            isPresetsCatalogExpanded = !isPresetsCatalogExpanded
+                        bottomInset = if (overlayPhotoActions) 46.dp else 0.dp,
+                        onDismissBanner = viewModel::clearStatusBanner,
+                        onUndoArchive = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            viewModel.undoLastArchive(context)
                         },
-                        onOpenArchive = {
-                            archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
-                            showArchiveSheet = true
+                        onResetZoom = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            viewModel.resetViewportTransform()
                         },
-                        onImportCubeLut = launchImportCubeLut,
-                        onExportCubeLut = launchExportCubeLut
+                        onCycleDiagnostic = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            viewModel.cycleDiagnosticMode()
+                        }
                     )
+                    if (overlayPhotoActions) {
+                        photoActions(
+                            Modifier.align(Alignment.BottomEnd)
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(GlassHudPill)
+                        )
+                    }
                 }
+            }
+            val tools: @Composable () -> Unit = {
+                StudioBottomSheetDeck(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    presets = viewModel.presets,
+                    hostView = hostView,
+                    deckContentHeight = deckHeight,
+                    canExpandCatalog = !sideBySide,
+                    compactChrome = compactChrome,
+                    isPresetsCatalogExpanded = isPresetsCatalogExpanded,
+                    onTogglePresetsCatalogExpanded = {
+                        isPresetsCatalogExpanded = !isPresetsCatalogExpanded
+                    },
+                    onOpenArchive = {
+                        archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
+                        showArchiveSheet = true
+                    },
+                    onImportCubeLut = launchImportCubeLut,
+                    onExportCubeLut = launchExportCubeLut
+                )
+            }
+
+            if (sideBySide) {
+                Row(Modifier.fillMaxWidth().weight(1f).padding(end = 4.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        viewport(Modifier.weight(1f))
+                        if (uiState.bitmap != null) photoActions(Modifier.align(Alignment.End))
+                    }
+                    Box(Modifier.width(sidePanelWidth)) {
+                        tools()
+                    }
+                }
+            } else {
+                viewport(Modifier.weight(1f))
+                if (uiState.bitmap != null && !overlayPhotoActions) photoActions(Modifier.align(Alignment.End))
+                tools()
             }
         }
     }
@@ -831,35 +825,19 @@ private fun EmptyPhotoPreview(modifier: Modifier = Modifier) {
 
 @Composable
 private fun PhotoActionBar(
-    isShowingOriginal: Boolean,
-    canCompare: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
     canReset: Boolean,
-    focusPreview: Boolean,
-    onCompare: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
-    onToggleFocus: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier.widthIn(max = 860.dp).fillMaxWidth().padding(horizontal = 12.dp),
+        modifier.padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FilterChip(
-            selected = isShowingOriginal,
-            enabled = canCompare,
-            onClick = onCompare,
-            label = { Text("До / после", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Icons.Default.Compare, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = StudioAccentDim),
-            modifier = Modifier.weight(1f, fill = false).testTag("compare_photo_button").semantics {
-                stateDescription = if (isShowingOriginal) "Исходный кадр" else "Результат"
-            }
-        )
-        Spacer(Modifier.weight(1f))
         val actionColors = IconButtonDefaults.iconButtonColors(contentColor = TextSecondary)
         IconButton(onClick = onUndo, enabled = canUndo, colors = actionColors, modifier = Modifier.testTag("undo_button")) {
             Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.cd_undo_step))
@@ -870,12 +848,7 @@ private fun PhotoActionBar(
         IconButton(onClick = onReset, enabled = canReset, colors = actionColors, modifier = Modifier.testTag("reset_parameters_button")) {
             Icon(Icons.Default.RestartAlt, stringResource(R.string.cd_reset_params))
         }
-        IconButton(onClick = onToggleFocus, colors = actionColors, modifier = Modifier.testTag("focus_preview_button")) {
-            Icon(
-                if (focusPreview) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                if (focusPreview) "Показать инструменты" else "Раскрыть фото"
-            )
-        }
+
     }
 }
 
@@ -1551,6 +1524,7 @@ private fun StudioBottomSheetDeck(
     presets: List<FilmPreset>,
     hostView: View,
     deckContentHeight: Dp = 264.dp,
+    canExpandCatalog: Boolean = true,
     compactChrome: Boolean = false,
     isPresetsCatalogExpanded: Boolean = false,
     onTogglePresetsCatalogExpanded: () -> Unit = {},
@@ -1678,7 +1652,8 @@ private fun StudioBottomSheetDeck(
                                     abs(uiState.params.pushProcess) > 0.01f,
                                 isSearchVisible = uiState.isPresetSearchVisible,
                                 searchQuery = uiState.presetSearchQuery,
-                                isCatalogExpanded = isPresetsCatalogExpanded,
+                                isCatalogExpanded = isPresetsCatalogExpanded && canExpandCatalog,
+                                canExpandCatalog = canExpandCatalog,
                                 hostView = hostView,
                                 onSelectMode = viewModel::setFilterApplyMode,
                                 onToggleSearch = viewModel::togglePresetSearch,
@@ -1925,6 +1900,7 @@ private fun FilterApplyModeStrip(
     isSearchVisible: Boolean,
     searchQuery: String,
     isCatalogExpanded: Boolean,
+    canExpandCatalog: Boolean,
     hostView: View,
     onSelectMode: (FilterApplyMode) -> Unit,
     onToggleSearch: () -> Unit,
@@ -1945,101 +1921,46 @@ private fun FilterApplyModeStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Скользящий переключатель режима применения («+ Эффекты» / «Только цвет»)
-            val density = LocalDensity.current
-            val segmentBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-            val selectedModeIndex = FilterApplyMode.entries.indexOf(applyMode).coerceAtLeast(0)
-            val activeBounds = segmentBounds[selectedModeIndex]
-            val pillOffsetDp by animateDpAsState(
-                targetValue = with(density) { (activeBounds?.first ?: 0f).toDp() },
-                animationSpec = FortnoxMotion.pillSpring(),
-                label = "apply_mode_pill_x"
-            )
-            val pillWidthDp by animateDpAsState(
-                targetValue = with(density) { (activeBounds?.second ?: 0f).toDp() },
-                animationSpec = FortnoxMotion.pillSpring(),
-                label = "apply_mode_pill_w"
-            )
-            Box(
+            Row(
                 modifier = Modifier
-                    .height(32.dp)
+                    .weight(1f)
+                    .padding(end = 8.dp)
                     .clip(CircleShape)
                     .background(GlassTroughBg)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+                    .selectableGroup()
                     .testTag("filter_apply_mode_toggle")
                     .padding(3.dp),
-                contentAlignment = Alignment.CenterStart
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (activeBounds != null && pillWidthDp > 0.dp) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = pillOffsetDp)
-                            .width(pillWidthDp)
-                            .height(26.dp)
-                            .clip(CircleShape)
-                            .background(StudioAccentSoft)
-                            .border(
-                                width = 0.75.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(GlassRimAccent.copy(alpha = 0.55f), StudioAccent.copy(alpha = 0.14f))
-                                ),
-                                shape = CircleShape
-                            )
+                FilterApplyMode.entries.forEach { mode ->
+                    val selected = applyMode == mode
+                    val tag = if (mode == FilterApplyMode.WITH_EFFECTS) "filter_mode_with_effects" else "filter_mode_color_only"
+                    val tint by animateColorAsState(
+                        if (selected) StudioAccentDim else Color.Transparent,
+                        animationSpec = tween(150),
+                        label = "filter_mode_selection"
                     )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    FilterApplyMode.entries.forEachIndexed { idx, mode ->
-                        val selected = applyMode == mode
-                        val tag = if (mode == FilterApplyMode.WITH_EFFECTS) {
-                            "filter_mode_with_effects"
-                        } else {
-                            "filter_mode_color_only"
-                        }
-                        val modeInteraction = remember { MutableInteractionSource() }
-                        val textTint by animateColorAsState(
-                            targetValue = if (selected) TextPrimary else TextSecondary,
-                            animationSpec = tween(150),
-                            label = "apply_mode_text"
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .heightIn(min = 32.dp)
+                            .clip(CircleShape)
+                            .background(tint)
+                            .testTag(tag)
+                            .selectable(selected, role = Role.Tab) {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onSelectMode(mode)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            mode.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) TextPrimary else TextSecondary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Box(
-                            modifier = Modifier
-                                .onGloballyPositioned { coords ->
-                                    val x = coords.positionInParent().x
-                                    val w = coords.size.width.toFloat()
-                                    if (segmentBounds[idx] != (x to w)) {
-                                        segmentBounds[idx] = x to w
-                                    }
-                                }
-                                .tactileGlassPress(interactionSource = modeInteraction, pressedScale = 0.96f)
-                                .height(26.dp)
-                                .clip(CircleShape)
-                                .testTag(tag)
-                                .clickable(
-                                    interactionSource = modeInteraction,
-                                    indication = null
-                                ) {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onSelectMode(mode)
-                                }
-                                .padding(horizontal = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = textTint,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
                     }
                 }
             }
@@ -2060,16 +1981,18 @@ private fun FilterApplyModeStrip(
                     }
                 )
 
-                LiquidGlassIconButton(
-                    icon = if (isCatalogExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                    contentDescription = if (isCatalogExpanded) "Свернуть каталог пресетов" else "Развернуть каталог пресетов",
-                    isActive = isCatalogExpanded,
-                    testTag = "expand_presets_catalog_button",
-                    onClick = {
-                        FortnoxHaptics.apertureDetent(hostView)
-                        onToggleCatalogExpanded()
-                    }
-                )
+                if (canExpandCatalog) {
+                    LiquidGlassIconButton(
+                        icon = if (isCatalogExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                        contentDescription = if (isCatalogExpanded) "Свернуть каталог пресетов" else "Развернуть каталог пресетов",
+                        isActive = isCatalogExpanded,
+                        testTag = "expand_presets_catalog_button",
+                        onClick = {
+                            FortnoxHaptics.apertureDetent(hostView)
+                            onToggleCatalogExpanded()
+                        }
+                    )
+                }
 
                 LiquidGlassResetButton(
                     label = "Сброс",
@@ -2845,7 +2768,7 @@ private fun PresetGridCard(
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(

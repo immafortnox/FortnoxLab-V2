@@ -6377,16 +6377,23 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("focus_preview_button").performClick()
-        composeTestRule.onNodeWithTag("tab_light").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("focus_preview_button").performClick()
+        composeTestRule.onNodeWithTag("focus_preview_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("tab_light").assertIsDisplayed()
 
         composeTestRule.runOnIdle { viewModel.updateExposure(0.35f) }
-        composeTestRule.onNodeWithTag("compare_photo_button").performClick()
-        assertTrue(viewModel.uiState.value.params.isSplitEnabled)
-        composeTestRule.onNodeWithTag("compare_photo_button").performClick()
-        assertFalse(viewModel.uiState.value.params.isSplitEnabled)
+        composeTestRule.onNodeWithTag("compare_photo_button").assertDoesNotExist()
+        val photo = composeTestRule.onNodeWithTag("opengl_viewport_canvas")
+        photo.performTouchInput { down(center * 0.55f) }
+        composeTestRule.mainClock.advanceTimeBy(200L)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(200L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        composeTestRule.runOnIdle {
+            assertTrue(viewModel.uiState.value.params.isSplitEnabled)
+        }
+        photo.performTouchInput { up() }
+        composeTestRule.runOnIdle {
+            assertFalse(viewModel.uiState.value.params.isSplitEnabled)
+            assertEquals(0.35f, viewModel.uiState.value.params.exposure, 0f)
+        }
 
         // 1. Sliding bottom navigation pill & directional deck transitions across all 5 tabs
         composeTestRule.onNodeWithTag("tab_light").performClick()
@@ -6447,6 +6454,20 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("archive_close_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("preset_archive_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h420dp-land")
+    fun wideEditorPlacesToolsBesideThePhoto() {
+        val viewModel = FortnoxViewModel()
+        viewModel.setDecodedPlate(Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888), "PORTRAIT.JPG")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(viewModel = viewModel) } }
+        val photo = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
+        val navigation = composeTestRule.onNodeWithTag("tab_filters").getUnclippedBoundsInRoot()
+        assertTrue("Tools should be beside the photo: $photo, $navigation", navigation.left >= photo.right)
+        assertTrue("Photo should have room in landscape: $photo", (photo.bottom - photo.top).value >= 180f)
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        composeTestRule.onNodeWithTag("effects_tools_strip").assertIsDisplayed()
     }
 
     @Test

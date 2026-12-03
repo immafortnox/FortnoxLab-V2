@@ -970,6 +970,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var imageWidth: Int = 1
     private var imageHeight: Int = 1
 
+    private var previewWidth: Int = 1
+    private var previewHeight: Int = 1
     private var viewportWidth: Int = 1
     private var viewportHeight: Int = 1
 
@@ -1100,8 +1102,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        viewportWidth = max(1, width)
-        viewportHeight = max(1, height)
+        updatePreviewSize(width, height, width, height)
+    }
+
+    internal fun updatePreviewSize(viewWidth: Int, viewHeight: Int, drawableWidth: Int, drawableHeight: Int) {
+        previewWidth = max(1, viewWidth)
+        previewHeight = max(1, viewHeight)
+        viewportWidth = max(1, drawableWidth)
+        viewportHeight = max(1, drawableHeight)
         GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
     }
 
@@ -1157,8 +1165,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 frame = paramsSnapshot.galleryFrame
             )
             val (outerFitX, outerFitY) = GeometryMath.computeViewportQuadScaleForCanvas(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
+                viewportWidth = previewWidth,
+                viewportHeight = previewHeight,
                 canvasWidth = framedLayout.canvasWidth,
                 canvasHeight = framedLayout.canvasHeight
             )
@@ -1215,8 +1223,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             drawnOk
         } else {
             val (fitScaleX, fitScaleY) = GeometryMath.computeViewportQuadScale(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
+                viewportWidth = previewWidth,
+                viewportHeight = previewHeight,
                 imageWidth = imageWidth,
                 imageHeight = imageHeight,
                 quarterTurns = paramsSnapshot.quarterTurns,
