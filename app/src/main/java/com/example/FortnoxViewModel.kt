@@ -3296,7 +3296,7 @@ class FortnoxViewModel : ViewModel() {
                 devColorSeparation = 0.0f
             )
         }
-        postTransientBanner("Кросс-цвет: выключено", 1200L)
+        postTransientBanner("Кросс-цвет выключен", 1200L)
     }
 
     fun resetVintageOpticMode(mode: VintageOpticMode) {
@@ -3423,7 +3423,7 @@ class FortnoxViewModel : ViewModel() {
                 VintageOpticMode.DYE_TRANSFER -> copy(dyeTransfer = 0.0f)
             }
         }
-        postTransientBanner("${mode.label}: выключено", 1100L)
+        postTransientBanner("${mode.label} выключен", 1100L)
     }
 
     /**
@@ -3685,7 +3685,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             }
         }
-        postTransientBanner("${tool.label}: выключено", 1100L)
+        postTransientBanner("${tool.label} выключен", 1100L)
     }
 
     fun selectCurveChannel(channel: CurveChannel) {
@@ -5740,7 +5740,7 @@ class FortnoxViewModel : ViewModel() {
                     selectedLabPrintMode = syncedMode
                 )
             }
-            postTransientBanner("${style.label}: выключено", 1100L)
+            postTransientBanner("${style.label} выключен", 1100L)
             return
         }
 
@@ -7526,13 +7526,9 @@ class FortnoxViewModel : ViewModel() {
         }
         val label = when (color) {
             GalleryFrameColor.NONE -> "Рамка отключена"
-            GalleryFrameColor.WHITE -> "Белое паспарту • 0% искажения"
-            GalleryFrameColor.BLACK -> "Чёрное паспарту • 0% искажения"
-            GalleryFrameColor.WARM_PAPER -> "Баритовая бумага • 0% искажения"
-            GalleryFrameColor.FILM_35MM -> "Плёнка 35 мм • перфорация"
-            GalleryFrameColor.MEDIUM_120 -> "Средний формат 120 • кадровое окно"
-            GalleryFrameColor.POLAROID_INSTANT -> "Инстант-карточка • 0% искажения"
-            GalleryFrameColor.DARKROOM_SLOPPY -> "Отпечаток тёмной комнаты"
+            GalleryFrameColor.WHITE -> "Белая рамка"
+            GalleryFrameColor.BLACK -> "Чёрная рамка"
+            GalleryFrameColor.WARM_PAPER -> "Бумага «Барит»"
         }
         postTransientBanner(label, 1400L)
     }

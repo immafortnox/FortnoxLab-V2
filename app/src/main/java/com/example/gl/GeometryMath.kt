@@ -52,7 +52,7 @@ enum class CropAspectPreset(val label: String, val ratioWidthToHeight: Float?) {
 }
 
 /**
- * Gallery matte and procedural analog film border styles (strictly markings-free).
+ * Gallery matte and archival baryta paper border styles.
  * Always expands outward around the photo — never crops or stretches a single pixel.
  */
 enum class GalleryFrameColor(
@@ -67,11 +67,7 @@ enum class GalleryFrameColor(
     NONE("Нет", 0xFF8E8E93, 0f, 0f, 0f, 0x00000000, styleCode = 0),
     WHITE("Белая", 0xFFFFFFFF, 1.0f, 1.0f, 1.0f, 0xFFFFFFFF.toInt(), styleCode = 0),
     BLACK("Чёрная", 0xFF08080A, 0.0314f, 0.0314f, 0.0392f, 0xFF08080A.toInt(), styleCode = 0),
-    WARM_PAPER("Барит", 0xFFF4EFE6, 0.957f, 0.937f, 0.902f, 0xFFF4EFE6.toInt(), styleCode = 1),
-    FILM_35MM("35 мм", 0xFF151318, 0.047f, 0.043f, 0.052f, 0xFF0D0B0F.toInt(), styleCode = 2),
-    MEDIUM_120("Негатив 120", 0xFF100F13, 0.036f, 0.035f, 0.042f, 0xFF09090B.toInt(), styleCode = 3),
-    POLAROID_INSTANT("Инстант", 0xFFF7F4EC, 0.969f, 0.957f, 0.925f, 0xFFF7F4EC.toInt(), styleCode = 4),
-    DARKROOM_SLOPPY("Отпечаток", 0xFFEDEAE3, 0.945f, 0.937f, 0.918f, 0xFFF1EFEA.toInt(), styleCode = 5);
+    WARM_PAPER("Барит", 0xFFF4EFE6, 0.957f, 0.937f, 0.902f, 0xFFF4EFE6.toInt(), styleCode = 1);
 
     val hasGateOverlay: Boolean
         get() = styleCode != 0
@@ -714,48 +710,9 @@ object GeometryMath {
         val minPhotoSide = min(safeW, safeH).toFloat()
         val basePad = max(2f, minPhotoSide * t)
 
-        // Format-authentic physical margins while maintaining 0.00% aspect distortion & 0.00% crop
-        val padH: Float
-        val padV: Float
-        val bottomExtra: Float
-        when (frame.colorMode) {
-            GalleryFrameColor.FILM_35MM -> {
-                val railPad = max(basePad * 1.15f, minPhotoSide * 0.135f)
-                val interFramePad = max(basePad * 0.45f, minPhotoSide * 0.032f)
-                if (safeW >= safeH) {
-                    padH = interFramePad
-                    padV = railPad
-                } else {
-                    padH = railPad
-                    padV = interFramePad
-                }
-                bottomExtra = if (frame.galleryBottom) basePad * 0.65f else 0f
-            }
-            GalleryFrameColor.MEDIUM_120 -> {
-                val carrierPad = max(basePad, minPhotoSide * 0.068f)
-                padH = carrierPad
-                padV = carrierPad
-                bottomExtra = if (frame.galleryBottom) basePad * 0.75f else 0f
-            }
-            GalleryFrameColor.POLAROID_INSTANT -> {
-                val cardPad = max(basePad, minPhotoSide * 0.068f)
-                padH = cardPad
-                padV = cardPad
-                val instantChin = max(cardPad * 2.15f, minPhotoSide * 0.185f)
-                bottomExtra = if (frame.galleryBottom) instantChin * 1.22f else instantChin
-            }
-            GalleryFrameColor.DARKROOM_SLOPPY -> {
-                val paperPad = max(basePad * 1.05f, minPhotoSide * 0.072f)
-                padH = paperPad
-                padV = paperPad
-                bottomExtra = if (frame.galleryBottom) paperPad * 0.85f else 0f
-            }
-            else -> {
-                padH = basePad
-                padV = basePad
-                bottomExtra = if (frame.galleryBottom) basePad * 0.85f else 0f
-            }
-        }
+        val padH = basePad
+        val padV = basePad
+        val bottomExtra = if (frame.galleryBottom) basePad * 0.85f else 0f
 
         val minCanvasW = safeW.toFloat() + 2f * padH
         val minCanvasH = safeH.toFloat() + 2f * padV + bottomExtra

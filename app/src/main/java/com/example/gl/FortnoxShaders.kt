@@ -7675,10 +7675,6 @@ object FortnoxShaders {
      * Style codes:
      *   0 = Solid matte (White / Black — 100% pure flat matte)
      *   1 = Archival warm baryta paper fiber + soft edge shading
-     *   2 = 35mm celluloid film strip with authentic anti-aliased SDF sprocket perforations (ZERO text/numbers)
-     *   3 = 120 Medium-Format dark negative carrier with subtle celluloid grain & rebate depth (ZERO text/numbers)
-     *   4 = Instant film cream card stock with fine micro-tooth paper texture
-     *   5 = Archival darkroom contact-print paper with charcoal enlarger rebate around the exposure gate
      */
     const val SOLID_MATTE_FRAG = """#version 300 es
         precision highp float;
@@ -7709,11 +7705,6 @@ object FortnoxShaders {
             return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
         }
 
-        float sdRoundedBox(vec2 p, vec2 b, float r) {
-            vec2 q = abs(p) - b + vec2(r);
-            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-        }
-
         void main() {
             if (uFrameStyle == 0) {
                 fragColor = vec4(uMatteColor, 1.0);
@@ -7724,128 +7715,22 @@ object FortnoxShaders {
             float minSide = max(1.0, min(uCanvasSize.x, uCanvasSize.y));
             vec2 iso = px / minSide;
 
-            // Fine isotropic paper / celluloid micro-grain
             float microGrain = (frameNoise(iso * 210.0) - 0.5) * 0.022
                              + (frameNoise(iso * 520.0) - 0.5) * 0.012;
             float broadFiber = (frameNoise(iso * 26.0) - 0.5) * 0.016;
 
-            if (uFrameStyle == 1) {
-                // Archival warm baryta gallery paper
-                float edgeDist = min(min(vTexCoord.x, 1.0 - vTexCoord.x), min(vTexCoord.y, 1.0 - vTexCoord.y));
-                float outerShade = smoothstep(0.0, 0.09, edgeDist);
-                vec3 paper = uMatteColor + vec3(microGrain * 0.85 + broadFiber * 0.75);
-                paper *= mix(0.968, 1.0, outerShade);
-                fragColor = vec4(clamp(paper, 0.0, 1.0), 1.0);
-                return;
-            }
-
-            if (uFrameStyle == 2) {
-                // 35mm Film Strip with authentic sprocket holes along the two long rails (zero text/markings)
-                vec2 innerSpan = max(vec2(1e-4), uInnerRect.zw - uInnerRect.xy);
-                vec2 innerPx = innerSpan * uCanvasSize;
-                bool horizontalRails = innerPx.x >= innerPx.y;
-
-                // Subtle dark celluloid emulsion base with organic warm-brown sheen
-                vec3 celluloid = uMatteColor + vec3(0.008, 0.005, 0.002) * (0.5 + 0.5 * broadFiber * 18.0);
-                celluloid += vec3(microGrain * 0.28);
-
-                float railDepth = horizontalRails
-                    ? min(uInnerRect.y * uCanvasSize.y, (1.0 - uInnerRect.w) * uCanvasSize.y)
-                    : min(uInnerRect.x * uCanvasSize.x, (1.0 - uInnerRect.z) * uCanvasSize.x);
-                float longSpanPx = horizontalRails ? uCanvasSize.x : uCanvasSize.y;
-
-                // Place 8 evenly spaced authentic 35mm sprocket perforations per frame length
-                float holePitch = max(12.0, longSpanPx / 8.0);
-                float holeAlong = holePitch * 0.44;
-                float holeAcross = clamp(railDepth * 0.46, 4.0, holeAlong * 1.48);
-                float cornerR = min(holeAlong, holeAcross) * 0.24;
-
-                float alongCoord = horizontalRails ? px.x : px.y;
-                float cellPos = mod(alongCoord, holePitch) - holePitch * 0.5;
-
-                // Distance to top/bottom (or left/right) sprocket strip centerlines
-                float acrossCenterA = railDepth * 0.50;
-                float acrossCenterB = (horizontalRails ? uCanvasSize.y : uCanvasSize.x) - railDepth * 0.50;
-                float acrossCoord = horizontalRails ? px.y : px.x;
-                float dAcross = min(abs(acrossCoord - acrossCenterA), abs(acrossCoord - acrossCenterB));
-
-                vec2 halfExt = vec2(holeAlong * 0.5, holeAcross * 0.5);
-                float sdf = sdRoundedBox(vec2(cellPos, dAcross), halfExt, cornerR);
-
-                // Crisp anti-aliased sprocket punch-through + delicate specular bevel lip
-                float aa = max(0.85, minSide * 0.0014);
-                float insideHole = 1.0 - smoothstep(-aa, aa, sdf);
-                float rimMask = smoothstep(-aa * 1.8, aa * 0.4, sdf) * (1.0 - smoothstep(aa * 0.4, aa * 3.4, sdf));
-
-                // Light table glow-through inside sprocket holes (muted studio neutral gray-white)
-                vec3 punchBg = vec3(0.84, 0.83, 0.81) + vec3(microGrain * 0.35);
-                // Subtle inner shadow at top/left of each punched perforation
-                float innerShadow = smoothstep(-holeAcross * 0.48, holeAcross * 0.15, acrossCoord - acrossCenterA);
-                punchBg *= mix(0.93, 1.0, clamp(innerShadow, 0.0, 1.0));
-
-                vec3 col = mix(celluloid, punchBg, insideHole);
-                col += vec3(0.055, 0.050, 0.048) * rimMask;
-
-                // Faint optical exposure-rebate sheen parallel to the inner gate
-                vec2 gateDistPx = max(uInnerRect.xy * uCanvasSize - px, px - uInnerRect.zw * uCanvasSize);
-                float outsideGate = max(gateDistPx.x, gateDistPx.y);
-                float rebateGlow = exp(-max(outsideGate, 0.0) / max(3.0, minSide * 0.012)) * 0.032;
-                col += vec3(0.75, 0.62, 0.52) * rebateGlow * (1.0 - insideHole);
-
-                fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                return;
-            }
-
-            if (uFrameStyle == 3) {
-                // 120 Medium-Format Negative Carrier (deep matte black film rebate, zero text/markings)
-                vec3 base = uMatteColor + vec3(microGrain * 0.24 + broadFiber * 0.16);
-                vec2 gateDistPx = max(uInnerRect.xy * uCanvasSize - px, px - uInnerRect.zw * uCanvasSize);
-                float outsideGate = max(gateDistPx.x, gateDistPx.y);
-                // Thin crisp metallic carrier step right outside the exposure gate
-                float carrierStep = smoothstep(minSide * 0.018, minSide * 0.004, outsideGate) * 0.028;
-                vec3 col = base + vec3(carrierStep * 0.92, carrierStep * 0.88, carrierStep * 0.84);
-                fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                return;
-            }
-
-            if (uFrameStyle == 4) {
-                // Instant Film Cream Card Stock with authentic fine paper tooth & gentle tonal rolloff
-                float subtleTopBottom = mix(1.012, 0.978, vTexCoord.y);
-                float fiberHoriz = (frameNoise(vec2(iso.x * 95.0, iso.y * 340.0)) - 0.5) * 0.014;
-                vec3 card = uMatteColor * subtleTopBottom + vec3(microGrain * 0.95 + fiberHoriz + broadFiber * 0.55);
-                // Delicate outer card bevel
-                float edgeDist = min(min(vTexCoord.x, 1.0 - vTexCoord.x), min(vTexCoord.y, 1.0 - vTexCoord.y));
-                card *= mix(0.955, 1.0, smoothstep(0.0, 0.025, edgeDist));
-                fragColor = vec4(clamp(card, 0.0, 1.0), 1.0);
-                return;
-            }
-
-            // uFrameStyle == 5: Darkroom Contact Print — archival off-white paper outside,
-            // crisp charcoal-black hand-filed enlarger rebate framing the exposure gate
-            vec2 gateCenterPx = (uInnerRect.xy + uInnerRect.zw) * 0.5 * uCanvasSize;
-            vec2 gateHalfPx = (uInnerRect.zw - uInnerRect.xy) * 0.5 * uCanvasSize;
-            float rebateWidth = max(4.0, minSide * 0.0165);
-            // Organic hand-filed carrier outer edge wobble
-            float edgeWobble = (frameNoise(iso * 38.0) - 0.5) * rebateWidth * 0.34
-                             + (frameNoise(iso * 115.0) - 0.5) * rebateWidth * 0.14;
-            vec2 dOuter = abs(px - gateCenterPx) - (gateHalfPx + vec2(rebateWidth + edgeWobble));
-            float outerSdf = max(dOuter.x, dOuter.y);
-            float aa = max(0.85, minSide * 0.0014);
-            float blackRebateMask = 1.0 - smoothstep(-aa, aa, outerSdf);
-
-            vec3 paper = uMatteColor + vec3(microGrain * 0.9 + broadFiber * 0.65);
-            vec3 charcoal = vec3(0.042, 0.040, 0.044) + vec3(microGrain * 0.25);
-            vec3 col = mix(paper, charcoal, blackRebateMask);
-            fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+            // uFrameStyle == 1: Archival warm baryta gallery paper
+            float edgeDist = min(min(vTexCoord.x, 1.0 - vTexCoord.x), min(vTexCoord.y, 1.0 - vTexCoord.y));
+            float outerShade = smoothstep(0.0, 0.09, edgeDist);
+            vec3 paper = uMatteColor + vec3(microGrain * 0.85 + broadFiber * 0.75);
+            paper *= mix(0.968, 1.0, outerShade);
+            fragColor = vec4(clamp(paper, 0.0, 1.0), 1.0);
         }
     """
 
     /**
-     * Alpha-blended gate-seam overlay pass drawn AFTER the photo pipeline ONLY when an analog
-     * film or archival paper frame is active. Preserves 100% of calibrated photo color across
-     * the interior (alpha == 0.0) while adding authentic physical exposure-gate corners,
-     * recessed Instant card drop shadows, Hasselblad V-notches, or darkroom sloppy edges.
-     * Strictly zero text or numeric markings.
+     * Alpha-blended seam overlay pass drawn AFTER the photo pipeline ONLY when an archival
+     * baryta paper frame is active. Preserves 100% of calibrated photo color across the interior.
      */
     const val GALLERY_FRAME_OVERLAY_FRAG = """#version 300 es
         precision highp float;
@@ -7858,30 +7743,11 @@ object FortnoxShaders {
 
         out vec4 fragColor;
 
-        float ovHash21(vec2 p) {
-            p = fract(p * vec2(234.34, 435.345));
-            p += dot(p, p + 34.23);
-            return fract(p.x * p.y);
-        }
-
-        float ovNoise(vec2 p) {
-            vec2 i = floor(p);
-            vec2 f = fract(p);
-            vec2 u = f * f * (3.0 - 2.0 * f);
-            float a = ovHash21(i);
-            float b = ovHash21(i + vec2(1.0, 0.0));
-            float c = ovHash21(i + vec2(0.0, 1.0));
-            float d = ovHash21(i + vec2(1.0, 1.0));
-            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-        }
-
-        float sdRoundedBox(vec2 p, vec2 b, float r) {
-            vec2 q = abs(p) - b + vec2(r);
-            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-        }
-
         void main() {
-            // Only shade strictly inside (or on the 1px rim of) the inner photograph window
+            if (uFrameStyle != 1) {
+                fragColor = vec4(0.0);
+                return;
+            }
             vec2 innerMin = uInnerRect.xy * uCanvasSize;
             vec2 innerMax = uInnerRect.zw * uCanvasSize;
             vec2 px = vTexCoord * uCanvasSize;
@@ -7893,92 +7759,15 @@ object FortnoxShaders {
 
             vec2 innerSpan = max(vec2(1.0), innerMax - innerMin);
             float minInner = min(innerSpan.x, innerSpan.y);
-            vec2 localPx = px - (innerMin + innerMax) * 0.5;
-            vec2 halfInner = innerSpan * 0.5;
-            float aa = max(0.85, minInner * 0.0014);
 
-            if (uFrameStyle == 1) {
-                // Archival baryta: ultra-delicate debossed 1.5px inner hairline shadow
-                float dLeft = px.x - innerMin.x;
-                float dTop = px.y - innerMin.y;
-                float dRight = innerMax.x - px.x;
-                float dBottom = innerMax.y - px.y;
-                float dMin = min(min(dLeft, dRight), min(dTop, dBottom));
-                float hairline = 1.0 - smoothstep(0.0, max(1.6, minInner * 0.0024), dMin);
-                fragColor = vec4(0.18, 0.16, 0.14, hairline * 0.24);
-                return;
-            }
-
-            if (uFrameStyle == 2) {
-                // 35mm Film exposure gate: subtly rounded analog gate corners + ultra-thin gate feather
-                float cornerR = max(3.0, minInner * 0.011);
-                float sdf = sdRoundedBox(localPx, halfInner - vec2(0.5), cornerR);
-                float cornerMask = smoothstep(-aa, aa, sdf);
-                // Delicate 1.5px dark gate edge roll-off
-                float edgeSoft = (1.0 - smoothstep(-max(2.0, minInner * 0.004), 0.0, sdf)) * 0.0;
-                float gateRim = smoothstep(-max(2.2, minInner * 0.0038), 0.0, sdf) * 0.35;
-                float alpha = clamp(max(cornerMask, gateRim + edgeSoft), 0.0, 1.0);
-                fragColor = vec4(0.045, 0.042, 0.050, alpha);
-                return;
-            }
-
-            if (uFrameStyle == 3) {
-                // 120 Medium-Format carrier: crisp rounded gate corners + two subtle geometric V-notches on left edge
-                float cornerR = max(2.5, minInner * 0.0085);
-                float sdf = sdRoundedBox(localPx, halfInner - vec2(0.5), cornerR);
-                float cornerMask = smoothstep(-aa, aa, sdf);
-
-                // Authentic Hasselblad-style twin triangular/semicircular film-back registration notches
-                // (pure geometric metal gate silhouette, zero text/markings)
-                float notchR = max(2.6, minInner * 0.0062);
-                vec2 notch1 = vec2(innerMin.x, mix(innerMin.y, innerMax.y, 0.215));
-                vec2 notch2 = vec2(innerMin.x, mix(innerMin.y, innerMax.y, 0.260));
-                float dN1 = length(px - notch1) - notchR;
-                float dN2 = length(px - notch2) - notchR;
-                float notchMask = 1.0 - smoothstep(-aa, aa, min(dN1, dN2));
-
-                float gateRim = smoothstep(-max(2.0, minInner * 0.0032), 0.0, sdf) * 0.30;
-                float alpha = clamp(max(max(cornerMask, notchMask), gateRim), 0.0, 1.0);
-                fragColor = vec4(0.036, 0.035, 0.042, alpha);
-                return;
-            }
-
-            if (uFrameStyle == 4) {
-                // Instant Film recessed window: realistic soft inner drop shadow along top & left lips
-                // plus delicate bright paper bevel along bottom & right lips
-                float dLeft = max(0.0, px.x - innerMin.x);
-                float dTop = max(0.0, px.y - innerMin.y);
-                float dRight = max(0.0, innerMax.x - px.x);
-                float dBottom = max(0.0, innerMax.y - px.y);
-
-                float shadowDepth = max(4.0, minInner * 0.0145);
-                float topShadow = exp(-dTop / (shadowDepth * 0.48)) * 0.27;
-                float leftShadow = exp(-dLeft / (shadowDepth * 0.42)) * 0.20;
-                float rightSoft = exp(-dRight / (shadowDepth * 0.22)) * 0.09;
-                float bottomSoft = exp(-dBottom / (shadowDepth * 0.20)) * 0.08;
-
-                float totalShadow = clamp(topShadow + leftShadow + rightSoft + bottomSoft, 0.0, 0.36);
-
-                // Micro-rounded instant window corner (tiny 0.005 radius)
-                float cornerR = max(2.0, minInner * 0.005);
-                float sdf = sdRoundedBox(localPx, halfInner - vec2(0.5), cornerR);
-                float cornerMask = smoothstep(-aa, aa, sdf);
-
-                vec3 col = mix(vec3(0.06, 0.055, 0.05), vec3(0.94, 0.925, 0.895), cornerMask);
-                float alpha = max(totalShadow, cornerMask);
-                fragColor = vec4(col, alpha);
-                return;
-            }
-
-            // uFrameStyle == 5: Darkroom hand-filed sloppy border overlapping the outer ~1.1% rim
-            vec2 iso = px / max(1.0, min(uCanvasSize.x, uCanvasSize.y));
-            float inset = max(3.0, minInner * 0.0115);
-            float rough = (ovNoise(iso * 58.0) - 0.5) * inset * 0.72
-                        + (ovNoise(iso * 165.0) - 0.5) * inset * 0.32;
-            vec2 dIn = abs(localPx) - (halfInner - vec2(inset + rough));
-            float sloppySdf = max(dIn.x, dIn.y);
-            float sloppyMask = smoothstep(-aa * 1.15, aa * 1.15, sloppySdf);
-            fragColor = vec4(0.040, 0.038, 0.042, sloppyMask);
+            // Archival baryta: ultra-delicate debossed 1.5px inner hairline shadow
+            float dLeft = px.x - innerMin.x;
+            float dTop = px.y - innerMin.y;
+            float dRight = innerMax.x - px.x;
+            float dBottom = innerMax.y - px.y;
+            float dMin = min(min(dLeft, dRight), min(dTop, dBottom));
+            float hairline = 1.0 - smoothstep(0.0, max(1.6, minInner * 0.0024), dMin);
+            fragColor = vec4(0.18, 0.16, 0.14, hairline * 0.24);
         }
     """
 

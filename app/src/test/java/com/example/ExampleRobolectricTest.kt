@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.example.gl.CropAspectPreset
 import com.example.gl.FortnoxGlRenderer
@@ -390,7 +392,8 @@ class ExampleRobolectricTest {
         // 3. Test Quick Intensity Cycling on Active Film Card (100% -> 70% -> 40% -> 100%) + Undo/Redo
         composeTestRule.onNodeWithTag("category_cine_film").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("filter_alpine_daylight_16mm").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_alpine_daylight_16mm"))
+        composeTestRule.onNodeWithTag("filter_alpine_daylight_16mm").performClick()
         composeTestRule.waitForIdle()
         assertEquals("alpine_daylight_16mm", viewModel.uiState.value.activeFilterId)
         assertEquals(1.0f, viewModel.uiState.value.params.filterIntensity, 1e-4f)
@@ -413,7 +416,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("category_experimental").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(PresetCategory.EXPERIMENTAL, viewModel.uiState.value.selectedPresetCategory)
-        composeTestRule.onNodeWithTag("filter_crimson_cyan_garden").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_crimson_cyan_garden"))
+        composeTestRule.onNodeWithTag("filter_crimson_cyan_garden").performClick()
         composeTestRule.waitForIdle()
         assertEquals("crimson_cyan_garden", viewModel.uiState.value.activeFilterId)
         assertEquals("crimson_cyan_garden", viewModel.uiState.value.activePresetId)
@@ -758,12 +762,13 @@ class ExampleRobolectricTest {
 
         // Verify preset card subtitle stays locked across "+ Эффекты" and "Только цвет" modes
         val portra400Preset = viewModel.presets.first { it.id == "kodak_portra_400" }
-        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performScrollTo()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithText(portra400Preset.subtitle).assertIsDisplayed()
 
         // 2. Selecting Cinestill 800T in "+ Эффекты" mode applies color + halation + grain
         val cine800t = viewModel.presets.first { it.id == "cinestill_800t" }
-        composeTestRule.onNodeWithTag("filter_cinestill_800t").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_cinestill_800t"))
+        composeTestRule.onNodeWithTag("filter_cinestill_800t").performClick()
         composeTestRule.waitForIdle()
         assertEquals("cinestill_800t", viewModel.uiState.value.activePresetId)
         assertTrue(viewModel.uiState.value.params.halationIntensity > 0.05f)
@@ -780,7 +785,7 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.hasLightAdjustments)
         composeTestRule.onAllNodesWithText("Цвет + оптика").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Свои эффекты").assertCountEquals(0)
-        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performScrollTo()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithText(portra400Preset.subtitle).assertIsDisplayed()
         composeTestRule.onAllNodesWithText(portra400Preset.filterSubtitle).assertCountEquals(0)
 
@@ -791,7 +796,8 @@ class ExampleRobolectricTest {
         viewModel.updateVignette(-0.35f)
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
         composeTestRule.waitForIdle()
         assertEquals("kodak_portra_400", viewModel.uiState.value.activeFilterId)
         assertEquals("bypass_raw", viewModel.uiState.value.activePresetId)
@@ -2593,7 +2599,7 @@ class ExampleRobolectricTest {
             "STARBURST_STREAK_FRAG" to com.example.gl.FortnoxShaders.STARBURST_STREAK_FRAG,
             "COMPOSITE_GRAIN_FRAG" to com.example.gl.FortnoxShaders.COMPOSITE_GRAIN_FRAG
         )
-        val samplerDeclRegex = Regex("""uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?sampler2D\s+(\w+)\s*;""")
+        val samplerDeclRegex = Regex("""uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?sampler(?:2D|3D)\s+(\w+)\s*;""")
         val uniformDeclRegex = Regex("""uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w+\s+(\w+)\s*(?:\[\d+])?\s*;""")
         val localDeclRegex = Regex("""\b(?:float|int|uint|bool|vec2|vec3|vec4|ivec2|ivec3|ivec4|mat2|mat3|mat4)\s+(u[A-Z][A-Za-z0-9_]*)\b""")
         val textureCallRegex = Regex("""\btexture\s*\(\s*(\w+)\s*,""")
@@ -3241,7 +3247,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("vintage_optic_risograph").assertDoesNotExist()
         composeTestRule.onNodeWithTag("risograph_palette_strip").assertDoesNotExist()
         composeTestRule.onNodeWithTag("litho_tone_mode_strip").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("analog_print_style_strip").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("analog_print_style_strip").assertIsDisplayed()
         composeTestRule.onNodeWithTag("analog_print_style_off").assertDoesNotExist()
         composeTestRule.onNodeWithTag("slider_analog_print_intensity").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_analog_print_scale").performScrollTo().assertIsDisplayed()
@@ -4455,7 +4461,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("spectrum_subtag_art").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(SpectrumSubTag.ART, viewModel.uiState.value.selectedSpectrumSubTag)
-        composeTestRule.onNodeWithTag("filter_punk_zine_xerox").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_punk_zine_xerox"))
+        composeTestRule.onNodeWithTag("filter_punk_zine_xerox").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("spectrum_subtag_strip"))
         composeTestRule.onNodeWithTag("spectrum_subtag_all").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
@@ -6330,7 +6338,7 @@ class ExampleRobolectricTest {
         // 5. Optics -> Prisms -> Dreamcore Prism displays clean full-width stacked sliders
         composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("lens_optics_group_subtab_1").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("lens_optics_group_subtab_1").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("vintage_optic_dreamcore_prism").performScrollTo().performClick()
         composeTestRule.waitForIdle()

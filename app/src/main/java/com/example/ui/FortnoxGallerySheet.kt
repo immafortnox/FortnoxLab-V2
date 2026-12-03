@@ -29,10 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,24 +76,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Liquid Glass darkroom frame-source sheet:
- * - Instant visual carousel of recently opened frames (app-private thumbnails, zero permissions)
- * - Direct native visual Gallery & Albums launcher (ACTION_PICK -> Google Photos / Samsung Gallery)
- * - Modern Android Photo Picker (PhotosTab) when available
- * - Camera capture & RAW/DNG document picker
+ * Лаконичный лист выбора фото в эстетике Liquid Glass:
+ * быстрая лента недавних кадров и прямой переход в системную галерею.
  */
 @Composable
 internal fun StudioGallerySourceSheet(
     recentPlates: List<RecentPlateItem>,
-    showAndroidPhotoPickerOption: Boolean,
     hostView: View,
     onDismiss: () -> Unit,
     onSelectRecent: (RecentPlateItem) -> Unit,
     onClearRecent: () -> Unit,
-    onOpenVisualGallery: () -> Unit,
-    onOpenAndroidPhotoPicker: () -> Unit,
-    onOpenCamera: () -> Unit,
-    onOpenRawFiles: () -> Unit
+    onOpenVisualGallery: () -> Unit
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -137,7 +126,6 @@ internal fun StudioGallerySourceSheet(
                         .padding(top = 12.dp, bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Drag handle
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -147,7 +135,6 @@ internal fun StudioGallerySourceSheet(
                             .background(Color.White.copy(alpha = 0.20f))
                     )
 
-                    // Header
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -155,21 +142,17 @@ internal fun StudioGallerySourceSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.gallery_sheet_title),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 17.5.sp
-                                ),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.gallery_sheet_subtitle),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                                color = TextSecondary
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.gallery_sheet_title),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp
+                            ),
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -198,7 +181,6 @@ internal fun StudioGallerySourceSheet(
                         }
                     }
 
-                    // Recent frames strip (visual photo thumbnails right inside FortnoxLab)
                     if (recentPlates.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -230,7 +212,7 @@ internal fun StudioGallerySourceSheet(
                                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                             onClearRecent()
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
 
@@ -252,59 +234,60 @@ internal fun StudioGallerySourceSheet(
                         }
                     }
 
-                    // Primary Visual Gallery action (native visual Gallery / Albums)
-                    Column(
+                    // Единая кнопка открытия системной галереи без лишних карточек и подзаголовков
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val ctaShape = RoundedCornerShape(18.dp)
+                    val rimBrush = remember {
+                        Brush.verticalGradient(listOf(GlassRimAccent, GlassRimAccent.copy(alpha = 0.22f)))
+                    }
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 20.dp)
+                            .heightIn(min = 54.dp)
+                            .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.975f)
+                            .clip(ctaShape)
+                            .background(StudioAccent.copy(alpha = 0.17f))
+                            .border(0.75.dp, rimBrush, ctaShape)
+                            .testTag("gallery_open_visual_albums")
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                onClick = {
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    onOpenVisualGallery()
+                                }
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        GallerySourcePrimaryCard(
-                            icon = Icons.Default.PhotoLibrary,
-                            title = stringResource(R.string.gallery_visual_albums_title),
-                            subtitle = stringResource(R.string.gallery_visual_albums_subtitle),
-                            highlighted = true,
-                            testTag = "gallery_open_visual_albums",
-                            hostView = hostView,
-                            onClick = onOpenVisualGallery
-                        )
-
-                        if (showAndroidPhotoPickerOption) {
-                            GallerySourcePrimaryCard(
-                                icon = Icons.Default.Collections,
-                                title = stringResource(R.string.gallery_android_picker_title),
-                                subtitle = stringResource(R.string.gallery_android_picker_subtitle),
-                                highlighted = false,
-                                testTag = "gallery_open_photo_picker",
-                                hostView = hostView,
-                                onClick = onOpenAndroidPhotoPicker
-                            )
-                        }
-
-                        // Secondary 2-column compact row: Camera + RAW / Files
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(StudioAccentSoft),
+                            contentAlignment = Alignment.Center
                         ) {
-                            GallerySourceCompactTile(
-                                icon = Icons.Default.CameraAlt,
-                                title = stringResource(R.string.gallery_camera_title),
-                                subtitle = stringResource(R.string.gallery_camera_subtitle),
-                                testTag = "gallery_open_camera",
-                                hostView = hostView,
-                                modifier = Modifier.weight(1f),
-                                onClick = onOpenCamera
-                            )
-                            GallerySourceCompactTile(
-                                icon = Icons.Default.FolderOpen,
-                                title = stringResource(R.string.gallery_raw_files_title),
-                                subtitle = stringResource(R.string.gallery_raw_files_subtitle),
-                                testTag = "gallery_open_raw_files",
-                                hostView = hostView,
-                                modifier = Modifier.weight(1f),
-                                onClick = onOpenRawFiles
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                tint = StudioAccent,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
+                        Text(
+                            text = stringResource(R.string.gallery_visual_albums_title),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            ),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -371,165 +354,6 @@ private fun RecentPlateThumbCard(
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextPrimary.copy(alpha = 0.92f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun GallerySourcePrimaryCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    highlighted: Boolean,
-    testTag: String,
-    hostView: View,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(18.dp)
-    val bgColor = if (highlighted) StudioAccent.copy(alpha = 0.16f) else GlassChipIdle
-    val borderBrush = remember(highlighted) {
-        if (highlighted) {
-            Brush.verticalGradient(listOf(GlassRimAccent, GlassRimAccent.copy(alpha = 0.22f)))
-        } else {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f)))
-        }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.975f)
-            .clip(shape)
-            .background(bgColor)
-            .border(0.75.dp, borderBrush, shape)
-            .testTag(testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = {
-                    FortnoxHaptics.apertureDetent(hostView)
-                    onClick()
-                }
-            )
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (highlighted) StudioAccentSoft else Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (highlighted) StudioAccent else TextPrimary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun GallerySourceCompactTile(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    testTag: String,
-    hostView: View,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .clip(shape)
-            .background(GlassChipIdle)
-            .border(0.75.dp, Color.White.copy(alpha = 0.07f), shape)
-            .testTag(testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onClick()
-                }
-            )
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = TextPrimary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -33,14 +33,13 @@ data class RecentPlateItem(
 )
 
 /**
- * Manages the app-private Recent Frames strip and zero-permission FileProvider camera capture URIs.
+ * Manages the app-private Recent Frames strip and native visual Gallery intent helpers.
  */
 object RecentPlatesStore {
 
     private const val PREFS_NAME = "fortnox_recent_plates_v1"
     private const val KEY_ITEMS_JSON = "items_json"
     private const val DIR_RECENT = "fortnox_recent_plates"
-    private const val DIR_CAMERA = "camera_captures"
     private const val MAX_RECENT_ITEMS = 10
     private const val THUMB_MAX_DIM = 280
 
@@ -213,23 +212,6 @@ object RecentPlatesStore {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cached)
         } catch (_: Throwable) {
             Uri.fromFile(cached)
-        }
-    }
-
-    /**
-     * Creates a zero-permission FileProvider Uri for capturing a new frame via the system camera.
-     */
-    fun createTempCameraUri(context: Context): Uri? {
-        return try {
-            val dir = File(context.cacheDir, DIR_CAMERA).apply { mkdirs() }
-            // Keep camera temp directory clean (max 3 recent captures)
-            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(3)?.forEach {
-                runCatching { it.delete() }
-            }
-            val file = File(dir, "FortnoxCam_${System.currentTimeMillis()}.jpg")
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        } catch (_: Throwable) {
-            null
         }
     }
 

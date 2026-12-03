@@ -5,11 +5,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,7 +37,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-internal fun VintageOpticsEffectInspector(
+internal fun ColumnScope.VintageOpticsEffectInspector(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View
@@ -68,12 +71,22 @@ internal fun VintageOpticsEffectInspector(
         scrollResetKey = selectedGroup,
         onSelect = viewModel::selectVintageOpticMode
     )
+    val opticScroll = rememberScrollState()
+    LaunchedEffect(selectedOptic) {
+        if (opticScroll.value != 0) opticScroll.scrollTo(0)
+    }
     DirectionalGlassSubpanelTransition(
         targetKey = selectedOptic,
-        ordinalOf = { it.ordinal }
+        ordinalOf = { it.ordinal },
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
     ) { optic ->
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(opticScroll)
+                .padding(bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             VintageOpticModeSlider(
@@ -87,7 +100,7 @@ internal fun VintageOpticsEffectInspector(
 }
 
 @Composable
-internal fun LabPrintEffectInspector(
+internal fun ColumnScope.LabPrintEffectInspector(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View
@@ -107,12 +120,22 @@ internal fun LabPrintEffectInspector(
         stripTestTag = "analog_print_style_strip",
         onSelect = viewModel::selectVintageOpticMode
     )
+    val printScroll = rememberScrollState()
+    LaunchedEffect(selectedPrint) {
+        if (printScroll.value != 0) printScroll.scrollTo(0)
+    }
     DirectionalGlassSubpanelTransition(
         targetKey = selectedPrint,
-        ordinalOf = { it.ordinal }
+        ordinalOf = { it.ordinal },
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
     ) { printMode ->
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(printScroll)
+                .padding(bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             VintageOpticModeSlider(

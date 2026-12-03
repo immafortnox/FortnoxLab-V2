@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -142,8 +143,9 @@ fun EffectsStudioSection(
             Spacer(modifier = Modifier.width(6.dp))
 
             LiquidGlassResetButton(
-                label = if (activeCount > 1) "Сброс · $activeCount" else "Сброс",
+                label = "Сброс",
                 isActive = activeCount > 0,
+                compact = true,
                 testTag = "reset_active_tab_button",
                 contentDescription = stringResource(R.string.cd_reset_tab),
                 modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
@@ -170,27 +172,43 @@ fun EffectsStudioSection(
                 .fillMaxWidth()
                 .weight(1f)
         ) { tool ->
-            val inspectorScroll = rememberScrollState()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(inspectorScroll)
-                    .padding(top = 8.dp, bottom = 10.dp)
-                    .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                when (tool) {
-                    EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                    EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                    EffectToolItem.BLOOM -> BloomEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                    EffectToolItem.PORCELAIN_GLOSS -> PorcelainGlossEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                    EffectToolItem.STARBURST -> StarburstEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                    EffectToolItem.LIGHT_LEAK -> LightLeakEffectInspector(params, viewModel, hostView)
-                    EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
-                    EffectToolItem.VINTAGE_OPTICS -> VintageOpticsEffectInspector(uiState, viewModel, hostView)
-                    EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                    EffectToolItem.LAB_PRINT -> LabPrintEffectInspector(uiState, viewModel, hostView)
-                    EffectToolItem.VIGNETTE -> VignetteEffectInspector(params, viewModel, hostView)
+            if (tool == EffectToolItem.VINTAGE_OPTICS || tool == EffectToolItem.LAB_PRINT) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 6.dp)
+                        .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (tool == EffectToolItem.VINTAGE_OPTICS) {
+                        VintageOpticsEffectInspector(uiState, viewModel, hostView)
+                    } else {
+                        LabPrintEffectInspector(uiState, viewModel, hostView)
+                    }
+                }
+            } else {
+                val inspectorScroll = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(inspectorScroll)
+                        .padding(top = 8.dp, bottom = 10.dp)
+                        .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (tool) {
+                        EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                        EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                        EffectToolItem.BLOOM -> BloomEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                        EffectToolItem.PORCELAIN_GLOSS -> PorcelainGlossEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                        EffectToolItem.STARBURST -> StarburstEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                        EffectToolItem.LIGHT_LEAK -> LightLeakEffectInspector(params, viewModel, hostView)
+                        EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
+                        EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                        EffectToolItem.VIGNETTE -> VignetteEffectInspector(params, viewModel, hostView)
+                        EffectToolItem.VINTAGE_OPTICS,
+                        EffectToolItem.LAB_PRINT -> Unit
+                    }
                 }
             }
         }

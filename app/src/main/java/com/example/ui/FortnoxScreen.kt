@@ -3,7 +3,6 @@ package com.example.ui
 import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
@@ -59,12 +58,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -90,7 +91,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropRotate
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flip
@@ -260,8 +260,8 @@ fun FortnoxScreen(
         }
     }
 
-    // Modern zero-permission Android Photo Picker (PhotosTab)
-    val photoPickerLauncher = rememberLauncherForActivityResult(
+    // Внутренний тихий фолбэк для устройств без штатной галереи ACTION_PICK
+    val fallbackPickVisualMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
@@ -270,26 +270,12 @@ fun FortnoxScreen(
         }
     }
 
-    // RAW / DNG / TIFF Document picker (SAF OpenDocument, zero permissions)
-    val rawDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+    val fallbackGetContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             FortnoxHaptics.shutterConfirm(hostView)
             viewModel.loadFromUri(context, uri)
-        }
-    }
-
-    // Zero-permission camera capture via FileProvider
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    val cameraCaptureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        val captured = pendingCameraUri
-        pendingCameraUri = null
-        if (success && captured != null) {
-            FortnoxHaptics.shutterConfirm(hostView)
-            viewModel.loadFromUri(context, captured)
         }
     }
 
@@ -298,54 +284,18 @@ fun FortnoxScreen(
             if (RecentPlatesStore.hasVisualGalleryApp(context)) {
                 visualGalleryLauncher.launch(RecentPlatesStore.createVisualGalleryIntent())
             } else {
-                photoPickerLauncher.launch(
+                fallbackPickVisualMediaLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             }
         } catch (_: Exception) {
             try {
-                photoPickerLauncher.launch(
+                fallbackPickVisualMediaLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             } catch (_: Exception) {
-                rawDocumentLauncher.launch(arrayOf("image/*"))
+                fallbackGetContentLauncher.launch("image/*")
             }
-        }
-    }
-
-    val launchAndroidPhotoPicker = {
-        try {
-            val req = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                PickVisualMediaRequest(
-                    mediaType = ActivityResultContracts.PickVisualMedia.ImageOnly,
-                    defaultTab = ActivityResultContracts.PickVisualMedia.DefaultTab.PhotosTab
-                )
-            } else {
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            }
-            photoPickerLauncher.launch(req)
-        } catch (_: Exception) {
-            launchVisualGallery()
-        }
-    }
-
-    val launchCameraCapture = {
-        val tempUri = RecentPlatesStore.createTempCameraUri(context)
-        if (tempUri != null) {
-            pendingCameraUri = tempUri
-            try {
-                cameraCaptureLauncher.launch(tempUri)
-            } catch (_: Exception) {
-                pendingCameraUri = null
-            }
-        }
-    }
-
-    val launchRawFilesPicker = {
-        try {
-            rawDocumentLauncher.launch(arrayOf("image/*", "image/x-adobe-dng"))
-        } catch (_: Exception) {
-            launchVisualGallery()
         }
     }
 
@@ -354,6 +304,8 @@ fun FortnoxScreen(
     val launchSystemPhotoPicker = {
         if (onOpenGallery != null) {
             onOpenGallery.invoke()
+        } else if (uiState.recentPlates.isEmpty()) {
+            launchVisualGallery()
         } else {
             showGallerySheet = true
         }
@@ -435,12 +387,8 @@ fun FortnoxScreen(
     }
 
     if (showGallerySheet) {
-        val isPhotoPickerAvailable = remember(context) {
-            ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)
-        }
         StudioGallerySourceSheet(
             recentPlates = uiState.recentPlates,
-            showAndroidPhotoPickerOption = isPhotoPickerAvailable,
             hostView = hostView,
             onDismiss = { showGallerySheet = false },
             onSelectRecent = { item ->
@@ -449,22 +397,11 @@ fun FortnoxScreen(
             },
             onClearRecent = {
                 viewModel.clearRecentPlates(context)
+                showGallerySheet = false
             },
             onOpenVisualGallery = {
                 showGallerySheet = false
                 launchVisualGallery()
-            },
-            onOpenAndroidPhotoPicker = {
-                showGallerySheet = false
-                launchAndroidPhotoPicker()
-            },
-            onOpenCamera = {
-                showGallerySheet = false
-                launchCameraCapture()
-            },
-            onOpenRawFiles = {
-                showGallerySheet = false
-                launchRawFilesPicker()
             }
         )
     }
@@ -544,14 +481,14 @@ fun FortnoxScreen(
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         val baseDeckHeight = if (maxHeight < 460.dp) {
-            (maxHeight * 0.45f).coerceIn(192.dp, 236.dp)
+            (maxHeight * 0.44f).coerceIn(188.dp, 232.dp)
         } else {
-            280.dp
+            272.dp
         }
         val expandedDeckHeight = if (maxHeight < 460.dp) {
             (maxHeight * 0.62f).coerceIn(250.dp, 310.dp)
         } else {
-            (maxHeight * 0.56f).coerceIn(376.dp, 468.dp)
+            (maxHeight * 0.56f).coerceIn(360.dp, 468.dp)
         }
         val adaptiveDeckHeight by animateDpAsState(
             targetValue = if (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS) {
@@ -562,10 +499,14 @@ fun FortnoxScreen(
             animationSpec = FortnoxMotion.pillSpring(),
             label = "adaptive_deck_height"
         )
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 1. Minimalist Studio Top Bar (Adaptive for compact & standard screens — FortnoxLab never clips)
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 1. Minimalist Studio Top Bar (Adaptive for compact & tablet screens — FortnoxLab never clips)
             StudioTopBar(
                 uiState = uiState,
+                modifier = Modifier.widthIn(max = 720.dp),
                 onOpenPhotoPicker = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     if (uiState.hasUnsavedChanges) {
@@ -591,6 +532,7 @@ fun FortnoxScreen(
             // 2. Interactive Rounded Studio Canvas (Clean Minimalist Viewport — framed cleanly on studio graphite)
             Box(
                 modifier = Modifier
+                    .widthIn(max = 860.dp)
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -667,10 +609,11 @@ private fun StudioTopBar(
     onOpenPhotoPicker: () -> Unit,
     onOpenStudioMenu: () -> Unit,
     onToggleExportFormat: () -> Unit,
-    onExportImage: () -> Unit
+    onExportImage: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
     ) {
@@ -748,11 +691,7 @@ private fun StudioTopBar(
                     val outW = uiState.effectiveOutputWidth
                     val outH = uiState.effectiveOutputHeight
                     if (outW > 0 && outH > 0) {
-                        val suffix = buildString {
-                            if (uiState.isRawDng) append(" · Негатив")
-                            if (uiState.params.hasGalleryFrame) append(" · Рамка")
-                        }
-                        val resLabel = "${outW}×${outH}$suffix"
+                        val resLabel = if (uiState.isRawDng) "${outW}×${outH} · DNG" else "${outW}×${outH}"
                         Text(
                             text = resLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -761,7 +700,7 @@ private fun StudioTopBar(
                                 fontFeatureSettings = "tnum",
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
-                            color = if (uiState.isRawDng || uiState.params.hasGalleryFrame) StudioAccent else TextMuted,
+                            color = if (uiState.isRawDng) StudioAccent else TextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1331,6 +1270,10 @@ private fun ViewportFloatingHud(
             }
             val isDiagnosticOrSplit = uiState.params.diagnosticMode != 0 || uiState.params.isSplitEnabled
             val hasNamedLook = activeLook != null && activeLook.id != "bypass_raw"
+            val hasCustomEdits = uiState.params.hasAnyEffectOrEdit ||
+                uiState.params.hasLightAdjustments ||
+                abs(uiState.params.filterIntensity - 1.0f) > 0.01f
+            val showLeftHudPill = isDiagnosticOrSplit || hasNamedLook || hasCustomEdits
             val hudPillAccentTint by animateColorAsState(
                 targetValue = if (isDiagnosticOrSplit) passAccent.copy(alpha = 0.24f) else Color.Transparent,
                 animationSpec = tween(180),
@@ -1347,80 +1290,90 @@ private fun ViewportFloatingHud(
                 label = "hud_dot_color"
             )
             val diagInteraction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .tactileGlassPress(
-                        interactionSource = diagInteraction,
-                        enabled = uiState.params.diagnosticMode != 0,
-                        pressedScale = 0.95f
-                    )
-                    .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
-                    .height(32.dp)
-                    .clip(CircleShape)
-                    .background(GlassHudPill)
-                    .background(hudPillAccentTint)
-                    .border(
-                        width = 0.75.dp,
-                        color = hudPillBorder,
-                        shape = CircleShape
-                    )
-                    .testTag("diagnostic_mode_chip")
-                    .then(
-                        if (uiState.params.diagnosticMode != 0) {
-                            Modifier.clickable(
-                                interactionSource = diagInteraction,
-                                indication = LocalIndication.current,
-                                onClick = onCycleDiagnostic
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(horizontal = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
             ) {
-                AnimatedVisibility(
-                    visible = isDiagnosticOrSplit || hasNamedLook,
-                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.4f, animationSpec = FortnoxMotion.pillSpring()),
-                    exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.4f)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showLeftHudPill,
+                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = FortnoxMotion.pillSpring()),
+                    exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.92f)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(6.dp)
+                            .tactileGlassPress(
+                                interactionSource = diagInteraction,
+                                enabled = uiState.params.diagnosticMode != 0,
+                                pressedScale = 0.95f
+                            )
+                            .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
+                            .height(32.dp)
                             .clip(CircleShape)
-                            .background(hudDotColor)
-                    )
-                }
-                AnimatedContent(
-                    targetState = passLabel,
-                    transitionSpec = { FortnoxMotion.subtleSwap() },
-                    label = "hud_pass_label"
-                ) { label ->
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.2.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                AnimatedVisibility(
-                    visible = uiState.params.diagnosticMode != 0,
-                    enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.5f, animationSpec = FortnoxMotion.pillSpring()),
-                    exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.5f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Выключить карту",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(13.dp)
-                    )
+                            .background(GlassHudPill)
+                            .background(hudPillAccentTint)
+                            .border(
+                                width = 0.75.dp,
+                                color = hudPillBorder,
+                                shape = CircleShape
+                            )
+                            .testTag("diagnostic_mode_chip")
+                            .then(
+                                if (uiState.params.diagnosticMode != 0) {
+                                    Modifier.clickable(
+                                        interactionSource = diagInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = onCycleDiagnostic
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AnimatedVisibility(
+                            visible = isDiagnosticOrSplit || hasNamedLook,
+                            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.4f, animationSpec = FortnoxMotion.pillSpring()),
+                            exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.4f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(hudDotColor)
+                            )
+                        }
+                        AnimatedContent(
+                            targetState = passLabel,
+                            transitionSpec = { FortnoxMotion.subtleSwap() },
+                            label = "hud_pass_label"
+                        ) { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.2.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = uiState.params.diagnosticMode != 0,
+                            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.5f, animationSpec = FortnoxMotion.pillSpring()),
+                            exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.5f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Выключить карту",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1791,13 +1744,15 @@ private fun StudioBottomSheetDeck(
                 width = 0.75.dp,
                 brush = Brush.verticalGradient(listOf(GlassRimTop, Color.Transparent)),
                 shape = sheetShape
-            )
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Стабильная адаптивная рабочая область с быстрым однодеревным переходом вкладок (без двойной композиции)
         DirectionalGlassSubpanelTransition(
             targetKey = uiState.activeTab,
             ordinalOf = { it.ordinal },
             modifier = Modifier
+                .widthIn(max = 680.dp)
                 .fillMaxWidth()
                 .height(deckContentHeight)
                 .padding(top = 6.dp)
@@ -1954,13 +1909,19 @@ private fun StudioBottomSheetDeck(
                 .height(1.dp)
                 .background(GridHairline.copy(alpha = 0.45f))
         )
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .background(GlassSheetBottom)
-                .padding(horizontal = 8.dp, vertical = 7.dp)
+                .background(GlassSheetBottom),
+            contentAlignment = Alignment.Center
         ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            ) {
             val tabs = LabControlTab.entries
             val navGap = 4.dp
             val slotWidth = ((maxWidth - navGap * (tabs.size - 1)) / tabs.size).coerceAtLeast(0.dp)
@@ -2094,6 +2055,7 @@ private fun StudioBottomSheetDeck(
                 }
             }
         }
+        }
     }
 }
 
@@ -2120,11 +2082,11 @@ private fun FilterApplyModeStrip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp),
+                .heightIn(min = 34.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Скользящий переключатель режима применения («С эффектами» / «Только цвет»)
+            // Скользящий переключатель режима применения («+ Эффекты» / «Только цвет»)
             val density = LocalDensity.current
             val segmentBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
             val selectedModeIndex = FilterApplyMode.entries.indexOf(applyMode).coerceAtLeast(0)
@@ -2168,7 +2130,7 @@ private fun FilterApplyModeStrip(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     FilterApplyMode.entries.forEachIndexed { idx, mode ->
                         val selected = applyMode == mode
@@ -2203,14 +2165,14 @@ private fun FilterApplyModeStrip(
                                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     onSelectMode(mode)
                                 }
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = 9.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = mode.label,
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    fontSize = 11.2.sp,
+                                    fontSize = 11.sp,
                                     lineHeight = 14.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
@@ -2253,6 +2215,7 @@ private fun FilterApplyModeStrip(
                 LiquidGlassResetButton(
                     label = "Сброс",
                     isActive = hasActiveFilter,
+                    compact = true,
                     testTag = "reset_filter_mode_button",
                     contentDescription = "Сбросить профиль",
                     onClick = {
@@ -2615,7 +2578,7 @@ private fun LightQuickModeStrip(
         Row(
             modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             LiquidGlassIconButton(
                 icon = Icons.Default.BookmarkAdd,
@@ -2634,7 +2597,7 @@ private fun LightQuickModeStrip(
                 isActive = true,
                 showActiveDot = false,
                 icon = Icons.Default.AutoFixHigh,
-                horizontalPadding = 10.dp,
+                horizontalPadding = 9.dp,
                 testTag = "auto_light_button",
                 onClick = {
                     FortnoxHaptics.shutterConfirm(hostView)
@@ -2645,6 +2608,7 @@ private fun LightQuickModeStrip(
             LiquidGlassResetButton(
                 label = "Сброс",
                 isActive = hasLightEdits,
+                compact = true,
                 testTag = "reset_light_button",
                 contentDescription = "Сбросить настройки света",
                 onClick = {
@@ -2716,11 +2680,12 @@ private fun ColorQuickModeStrip(
             }
         )
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(5.dp))
 
         LiquidGlassResetButton(
             label = "Сброс",
             isActive = hasColorEdits,
+            compact = true,
             testTag = "reset_color_button",
             contentDescription = "Сбросить настройки цвета",
             modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
@@ -2748,7 +2713,6 @@ private fun PresetsGridSection(
     onLongPressItem: (FilmPreset) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRenameRecipe: (FilmPreset) -> Unit,
-    onDeleteRecipe: (String) -> Unit,
     onClearSearch: () -> Unit,
     headerSliders: (@Composable () -> Unit)? = null,
     headerSpectrumStrip: (@Composable () -> Unit)? = null,
@@ -2772,9 +2736,11 @@ private fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 152.dp),
+        columns = GridCells.Adaptive(minSize = 138.dp),
         state = gridState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("presets_lazy_grid"),
         contentPadding = PaddingValues(bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2821,17 +2787,11 @@ private fun PresetsGridSection(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Профили по запросу «$trimmedQuery» не найдены",
+                                text = "Ничего не найдено",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Попробуйте другое название или сбросьте фильтр поиска.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -2868,22 +2828,15 @@ private fun PresetsGridSection(
                             imageVector = Icons.Default.StarBorder,
                             contentDescription = null,
                             tint = StudioAccent,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "В избранном пока нет профилей",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Нажмите на звёздочку на карточке профиля, чтобы добавить его в избранное.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Избранных профилей пока нет",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -2909,22 +2862,15 @@ private fun PresetsGridSection(
                             imageVector = Icons.Default.BookmarkBorder,
                             contentDescription = null,
                             tint = StudioAccent,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Мои пресеты",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Нажмите на закладку в ленте выше, чтобы сохранить текущие настройки фильтра и эффектов.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Сохранённых пресетов пока нет",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -2951,8 +2897,7 @@ private fun PresetsGridSection(
                     onSelectItem = onSelectItem,
                     onLongPressItem = onLongPressItem,
                     onToggleFavorite = onToggleFavorite,
-                    onRenameRecipe = onRenameRecipe,
-                    onDeleteRecipe = onDeleteRecipe
+                    onRenameRecipe = onRenameRecipe
                 )
             }
         }
@@ -2971,8 +2916,7 @@ private fun PresetGridCard(
     onSelectItem: (FilmPreset) -> Unit,
     onLongPressItem: (FilmPreset) -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit,
-    onDeleteRecipe: (String) -> Unit
+    onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
     val cardShape = remember { RoundedCornerShape(14.dp) }
@@ -3016,14 +2960,14 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 8.dp, end = if (preset.isUserRecipe) 5.dp else 7.dp),
+            .padding(start = 8.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StockCodeBadge(
             code = badgeText,
             swatchColor = stockSwatch,
             isSelected = isSelected,
-            width = 34.dp,
+            width = 32.dp,
             height = 30.dp,
             cornerRadius = 9.dp
         )
@@ -3073,24 +3017,6 @@ private fun PresetGridCard(
                     contentDescription = "Настроить или переименовать пресет",
                     tint = TextSecondary,
                     modifier = Modifier.size(13.dp)
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .testTag("delete_recipe_${preset.id}")
-                    .clickable {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onDeleteRecipe(preset.id)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "Удалить пресет",
-                    tint = HalationRed,
-                    modifier = Modifier.size(13.5.dp)
                 )
             }
         }
@@ -3171,9 +3097,6 @@ private fun FiltersControlSection(
             viewModel.toggleFavoritePreset(presetId, localContext)
         },
         onRenameRecipe = onRenameRecipe,
-        onDeleteRecipe = { recipeId ->
-            viewModel.deleteUserRecipe(recipeId, localContext)
-        },
         onClearSearch = { viewModel.updatePresetSearchQuery("") },
         headerSliders = {
             Row(
@@ -4438,7 +4361,7 @@ private fun GeometrySubToolbar(
         // Справа: подтверждение рамки и компактный сброс кадра
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val isEditingFrame = params.isGeometryEditActive
             Row(
@@ -4455,7 +4378,7 @@ private fun GeometrySubToolbar(
                             onEnableCropEdit()
                         }
                     }
-                    .padding(horizontal = 11.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -4487,6 +4410,7 @@ private fun GeometrySubToolbar(
             LiquidGlassResetButton(
                 label = "Сброс",
                 isActive = hasGeomEdits,
+                compact = true,
                 testTag = "reset_geometry_button",
                 contentDescription = "Сбросить геометрию",
                 onClick = {
@@ -4513,9 +4437,9 @@ private fun GeometryControlSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Закреплённый переключатель режимов: Горизонт | Вертикаль | Горизонталь | Рамка
+        // 1. Закреплённый переключатель режимов: Горизонт | Верт. | Гориз. | Рамка
         LiquidGlassSegmentedRow(
-            tabs = listOf("Горизонт", "Вертикаль", "Горизонталь", "Рамка"),
+            tabs = listOf("Горизонт", "Верт.", "Гориз.", "Рамка"),
             selectedIndex = selectedAxisTab,
             tagPrefix = "geom_axis",
             hostView = hostView,
@@ -4758,7 +4682,8 @@ internal fun StudioParameterSlider(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = label,
@@ -4785,7 +4710,9 @@ internal fun StudioParameterSlider(
                 ),
                 color = valueColor,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(valueWidth)
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = (valueWidth * 0.55f).coerceAtLeast(36.dp))
             )
         }
 

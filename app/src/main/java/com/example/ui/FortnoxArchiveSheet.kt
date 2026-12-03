@@ -133,20 +133,12 @@ internal fun StudioMenuSheetDialog(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Меню студии",
+                        text = "Студия",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 17.sp
                         ),
                         color = TextPrimary
-                    )
-                    Text(
-                        text = "Активно $activeCount из $totalArchivableCount · В архиве: $archivedCount",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = TextSecondary
                     )
                 }
                 Box(
@@ -180,11 +172,7 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.Inventory2,
                 title = stringResource(R.string.archive_title),
-                subtitle = if (archivedCount > 0) {
-                    "Скрыто профилей: $archivedCount · Открыть и вернуть"
-                } else {
-                    "Архив пуст · Скрытые профили появятся здесь"
-                },
+                subtitle = if (archivedCount > 0) "Скрыто: $archivedCount" else "Архив пуст",
                 badgeText = if (archivedCount > 0) archivedCount.toString() else null,
                 accentColor = StudioAccent,
                 testTag = "studio_menu_open_archive",
@@ -197,7 +185,7 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.Tune,
                 title = "Управление каталогом",
-                subtitle = "Быстро скрыть лишние пресеты или вернуть их в ленту",
+                subtitle = "Показ и скрытие пресетов ($activeCount из $totalArchivableCount)",
                 badgeText = null,
                 accentColor = TextPrimary,
                 testTag = "studio_menu_open_manage",
@@ -210,11 +198,7 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.FileUpload,
                 title = stringResource(R.string.lut3d_import_title),
-                subtitle = if (activeLutTitle != null) {
-                    "Активен: $activeLutTitle · Нажмите, чтобы заменить"
-                } else {
-                    "Загрузить .cube таблицу (17³ / 33³ / 65³)"
-                },
+                subtitle = activeLutTitle ?: "Формат .cube (17³–65³)",
                 badgeText = if (activeLutTitle != null) "LUT" else null,
                 accentColor = StudioAccent,
                 testTag = "studio_menu_import_lut",
@@ -227,7 +211,7 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.Download,
                 title = stringResource(R.string.lut3d_export_title),
-                subtitle = "Сохранить текущий цвет и пресет в файл 33³ .cube",
+                subtitle = "Сохранить текущий цвет в .cube",
                 badgeText = "33³",
                 accentColor = TextPrimary,
                 testTag = "studio_menu_export_lut",
@@ -951,39 +935,6 @@ internal fun PresetArchiveSheetDialog(
             }
             }
         }
-    }
-}
-
-@Composable
-private fun ArchiveSegmentedTab(
-    label: String,
-    isSelected: Boolean,
-    testTag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .height(38.dp)
-            .clip(CircleShape)
-            .background(if (isSelected) StudioAccent.copy(alpha = 0.22f) else Color.Transparent)
-            .testTag(testTag)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 12.sp,
-                fontFeatureSettings = "tnum",
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
-            color = if (isSelected) StudioAccent else TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

@@ -428,7 +428,7 @@ internal fun HorizontalGlassStrip(
     EdgeFadedStripContainer(
         modifier = modifier
             .fillMaxWidth()
-            .height(FortnoxGlassMetrics.ChipHeight),
+            .height(FortnoxGlassMetrics.StripHeight),
         fadeColor = fadeColor,
         scrollState = scrollState,
         alwaysFadeRight = false
@@ -590,6 +590,7 @@ internal fun LiquidGlassChip(
 
 /**
  * Компактная контекстная кнопка сброса текущего раздела (единая высота 34.dp).
+ * При `compact = true` отображается аккуратной круглой кнопкой-иконкой, не сжимающей ленту чипов.
  */
 @Composable
 internal fun LiquidGlassResetButton(
@@ -598,7 +599,8 @@ internal fun LiquidGlassResetButton(
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    contentDescription: String = label
+    contentDescription: String = label,
+    compact: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
@@ -622,43 +624,69 @@ internal fun LiquidGlassResetButton(
         label = "reset_text"
     )
 
-    Row(
-        modifier = modifier
-            .tactileGlassPress(enabled = isActive)
-            .height(FortnoxGlassMetrics.ChipHeight)
-            .clip(CircleShape)
-            .background(bgColor)
-            .border(0.75.dp, rimColor, CircleShape)
-            .testTag(testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = isActive,
-                onClick = onClick
+    if (compact) {
+        Box(
+            modifier = modifier
+                .tactileGlassPress(enabled = isActive, pressedScale = 0.92f)
+                .size(FortnoxGlassMetrics.ChipHeight)
+                .clip(CircleShape)
+                .background(bgColor)
+                .border(0.75.dp, rimColor, CircleShape)
+                .testTag(testTag)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    enabled = isActive,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.RestartAlt,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(16.dp)
             )
-            .padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
-    ) {
-        Icon(
-            imageVector = Icons.Default.RestartAlt,
-            contentDescription = contentDescription,
-            tint = iconTint,
-            modifier = Modifier.size(14.5.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.8.sp,
-                lineHeight = 14.sp,
-                fontFeatureSettings = "tnum",
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
-            color = labelColor,
-            maxLines = 1,
-            softWrap = false
-        )
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .tactileGlassPress(enabled = isActive)
+                .height(FortnoxGlassMetrics.ChipHeight)
+                .clip(CircleShape)
+                .background(bgColor)
+                .border(0.75.dp, rimColor, CircleShape)
+                .testTag(testTag)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    enabled = isActive,
+                    onClick = onClick
+                )
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        ) {
+            Icon(
+                imageVector = Icons.Default.RestartAlt,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(14.5.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.8.sp,
+                    lineHeight = 14.sp,
+                    fontFeatureSettings = "tnum",
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -871,6 +899,10 @@ internal fun LiquidGlassSegmentedRow(
     ) {
         val availableWidth = (maxWidth - gap * (tabCount - 1)).coerceAtLeast(0.dp)
         val slotWidth = availableWidth / tabCount
+        val isDenseRow = tabCount >= 4 || slotWidth < 88.dp
+        val slotHorizontalPad = if (isDenseRow) 4.dp else 8.dp
+        val dotGap = if (isDenseRow) 3.dp else 5.dp
+        val textSizeSp = if (isDenseRow && slotWidth < 84.dp) 11.0.sp else 11.8.sp
         val slotStepPx = with(density) { (slotWidth + gap).toPx() }
         val targetOffsetPx = slotStepPx * safeSelected
         val offsetAnim = remember { Animatable(targetOffsetPx) }
@@ -932,7 +964,7 @@ internal fun LiquidGlassSegmentedRow(
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onSelect(idx)
                         }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = slotHorizontalPad),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -947,14 +979,14 @@ internal fun LiquidGlassSegmentedRow(
                                     .size(5.dp)
                                     .background(StudioAccent, CircleShape)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(dotGap))
                         }
                     }
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 11.8.sp,
+                            fontSize = textSizeSp,
                             lineHeight = 14.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
