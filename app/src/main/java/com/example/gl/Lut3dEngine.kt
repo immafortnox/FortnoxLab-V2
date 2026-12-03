@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
  * run in O(1) without scanning 100k+ floats.
  */
 @Immutable
+@kotlinx.serialization.Serializable
 data class Lut3dData(
     val id: String,
     val title: String,

@@ -118,6 +118,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -244,6 +250,7 @@ fun FortnoxScreen(
     val context = LocalContext.current
     val hostView = LocalView.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showExportDialog by remember { mutableStateOf(false) }
     var pendingExitAction by remember { mutableStateOf<PendingExitAction?>(null) }
 
     LaunchedEffect(Unit) {
@@ -350,7 +357,7 @@ fun FortnoxScreen(
         }
     }
 
-    val performExitApp = {
+    val performExitApp: () -> Unit = {
         if (onExitApp != null) {
             onExitApp.invoke()
         } else {
@@ -384,6 +391,7 @@ fun FortnoxScreen(
             showStudioMenuSheet -> showStudioMenuSheet = false
             isPresetsCatalogExpanded -> isPresetsCatalogExpanded = false
             pendingExitAction != null -> pendingExitAction = null
+            uiState.sourceUri != null && onExitApp == null -> viewModel.saveDraftBeforeExit(performExitApp)
             else -> {
                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 pendingExitAction = PendingExitAction.EXIT_APP
@@ -478,6 +486,34 @@ fun FortnoxScreen(
         )
     }
 
+    if (showExportDialog && uiState.bitmap != null) {
+        ExportPhotoDialog(
+            uiState = uiState,
+            onSelect = viewModel::selectExportFormat,
+            onDismiss = { showExportDialog = false },
+            onSave = {
+                showExportDialog = false
+                viewModel.exportFullResolution(context)
+            }
+        )
+    }
+
+    if (uiState.offerPreviewExport) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissPreviewExport,
+            title = { Text("Исходник недоступен") },
+            text = { Text("Можно сохранить отредактированный предпросмотр меньшего размера.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.exportFullResolution(context, allowPreview = true) }) {
+                    Text("Сохранить предпросмотр")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissPreviewExport) { Text("Отмена") }
+            }
+        )
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -510,7 +546,11 @@ fun FortnoxScreen(
         ) {
             // 1. Minimalist Studio Top Bar (Adaptive for compact & tablet screens — FortnoxLab never clips)
             StudioTopBar(
-                uiState = uiState,
+                imageWidth = uiState.imageWidth,
+                imageHeight = uiState.imageHeight,
+                isRaw = uiState.isRawDng,
+                isEmbeddedPreview = uiState.isEmbeddedPreview,
+                exportEnabled = uiState.bitmap != null && !uiState.isExporting,
                 modifier = Modifier.widthIn(max = 720.dp),
                 onOpenPhotoPicker = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -524,14 +564,7 @@ fun FortnoxScreen(
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     showStudioMenuSheet = true
                 },
-                onToggleExportFormat = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.toggleExportFormat()
-                },
-                onExportImage = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    viewModel.exportFullResolution(context)
-                }
+                onExportImage = { showExportDialog = true }
             )
 
             // 2. Interactive Rounded Studio Canvas (Clean Minimalist Viewport — framed cleanly on studio graphite)
@@ -609,11 +642,74 @@ fun FortnoxScreen(
 }
 
 @Composable
-private fun StudioTopBar(
+private fun ExportPhotoDialog(
     uiState: FortnoxUiState,
+    onSelect: (ExportQualityPreset) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom)))
+                .border(1.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), shape)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Экспорт кадра", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            if (uiState.isEmbeddedPreview) {
+                Text("Источник — встроенный предпросмотр RAW", color = TextMuted)
+            }
+            Column(Modifier.selectableGroup()) {
+                ExportQualityPreset.entries.forEach { format ->
+                    val selected = format == uiState.exportQualityPreset
+                    val (width, height) = uiState.estimatedExportSize(format)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) StudioAccentSoft else Color.Transparent)
+                            .testTag("export_format_${format.name}")
+                            .selectable(selected, role = Role.RadioButton, onClick = { onSelect(format) })
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Column {
+                            Text(format.label, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
+                            val encoding = if (format.asPng) "Без потерь" else "JPEG ${format.jpegQuality}%"
+                            Text(
+                                "≈ $width × $height px · $encoding",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+                Button(onClick = onSave, modifier = Modifier.testTag("confirm_photo_export")) { Text("Сохранить") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioTopBar(
+    imageWidth: Int,
+    imageHeight: Int,
+    isRaw: Boolean,
+    isEmbeddedPreview: Boolean,
+    exportEnabled: Boolean,
     onOpenPhotoPicker: () -> Unit,
     onOpenStudioMenu: () -> Unit,
-    onToggleExportFormat: () -> Unit,
     onExportImage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -625,19 +721,7 @@ private fun StudioTopBar(
         val isCompactWidth = maxWidth < 370.dp
         val isUltraCompactWidth = maxWidth < 335.dp
         val barHorizontalPad = FortnoxGlassMetrics.StripHorizontalPadding
-        val buttonHeight = 36.dp
-        val compactFormatLabel = remember(uiState.exportQualityPreset, isCompactWidth) {
-            if (!isCompactWidth) {
-                uiState.exportQualityPreset.label
-            } else {
-                when (uiState.exportQualityPreset) {
-                    ExportQualityPreset.JPG_MAX -> "JPG"
-                    ExportQualityPreset.PNG_LOSSLESS -> "PNG"
-                    ExportQualityPreset.WEB_2K -> "2K"
-                }
-            }
-        }
-
+        val buttonHeight = 44.dp
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -693,10 +777,12 @@ private fun StudioTopBar(
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val outW = uiState.effectiveOutputWidth
-                    val outH = uiState.effectiveOutputHeight
-                    if (outW > 0 && outH > 0) {
-                        val resLabel = if (uiState.isRawDng) "${outW}×${outH} · DNG" else "${outW}×${outH}"
+                    if (imageWidth > 0 && imageHeight > 0) {
+                        val resLabel = when {
+                            isEmbeddedPreview -> "Предпросмотр RAW"
+                            isRaw -> "${imageWidth}×${imageHeight} · RAW"
+                            else -> "${imageWidth}×${imageHeight}"
+                        }
                         Text(
                             text = resLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -705,7 +791,7 @@ private fun StudioTopBar(
                                 fontFeatureSettings = "tnum",
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
-                            color = if (uiState.isRawDng) StudioAccent else TextMuted,
+                            color = if (isRaw) StudioAccent else TextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -713,27 +799,17 @@ private fun StudioTopBar(
                 }
             }
 
-            // Right: Studio Menu Button + Format Toggle Pill + Primary Export Button (strictly aligned on 16.dp right guide)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (isUltraCompactWidth) 5.dp else 7.dp)
             ) {
                 val menuInteraction = remember { MutableInteractionSource() }
-                val menuBg by animateColorAsState(
-                    targetValue = if (uiState.archivedPresetIds.isNotEmpty()) {
-                        StudioAccent.copy(alpha = 0.14f)
-                    } else {
-                        GlassChipIdle
-                    },
-                    animationSpec = tween(160),
-                    label = "menu_btn_bg"
-                )
                 Box(
                     modifier = Modifier
                         .tactileGlassPress(interactionSource = menuInteraction, pressedScale = 0.92f)
                         .size(buttonHeight)
                         .clip(CircleShape)
-                        .background(menuBg)
+                        .background(GlassChipIdle)
                         .border(0.75.dp, Color.White.copy(alpha = 0.08f), CircleShape)
                         .testTag("studio_menu_button")
                         .clickable(
@@ -746,66 +822,13 @@ private fun StudioTopBar(
                     Icon(
                         imageVector = Icons.Default.MoreHoriz,
                         contentDescription = stringResource(R.string.cd_studio_menu),
-                        tint = if (uiState.archivedPresetIds.isNotEmpty()) StudioAccent else TextSecondary,
+                        tint = TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = uiState.archivedPresetIds.isNotEmpty(),
-                        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.4f, animationSpec = FortnoxMotion.pillSpring()),
-                        exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.4f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 6.dp, end = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(StudioAccent)
-                        )
-                    }
-                }
 
-                val formatInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .tactileGlassPress(interactionSource = formatInteraction, pressedScale = 0.94f)
-                        .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
-                        .height(buttonHeight)
-                        .clip(CircleShape)
-                        .background(GlassChipIdle)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                        .testTag("export_format_toggle")
-                        .clickable(
-                            interactionSource = formatInteraction,
-                            indication = LocalIndication.current,
-                            onClick = onToggleExportFormat
-                        )
-                        .padding(horizontal = if (isCompactWidth) 10.dp else 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedContent(
-                        targetState = compactFormatLabel,
-                        transitionSpec = { FortnoxMotion.subtleSwap() },
-                        label = "export_format_label"
-                    ) { fmtLabel ->
-                        Text(
-                            text = fmtLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontSize = if (isCompactWidth) 10.5.sp else 11.sp,
-                                fontFeatureSettings = "tnum",
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            color = StudioAccent,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
                 }
 
                 val exportInteraction = remember { MutableInteractionSource() }
-                val exportEnabled = !uiState.isExporting && uiState.bitmap != null
                 Button(
                     onClick = onExportImage,
                     enabled = exportEnabled,
@@ -834,7 +857,7 @@ private fun StudioTopBar(
                     if (!isUltraCompactWidth) {
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = if (isCompactWidth) "Сохр." else stringResource(R.string.action_export_image),
+                            text = "Экспорт",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp,
@@ -876,14 +899,6 @@ private fun OpenGlViewportCanvas(
     val currentImageH by rememberUpdatedState(uiState.imageHeight)
     val hasBitmap by rememberUpdatedState(uiState.bitmap != null)
     val isSpotlightActive by rememberUpdatedState(uiState.isSpotlightPlacementActive)
-
-    LaunchedEffect(uiState.bitmap, uiState.params, uiState.customLut) {
-        if (glViewRef[0] == null) {
-            uiState.bitmap?.let { renderer.setBitmap(it) }
-            renderer.updateParams(uiState.params)
-            renderer.setCustomLut(uiState.customLut)
-        }
-    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1917,7 +1932,7 @@ private fun StudioBottomSheetDeck(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(GlassSheetBottom),
+                .background(Brush.verticalGradient(listOf(GlassSheetTop, GlassSheetBottom))),
             contentAlignment = Alignment.Center
         ) {
             BoxWithConstraints(
@@ -1941,7 +1956,7 @@ private fun StudioBottomSheetDeck(
             // Скользящая стеклянная пилюля активной вкладки
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
+                    .graphicsLayer { translationX = indicatorOffset.toPx() }
                     .width(slotWidth)
                     .height(50.dp)
                     .clip(navShape)
@@ -1956,7 +1971,7 @@ private fun StudioBottomSheetDeck(
             )
 
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(navGap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2008,13 +2023,16 @@ private fun StudioBottomSheetDeck(
                             .height(50.dp)
                             .clip(navShape)
                             .testTag("tab_${tab.name.lowercase(Locale.US)}")
-                            .clickable(
+                            .selectable(
+                                selected = isSelected,
                                 interactionSource = tabInteraction,
-                                indication = null
-                            ) {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.selectTab(tab)
-                            }
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    viewModel.selectTab(tab)
+                                }
+                            )
                             .padding(horizontal = 2.dp, vertical = 5.dp)
                     ) {
                         Box(contentAlignment = Alignment.TopEnd) {

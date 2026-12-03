@@ -17,6 +17,8 @@ import com.example.gl.GeometryMath
 import com.example.gl.Lut3dData
 import com.example.gl.Lut3dEngine
 import com.example.gl.ShaderBinaryCache
+import com.example.io.EditorDraft
+import com.example.io.EditorDraftStore
 import com.example.io.ImageIoManager
 import com.example.io.PerspectiveAnalyzer
 import com.example.io.RecentPlateItem
@@ -29,6 +31,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -169,8 +176,8 @@ enum class ExportQualityPreset(
     val jpegQuality: Int,
     val maxDimension: Int
 ) {
-    JPG_MAX("JPG 100%", asPng = false, jpegQuality = 98, maxDimension = 0),
-    PNG_LOSSLESS("PNG 100%", asPng = true, jpegQuality = 100, maxDimension = 0),
+    JPG_MAX("JPG · до 4K", asPng = false, jpegQuality = 98, maxDimension = 0),
+    PNG_LOSSLESS("PNG · до 4K", asPng = true, jpegQuality = 100, maxDimension = 0),
     WEB_2K("JPG 2K", asPng = false, jpegQuality = 95, maxDimension = 2048)
 }
 
@@ -458,6 +465,7 @@ enum class FisheyeLensType(
  * Immutable optical Fisheye lens parameters (pre-emulsion Pass 0A).
  */
 @Immutable
+@kotlinx.serialization.Serializable
 data class FisheyeOpticsParams(
     val strength: Float = 0.0f,             // [0.00 .. 1.00] Optical curvature intensity (0 = Off)
     val lensType: FisheyeLensType = FisheyeLensType.DIAGONAL_16MM,
@@ -726,6 +734,7 @@ enum class Y2kLcdStyle(
  * Nested inside [FortnoxParams] to keep the primary constructor well under the JVM 255-argument limit.
  */
 @Immutable
+@kotlinx.serialization.Serializable
 data class EditorialEffectsParams(
     val gelFloodSoftness: Float = 0.50f,       // [0.00 .. 1.00] Gel edge feathering / watercolor blend softness (0.50 = classic)
     val gelFloodBalance: Float = 0.0f,         // [-1.00 .. +1.00] Shadow-to-highlight gel wrap balance (0.0 = balanced)
@@ -770,6 +779,7 @@ data class EditorialEffectsParams(
  * Defaults represent a 100% clean, unedited original photograph (zero automatic effects).
  */
 @Immutable
+@kotlinx.serialization.Serializable
 data class FortnoxParams(
     // Primary Effect 1: Multi-Color Cinematic Halation (Film backing-plate scatter)
     val halationThreshold: Float = 0.56f,   // [0.20 .. 0.95]
@@ -1783,6 +1793,8 @@ data class FortnoxUiState(
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
     val isRawDng: Boolean = false,
+    val isEmbeddedPreview: Boolean = false,
+    val offerPreviewExport: Boolean = false,
     val isSpotlightPlacementActive: Boolean = false,
     val activeTab: LabControlTab = LabControlTab.FILTERS,
     val filterApplyMode: FilterApplyMode = FilterApplyMode.WITH_EFFECTS,
@@ -1823,6 +1835,20 @@ data class FortnoxUiState(
     val lastSavedPresetId: String = "bypass_raw",
     val lastSavedCustomLutId: String? = null
 ) {
+    fun estimatedExportSize(format: ExportQualityPreset): Pair<Int, Int> {
+        val limit = format.maxDimension.takeIf { it > 0 } ?: 4096
+        val width = if (isEmbeddedPreview) bitmap?.width ?: imageWidth else imageWidth
+        val height = if (isEmbeddedPreview) bitmap?.height ?: imageHeight else imageHeight
+        val scale = minOf(1f, limit.toFloat() / max(width, height).coerceAtLeast(1))
+        val swap = params.quarterTurns % 2 != 0
+        val photoWidth = ((if (swap) height else width) * scale *
+            (params.cropRight - params.cropLeft).coerceIn(0.1f, 1f)).roundToInt().coerceAtLeast(16)
+        val photoHeight = ((if (swap) width else height) * scale *
+            (params.cropBottom - params.cropTop).coerceIn(0.1f, 1f)).roundToInt().coerceAtLeast(16)
+        val layout = GeometryMath.computeFramedLayout(photoWidth, photoHeight, params.galleryFrame, maxDimension = limit)
+        return layout.canvasWidth to layout.canvasHeight
+    }
+
     val hasUnsavedChanges: Boolean
         get() {
             if (bitmap == null) return false
@@ -2068,6 +2094,97 @@ class FortnoxViewModel : ViewModel() {
                 val recent = RecentPlatesStore.loadRecent(appCtx)
                 if (recent.isNotEmpty()) {
                     _uiState.update { it.copy(recentPlates = recent) }
+                }
+            }
+        }
+    }
+
+    private var draftStore: EditorDraftStore? = null
+    private var draftRestoreJob: Job? = null
+    private var draftExitJob: Job? = null
+    private val draftWriteMutex = Mutex()
+
+    private fun draftSnapshot(state: FortnoxUiState): Pair<EditorDraft, Lut3dData?>? {
+        val uri = state.sourceUri ?: return null
+        return EditorDraft(
+            source = uri.toString(),
+            name = state.plateName,
+            params = state.params.normalizedForDirtyCheck(),
+            presetId = state.activePresetId,
+            filterId = state.activeFilterId,
+            exportFormat = state.exportQualityPreset,
+            overriddenParams = state.overriddenParams,
+            raw = state.isRawDng
+        ) to state.customLut
+    }
+
+    private suspend fun writeCurrentDraft(store: EditorDraftStore) {
+        draftWriteMutex.withLock {
+            val (draft, lut) = draftSnapshot(_uiState.value) ?: return@withLock
+            withContext(Dispatchers.IO) { store.write(draft, lut) }
+        }
+    }
+
+    fun saveDraftBeforeExit(onSaved: () -> Unit) {
+        val store = draftStore ?: return onSaved()
+        if (draftExitJob?.isActive == true) return
+        draftExitJob = viewModelScope.launch {
+            try {
+                writeCurrentDraft(store)
+                onSaved()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                postTransientBanner("Не удалось сохранить черновик", 2400L)
+            }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    fun startDraftSession(context: Context) {
+        if (draftStore != null) return
+        val appContext = context.applicationContext
+        val store = EditorDraftStore(appContext)
+        draftStore = store
+        draftRestoreJob = viewModelScope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) {
+                    val draft = store.read() ?: return@withContext null
+                    val uri = store.source(draft)
+                    val photo = ImageIoManager.decodeFromUri(appContext, uri)
+                        ?: error("Draft photo unavailable")
+                    Triple(draft, photo, uri to store.readLut(draft))
+                } ?: return@launch
+                if (_uiState.value.bitmap == null) {
+                    val (draft, photo, assets) = restored
+                    applyDecodedPlate(photo, draft.name, assets.first)
+                    _uiState.update {
+                        it.copy(
+                            params = draft.params,
+                            activeFilterId = draft.filterId,
+                            activePresetId = draft.presetId,
+                            overriddenParams = draft.overriddenParams,
+                            exportQualityPreset = draft.exportFormat,
+                            customLut = assets.second
+                        )
+                    }
+                    postTransientBanner("Черновик восстановлен", 1800L)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                postTransientBanner("Не удалось восстановить черновик", 2400L)
+            }
+        }
+        viewModelScope.launch {
+            _uiState.map(::draftSnapshot).distinctUntilChanged().debounce(350).collect { snapshot ->
+                if (snapshot == null) return@collect
+                try {
+                    writeCurrentDraft(store)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    postTransientBanner("Не удалось сохранить черновик", 2400L)
                 }
             }
         }
@@ -3008,6 +3125,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun loadFromUri(context: Context, uri: Uri) {
+        draftRestoreJob?.cancel()
         loadImageJob?.cancel()
         loadImageJob = viewModelScope.launch {
             bannerDismissJob?.cancel()
@@ -3095,6 +3213,8 @@ class FortnoxViewModel : ViewModel() {
                 imageWidth = bitmap.width,
                 imageHeight = bitmap.height,
                 isRawDng = isRawDng,
+                isEmbeddedPreview = false,
+                offerPreviewExport = false,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
                 isLoadingImage = false,
@@ -3133,6 +3253,8 @@ class FortnoxViewModel : ViewModel() {
                 imageWidth = decoded.originalWidth,
                 imageHeight = decoded.originalHeight,
                 isRawDng = decoded.isRawDng,
+                isEmbeddedPreview = decoded.isEmbeddedPreview,
+                offerPreviewExport = false,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
                 isLoadingImage = false,
@@ -3152,8 +3274,8 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        if (decoded.isRawDng) {
-            postTransientBanner("Цифровой негатив открыт", 1800L)
+        if (decoded.isEmbeddedPreview) {
+            postTransientBanner("Открыт встроенный предпросмотр RAW", 2600L)
         }
     }
 
@@ -7915,13 +8037,12 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun toggleExportFormat() {
-        val entries = ExportQualityPreset.entries
-        _uiState.update { state ->
-            val nextIdx = (entries.indexOf(state.exportQualityPreset) + 1) % entries.size
-            val nextPreset = entries[nextIdx]
-            state.copy(exportQualityPreset = nextPreset)
-        }
+    fun selectExportFormat(format: ExportQualityPreset) {
+        _uiState.update { it.copy(exportQualityPreset = format) }
+    }
+
+    fun dismissPreviewExport() {
+        _uiState.update { it.copy(offerPreviewExport = false) }
     }
 
     // Gesture Zoom & Pan
@@ -7993,7 +8114,7 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun exportFullResolution(context: Context) {
+    fun exportFullResolution(context: Context, allowPreview: Boolean = false) {
         val currentState = _uiState.value
         val previewBitmap = currentState.bitmap ?: return
         if (currentState.isExporting) return
@@ -8002,6 +8123,7 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 isExporting = true,
+                offerPreviewExport = false,
                 statusBannerMessage = null
             )
         }
@@ -8019,53 +8141,72 @@ class FortnoxViewModel : ViewModel() {
             null
         }
         viewModelScope.launch {
-            val exportedFileName = withContext(Dispatchers.Default) {
-                var highResSource: Bitmap? = null
-                var renderedBitmap: Bitmap? = null
-                try {
-                    val targetMaxDim = if (exportPreset.maxDimension > 0) exportPreset.maxDimension else 4096
-                    highResSource = if (sourceUri != null) {
-                        ImageIoManager.decodeHighResBitmapForExport(
-                            context = context,
-                            uri = sourceUri,
-                            maxDim = targetMaxDim
-                        )
-                    } else {
-                        null
-                    }
-                    val activeSource = highResSource ?: previewBitmap
-                    renderedBitmap = FortnoxGlRenderer.renderFullResolutionExport(
-                        sourceBitmap = activeSource,
-                        params = exportParams,
-                        customLut = exportCustomLut
-                    ) ?: return@withContext null
+            var sourceUnavailable = false
+            val exportedPhoto = try {
+                withContext(Dispatchers.Default) {
+                    var highResSource: Bitmap? = null
+                    var renderedBitmap: Bitmap? = null
+                    try {
+                        val targetMaxDim = if (exportPreset.maxDimension > 0) exportPreset.maxDimension else 4096
+                        val highResPlate = if (sourceUri != null && !allowPreview) {
+                            ImageIoManager.decodeHighResBitmapForExport(
+                                context = context,
+                                uri = sourceUri,
+                                maxDim = targetMaxDim
+                            )
+                        } else {
+                            null
+                        }
+                        highResSource = highResPlate?.bitmap
+                        if (!allowPreview && sourceUri != null &&
+                            (highResPlate == null || (highResPlate.isEmbeddedPreview && !currentState.isEmbeddedPreview))
+                        ) {
+                            sourceUnavailable = true
+                            return@withContext null
+                        }
+                        val activeSource = highResSource ?: previewBitmap
+                        renderedBitmap = FortnoxGlRenderer.renderFullResolutionExport(
+                            sourceBitmap = activeSource,
+                            params = exportParams,
+                            customLut = exportCustomLut,
+                            maxDimension = targetMaxDim
+                        ) ?: return@withContext null
 
-                    ImageIoManager.saveBitmapToMediaStore(
-                        context = context,
-                        bitmap = renderedBitmap,
-                        asPng = exportPreset.asPng,
-                        jpegQuality = exportPreset.jpegQuality,
-                        maxDimension = exportPreset.maxDimension
-                    )
-                } finally {
-                    if (renderedBitmap != null &&
-                        renderedBitmap != previewBitmap &&
-                        renderedBitmap != highResSource &&
-                        !renderedBitmap.isRecycled
-                    ) {
-                        renderedBitmap.recycle()
-                    }
-                    if (highResSource != null &&
-                        highResSource != previewBitmap &&
-                        !highResSource.isRecycled
-                    ) {
-                        highResSource.recycle()
+                        ImageIoManager.saveBitmapToMediaStore(
+                            context = context,
+                            bitmap = renderedBitmap,
+                            asPng = exportPreset.asPng,
+                            jpegQuality = exportPreset.jpegQuality,
+                            maxDimension = exportPreset.maxDimension
+                        )
+                    } finally {
+                        if (renderedBitmap != null &&
+                            renderedBitmap != previewBitmap &&
+                            renderedBitmap != highResSource &&
+                            !renderedBitmap.isRecycled
+                        ) {
+                            renderedBitmap.recycle()
+                        }
+                        if (highResSource != null &&
+                            highResSource != previewBitmap &&
+                            !highResSource.isRecycled
+                        ) {
+                            highResSource.recycle()
+                        }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (_uiState.value.bitmap !== previewBitmap) {
+                _uiState.update { it.copy(isExporting = false) }
+                return@launch
             }
 
             _uiState.update { state ->
-                if (exportedFileName != null) {
+                if (exportedPhoto != null) {
                     state.copy(
                         isExporting = false,
                         lastSavedParams = exportParams.normalizedForDirtyCheck(),
@@ -8074,13 +8215,13 @@ class FortnoxViewModel : ViewModel() {
                         lastSavedCustomLutId = exportedCustomLutId
                     )
                 } else {
-                    state.copy(isExporting = false)
+                    state.copy(isExporting = false, offerPreviewExport = sourceUnavailable)
                 }
             }
-            if (exportedFileName != null) {
-                postTransientBanner("${context.getString(R.string.export_success_prefix)}$exportedFileName", 2200L)
-            } else {
-                postTransientBanner("Ошибка сохранения снимка", 2200L)
+            if (exportedPhoto != null) {
+                postTransientBanner("Сохранено · ${exportedPhoto.width} × ${exportedPhoto.height}", 2400L)
+            } else if (!sourceUnavailable) {
+                postTransientBanner("Не удалось экспортировать кадр с текущими правками", 2800L)
             }
         }
     }

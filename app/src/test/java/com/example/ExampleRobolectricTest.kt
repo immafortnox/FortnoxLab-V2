@@ -385,9 +385,10 @@ class ExampleRobolectricTest {
         composeTestRule.onAllNodesWithTag("histogram_overlay_toggle").assertCountEquals(0)
         composeTestRule.onAllNodesWithTag("rgb_histogram_overlay").assertCountEquals(0)
 
-        composeTestRule.onNodeWithTag("export_format_toggle").performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("export_image_button").performClick()
+        composeTestRule.onNodeWithTag("export_format_PNG_LOSSLESS").performClick()
         assertEquals(ExportQualityPreset.PNG_LOSSLESS, viewModel.uiState.value.exportQualityPreset)
+        composeTestRule.onNodeWithText("Отмена").performClick()
 
         // 3. Test Quick Intensity Cycling on Active Film Card (100% -> 70% -> 40% -> 100%) + Undo/Redo
         composeTestRule.onNodeWithTag("category_cine_film").performScrollTo().performClick()
@@ -4591,6 +4592,9 @@ class ExampleRobolectricTest {
         assertEquals(expectedWhiteLayout.canvasWidth, exportedBlack!!.width)
         assertEquals(expectedWhiteLayout.canvasHeight, exportedBlack.height)
         assertEquals(GalleryFrameColor.BLACK.argbInt, exportedBlack.getPixel(2, 2))
+
+        // A graded photo must fail rather than save a CPU approximation without EGL.
+        assertNull(FortnoxGlRenderer.renderFullResolutionExport(sourcePlate, FortnoxParams(exposure = 0.6f)))
 
         val exportedUnframed = FortnoxGlRenderer.renderFullResolutionExport(sourcePlate, FortnoxParams())
         assertNotNull(exportedUnframed)

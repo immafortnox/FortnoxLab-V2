@@ -10,6 +10,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.Looper
+import android.os.Trace
 import android.util.Log
 import android.view.TextureView
 import com.example.FortnoxParams
@@ -98,7 +99,11 @@ class FortnoxGlTextureView(
             needsRender = true
         }
         if (needsRender) {
-            requestRender()
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                schedulePreviewFrame()
+            } else {
+                requestRender()
+            }
         }
         return needsRender
     }
@@ -119,6 +124,17 @@ class FortnoxGlTextureView(
         lastSyncedParams = params
         renderer.updateParams(params)
         requestRender()
+    }
+
+    private var previewFrameScheduled = false
+
+    private fun schedulePreviewFrame() {
+        if (previewFrameScheduled) return
+        previewFrameScheduled = true
+        postOnAnimation {
+            previewFrameScheduled = false
+            requestRender()
+        }
     }
 
     fun requestRender() {
@@ -336,7 +352,12 @@ class FortnoxGlTextureView(
                         renderer.onSurfaceChanged(null, w, h)
                     }
 
-                    renderer.onDrawFrame(null)
+                    Trace.beginSection("Fortnox GL draw")
+                    try {
+                        renderer.onDrawFrame(null)
+                    } finally {
+                        Trace.endSection()
+                    }
 
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                         val swapErr = EGL14.eglGetError()
