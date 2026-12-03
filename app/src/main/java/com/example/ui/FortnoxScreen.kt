@@ -2741,14 +2741,14 @@ private fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 138.dp),
+        columns = GridCells.Adaptive(minSize = 176.dp),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
             .testTag("presets_lazy_grid"),
         contentPadding = PaddingValues(bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (headerSliders != null) {
             item(
@@ -2924,7 +2924,7 @@ private fun PresetGridCard(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
-    val cardShape = remember { RoundedCornerShape(14.dp) }
+    val cardShape = remember { RoundedCornerShape(18.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle
     val cardRimColor = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.06f)
@@ -2940,7 +2940,7 @@ private fun PresetGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
-            .height(48.dp)
+            .heightIn(min = 72.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
@@ -2965,18 +2965,18 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 8.dp, end = 6.dp),
+            .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StockCodeBadge(
             code = badgeText,
             swatchColor = stockSwatch,
             isSelected = isSelected,
-            width = 32.dp,
-            height = 30.dp,
-            cornerRadius = 9.dp
+            width = 38.dp,
+            height = 36.dp,
+            cornerRadius = 11.dp
         )
-        Spacer(modifier = Modifier.width(7.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.5.dp)
@@ -2985,8 +2985,8 @@ private fun PresetGridCard(
                 text = preset.name,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.6.sp,
-                    lineHeight = 13.5.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 17.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextPrimary,
@@ -2996,8 +2996,8 @@ private fun PresetGridCard(
             Text(
                 text = preset.subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    lineHeight = 11.5.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextSecondary,
