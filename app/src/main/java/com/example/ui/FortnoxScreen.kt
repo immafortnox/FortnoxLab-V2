@@ -1,5 +1,11 @@
 package com.example.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
@@ -29,6 +35,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -244,7 +251,7 @@ fun FortnoxScreen(
     val context = LocalContext.current
     val hostView = LocalView.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var pendingExitAction by remember { mutableStateOf<PendingExitAction?>(null) }
+    var pendingExitAction by rememberSaveable { mutableStateOf<PendingExitAction?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.ensureInitialPlateLoaded(context)
@@ -304,7 +311,7 @@ fun FortnoxScreen(
         }
     }
 
-    var showGallerySheet by remember { mutableStateOf(false) }
+    var showGallerySheet by rememberSaveable { mutableStateOf(false) }
 
     val launchSystemPhotoPicker = {
         if (onOpenGallery != null) {
@@ -358,10 +365,10 @@ fun FortnoxScreen(
         }
     }
 
-    var showStudioMenuSheet by remember { mutableStateOf(false) }
-    var showArchiveSheet by remember { mutableStateOf(false) }
-    var archiveSheetInitialTab by remember { mutableStateOf(ArchiveSheetTab.HIDDEN) }
-    var isPresetsCatalogExpanded by remember { mutableStateOf(false) }
+    var showStudioMenuSheet by rememberSaveable { mutableStateOf(false) }
+    var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
+    var archiveSheetInitialTab by rememberSaveable { mutableStateOf(ArchiveSheetTab.HIDDEN) }
+    var isPresetsCatalogExpanded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.activeTab) {
         if (uiState.activeTab != LabControlTab.FILTERS && isPresetsCatalogExpanded) {
@@ -485,41 +492,32 @@ fun FortnoxScreen(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        val baseDeckHeight = if (maxHeight < 460.dp) {
-            (maxHeight * 0.44f).coerceIn(188.dp, 232.dp)
-        } else {
-            272.dp
-        }
-        val expandedDeckHeight = if (maxHeight < 460.dp) {
-            (maxHeight * 0.62f).coerceIn(250.dp, 310.dp)
-        } else {
-            (maxHeight * 0.56f).coerceIn(360.dp, 468.dp)
-        }
-        val adaptiveDeckHeight by animateDpAsState(
-            targetValue = if (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS) {
-                expandedDeckHeight
+        val sideBySide = maxWidth >= 680.dp && maxWidth > maxHeight
+        val expanded = isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS
+        val portraitDeckHeight by animateDpAsState(
+            targetValue = if (expanded) {
+                (maxHeight * 0.56f).coerceAtMost(480.dp)
             } else {
-                baseDeckHeight
+                (maxHeight * 0.45f).coerceIn(272.dp, 390.dp)
+                    .coerceAtMost((maxHeight - 208.dp).coerceAtLeast(0.dp))
             },
             animationSpec = FortnoxMotion.pillSpring(),
-            label = "adaptive_deck_height"
+            label = "deck_height"
         )
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // 1. Minimalist Studio Top Bar (Adaptive for compact & tablet screens — FortnoxLab never clips)
+        val openPhoto = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            if (uiState.hasUnsavedChanges) {
+                pendingExitAction = PendingExitAction.OPEN_GALLERY
+            } else {
+                launchSystemPhotoPicker()
+            }
+            Unit
+        }
+        val toolbar: @Composable () -> Unit = {
             StudioTopBar(
                 uiState = uiState,
                 modifier = Modifier.widthIn(max = 720.dp),
-                onOpenPhotoPicker = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    if (uiState.hasUnsavedChanges) {
-                        pendingExitAction = PendingExitAction.OPEN_GALLERY
-                    } else {
-                        launchSystemPhotoPicker()
-                    }
-                },
+                onOpenPhotoPicker = openPhoto,
                 onOpenStudioMenu = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     showStudioMenuSheet = true
@@ -534,12 +532,10 @@ fun FortnoxScreen(
                 }
             )
 
-            // 2. Interactive Rounded Studio Canvas (Clean Minimalist Viewport — framed cleanly on studio graphite)
+        }
+        val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
-                modifier = Modifier
-                    .widthIn(max = 860.dp)
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier = frame
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(DarkroomSurface)
@@ -554,6 +550,14 @@ fun FortnoxScreen(
                     onHoldOriginalChanged = viewModel::setHoldingOriginal,
                     onSetSpotlightCenter = viewModel::setSpotlightCenterAtPoint
                 )
+
+                if (uiState.bitmap == null && !uiState.isLoadingImage) {
+                    Button(onClick = openPhoto, modifier = Modifier.align(Alignment.Center)) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Открыть фото")
+                    }
+                }
 
                 ViewportFloatingHud(
                     uiState = uiState,
@@ -586,13 +590,14 @@ fun FortnoxScreen(
                 )
             }
 
-            // 3. Studio Bottom Sheet Deck (5 логических вкладок: Фильтры, Свет, Цвет, Эффекты, Кадр)
+        }
+        val controls: @Composable (Dp) -> Unit = { contentHeight ->
             StudioBottomSheetDeck(
                 uiState = uiState,
                 viewModel = viewModel,
                 presets = viewModel.presets,
                 hostView = hostView,
-                deckContentHeight = adaptiveDeckHeight,
+                deckContentHeight = contentHeight,
                 isPresetsCatalogExpanded = isPresetsCatalogExpanded,
                 onTogglePresetsCatalogExpanded = {
                     isPresetsCatalogExpanded = !isPresetsCatalogExpanded
@@ -604,6 +609,24 @@ fun FortnoxScreen(
                 onImportCubeLut = launchImportCubeLut,
                 onExportCubeLut = launchExportCubeLut
             )
+        }
+        if (sideBySide) {
+            val panelHeight = (maxHeight - 71.dp).coerceAtLeast(0.dp)
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(if (expanded) 0.85f else 1.15f)) {
+                    toolbar()
+                    preview(Modifier.fillMaxSize())
+                }
+                Box(Modifier.weight(1f)) {
+                    controls(panelHeight)
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                toolbar()
+                preview(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth())
+                controls(portraitDeckHeight)
+            }
         }
     }
 }
@@ -2008,7 +2031,9 @@ private fun StudioBottomSheetDeck(
                             .height(56.dp)
                             .clip(navShape)
                             .testTag("tab_${tab.name.lowercase(Locale.US)}")
-                            .clickable(
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
                                 interactionSource = tabInteraction,
                                 indication = null
                             ) {
@@ -2741,7 +2766,7 @@ private fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 176.dp),
+        columns = GridCells.Adaptive(minSize = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
@@ -2983,6 +3008,8 @@ private fun PresetGridCard(
         ) {
             Text(
                 text = preset.name,
+                modifier = Modifier.basicMarquee(),
+                softWrap = false,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
@@ -2991,7 +3018,7 @@ private fun PresetGridCard(
                 ),
                 color = TextPrimary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Clip
             )
             Text(
                 text = preset.subtitle,
@@ -3815,7 +3842,7 @@ private fun SpectralCrossStudioEditor(
             .testTag("spectral_cross_editor"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        HorizontalGlassStrip {
+        HorizontalGlassStrip(modifier = Modifier.testTag("spectral_cross_pairs")) {
             pairs.forEach { pair ->
                 val pHiDeg = (((336.0f + pair.hiOffsetDeg) % 360.0f + 360.0f) % 360.0f).coerceIn(0f, 359.99f)
                 val pShDeg = (((208.0f + pair.shOffsetDeg) % 360.0f + 360.0f) % 360.0f).coerceIn(0f, 359.99f)
@@ -4316,6 +4343,7 @@ private fun GeometrySubToolbar(
     ) {
         // Слева: компактные иконки быстрых трансформаций без громоздких текстовых плашек
         Row(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -4389,7 +4417,7 @@ private fun GeometrySubToolbar(
             ) {
                 Icon(
                     imageVector = if (isEditingFrame) Icons.Default.Check else Icons.Default.Crop,
-                    contentDescription = stringResource(R.string.cd_confirm_crop),
+                    contentDescription = null,
                     tint = if (isEditingFrame) CarbonVoid else StudioAccent,
                     modifier = Modifier.size(13.5.dp)
                 )
@@ -4436,7 +4464,7 @@ private fun GeometryControlSection(
     val params = uiState.params
     val activeUprightMode = uiState.activeUprightMode
     val isAnalyzing = uiState.isAnalyzingPerspective
-    var selectedAxisTab by remember { mutableIntStateOf(0) }
+    var selectedAxisTab by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -4639,6 +4667,7 @@ internal fun StudioParameterSlider(
     hapticStep: Float? = null,
     onValueChange: (Float) -> Unit
 ) {
+    val compact = FortnoxGlassMetrics.compactHeight
     val safeDefault = if (defaultValue.isFinite()) {
         defaultValue.coerceIn(valueRange.start, valueRange.endInclusive)
     } else {
@@ -4694,12 +4723,12 @@ internal fun StudioParameterSlider(
                 text = label,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    fontSize = if (compact) 12.sp else 14.sp,
+                    lineHeight = if (compact) 15.sp else 18.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = labelColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -4708,8 +4737,8 @@ internal fun StudioParameterSlider(
                 text = formattedValue,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 13.sp,
+                    lineHeight = if (compact) 15.sp else 18.sp,
                     fontFeatureSettings = "tnum",
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
@@ -4750,7 +4779,7 @@ internal fun StudioParameterSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(if (compact) 30.dp else 40.dp)
                 .pointerInput(testTag, label) {
                     val slopPx = viewConfiguration.touchSlop
                     val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
@@ -4906,7 +4935,8 @@ internal fun StudioParameterSlider(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(22.dp)
+                        .height(if (compact) 22.dp else 40.dp)
+                        .semantics { contentDescription = label; stateDescription = formattedValue }
                         .testTag(testTag)
                 )
             }

@@ -195,11 +195,11 @@ internal fun Lut3dStudioSection(
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
                             color = TextPrimary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "3D LUT · ${activeLut.size}×${activeLut.size}×${activeLut.size} · GPU 3D",
+                            text = "3D LUT · ${activeLut.size}×${activeLut.size}×${activeLut.size}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.5.sp,
                                 fontFeatureSettings = "tnum",

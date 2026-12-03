@@ -50,6 +50,22 @@ class ExampleRobolectricTest {
     val composeTestRule = createComposeRule()
 
     @Test
+    @Config(qualifiers = "w840dp-h400dp-land-mdpi")
+    fun landscapeEditor_keepsToolsBesidePhotoAcrossTabs() {
+        val viewModel = FortnoxViewModel()
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(viewModel) } }
+        for (tab in listOf("filters", "light", "color", "effects", "geometry")) {
+            val button = composeTestRule.onNodeWithTag("tab_$tab")
+            button.performClick()
+            composeTestRule.waitForIdle()
+            val photo = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
+            val navigation = button.getUnclippedBoundsInRoot()
+            assertTrue("Photo must have usable height on $tab", photo.bottom - photo.top > 120.dp)
+            assertTrue("Tools must be beside the photo on $tab", navigation.left >= photo.right)
+        }
+    }
+
+    @Test
     fun geometryMath_homographyAndAspectLock_areMathematicallyExact() {
         val identity = GeometryMath.buildUvHomographyMatrix(
             aspectRatio = 1.5f,
@@ -3697,6 +3713,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_spectral_cross_hi_hue").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_spectral_cross_sh_hue").performScrollTo().assertIsDisplayed()
 
+        composeTestRule.onNodeWithTag("spectral_cross_pairs").performScrollTo()
         composeTestRule.onNodeWithTag("spectral_cross_pair_peach_indigo").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(52.0f, viewModel.uiState.value.params.spectralCrossHiHue, 1e-3f)

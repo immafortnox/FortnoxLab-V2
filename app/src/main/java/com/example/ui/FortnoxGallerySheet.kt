@@ -316,7 +316,7 @@ private fun RecentPlateThumbCard(
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
-            .size(width = 86.dp, height = 98.dp)
+            .size(width = 124.dp, height = 116.dp)
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.95f)
             .clip(shape)
             .background(DarkroomSurface)
@@ -340,21 +340,21 @@ private fun RecentPlateThumbCard(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        Box(
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, CarbonVoid.copy(alpha = 0.82f))
+                        listOf(CarbonVoid.copy(alpha = 0.60f), CarbonVoid.copy(alpha = 0.94f))
                     )
                 )
                 .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {
             Text(
-                text = if (item.width > 0 && item.height > 0) "${item.width}×${item.height}" else item.displayName,
+                text = item.displayName,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
+                    fontSize = 12.sp,
                     fontFeatureSettings = "tnum",
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
@@ -362,6 +362,14 @@ private fun RecentPlateThumbCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (item.width > 0 && item.height > 0) {
+                Text(
+                    text = "${item.width} × ${item.height}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

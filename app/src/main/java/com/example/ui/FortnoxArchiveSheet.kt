@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -365,7 +366,7 @@ internal fun PresetContextActionDialog(
                             fontSize = 15.5.sp
                         ),
                         color = TextPrimary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -524,9 +525,9 @@ internal fun PresetArchiveSheetDialog(
     onRestorePreset: (String) -> Unit,
     onRestoreAll: () -> Unit
 ) {
-    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
-    var searchQuery by remember { mutableStateOf("") }
-    var manageCategory by remember { mutableStateOf(PresetCategory.ALL) }
+    var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var manageCategory by rememberSaveable { mutableStateOf(PresetCategory.ALL) }
 
     val allArchivable = remember(allPresets, userRecipes) {
         (userRecipes + allPresets).filter { it.id != "bypass_raw" }
@@ -979,17 +980,17 @@ private fun ArchivePresetItemRow(
                 text = preset.name,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.8.sp
+                    fontSize = 14.sp
                 ),
                 color = TextPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${preset.category.label} · ${preset.subtitle}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                 color = TextSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

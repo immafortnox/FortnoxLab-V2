@@ -106,12 +106,14 @@ import kotlin.math.abs
  * мягкая тональная глубина, деликатная верхняя бликовая грань и плавные тактильные переходы.
  */
 internal object FortnoxGlassMetrics {
-    val ChipHeight: Dp = 34.dp
-    val StripHeight: Dp = 42.dp
+    val compactHeight: Boolean
+        @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
+    val ChipHeight: Dp @Composable get() = if (compactHeight) 34.dp else 38.dp
+    val StripHeight: Dp @Composable get() = if (compactHeight) 42.dp else 48.dp
     val StripHorizontalPadding: Dp = 16.dp
     val ContentHorizontalPadding: Dp = 16.dp
     val ChipSpacing: Dp = 8.dp
-    val SectionSpacing: Dp = 8.dp
+    val SectionSpacing: Dp = 12.dp
 }
 
 /**
@@ -559,8 +561,8 @@ internal fun LiquidGlassChip(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
                 fontFeatureSettings = "tnum",
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
@@ -851,8 +853,8 @@ internal fun LiquidGlassSwatchChip(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
             color = textColor,
