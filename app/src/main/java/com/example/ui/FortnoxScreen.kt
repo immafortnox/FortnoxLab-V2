@@ -620,12 +620,12 @@ private fun StudioTopBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(60.dp)
     ) {
         val isCompactWidth = maxWidth < 370.dp
         val isUltraCompactWidth = maxWidth < 335.dp
         val barHorizontalPad = FortnoxGlassMetrics.StripHorizontalPadding
-        val buttonHeight = 36.dp
+        val buttonHeight = 40.dp
         val compactFormatLabel = remember(uiState.exportQualityPreset, isCompactWidth) {
             if (!isCompactWidth) {
                 uiState.exportQualityPreset.label
@@ -1924,7 +1924,7 @@ private fun StudioBottomSheetDeck(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxWidth()
-                    .height(64.dp)
+                    .height(70.dp)
                     .padding(horizontal = 8.dp, vertical = 7.dp)
             ) {
             val tabs = LabControlTab.entries
@@ -1943,7 +1943,7 @@ private fun StudioBottomSheetDeck(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(slotWidth)
-                    .height(50.dp)
+                    .height(56.dp)
                     .clip(navShape)
                     .background(StudioAccent.copy(alpha = 0.16f))
                     .border(
@@ -2005,7 +2005,7 @@ private fun StudioBottomSheetDeck(
                         modifier = Modifier
                             .weight(1f)
                             .tactileGlassPress(interactionSource = tabInteraction, pressedScale = 0.93f)
-                            .height(50.dp)
+                            .height(56.dp)
                             .clip(navShape)
                             .testTag("tab_${tab.name.lowercase(Locale.US)}")
                             .clickable(
@@ -2024,7 +2024,7 @@ private fun StudioBottomSheetDeck(
                                 tint = iconTint,
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .size(18.dp)
+                                    .size(20.dp)
                                     .graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
@@ -2042,13 +2042,13 @@ private fun StudioBottomSheetDeck(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = tab.title,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                fontSize = 9.8.sp,
-                                lineHeight = 11.5.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
                             color = textTint,
