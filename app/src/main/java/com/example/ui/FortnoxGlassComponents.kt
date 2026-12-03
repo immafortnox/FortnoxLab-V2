@@ -108,8 +108,10 @@ import kotlin.math.abs
 internal object FortnoxGlassMetrics {
     val compactHeight: Boolean
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
-    val ChipHeight: Dp @Composable get() = if (compactHeight) 34.dp else 38.dp
-    val StripHeight: Dp @Composable get() = if (compactHeight) 42.dp else 48.dp
+    val IconButtonSize: Dp @Composable get() = if (compactHeight) 34.dp else 38.dp
+    val ChipHeight: Dp
+        @Composable get() = maxOf(IconButtonSize, with(LocalDensity.current) { 17.sp.toDp() } + 12.dp)
+    val StripHeight: Dp @Composable get() = ChipHeight + if (compactHeight) 8.dp else 10.dp
     val StripHorizontalPadding: Dp = 16.dp
     val ContentHorizontalPadding: Dp = 16.dp
     val ChipSpacing: Dp = 8.dp
@@ -630,7 +632,7 @@ internal fun LiquidGlassResetButton(
         Box(
             modifier = modifier
                 .tactileGlassPress(enabled = isActive, pressedScale = 0.92f)
-                .size(FortnoxGlassMetrics.ChipHeight)
+                .size(FortnoxGlassMetrics.IconButtonSize)
                 .clip(CircleShape)
                 .background(bgColor)
                 .border(0.75.dp, rimColor, CircleShape)
@@ -736,7 +738,7 @@ internal fun LiquidGlassIconButton(
     Box(
         modifier = modifier
             .tactileGlassPress(enabled = enabled, pressedScale = 0.92f)
-            .size(FortnoxGlassMetrics.ChipHeight)
+            .size(FortnoxGlassMetrics.IconButtonSize)
             .clip(CircleShape)
             .background(bgColor)
             .border(0.75.dp, rimColor, CircleShape)
