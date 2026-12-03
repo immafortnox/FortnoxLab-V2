@@ -35,7 +35,6 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -498,7 +497,7 @@ fun FortnoxScreen(
             targetValue = if (expanded) {
                 (maxHeight * 0.56f).coerceAtMost(480.dp)
             } else {
-                (maxHeight * 0.45f).coerceIn(272.dp, 390.dp)
+                (maxHeight * 0.38f).coerceIn(272.dp, 334.dp)
                     .coerceAtMost((maxHeight - 208.dp).coerceAtLeast(0.dp))
             },
             animationSpec = FortnoxMotion.pillSpring(),
@@ -536,10 +535,10 @@ fun FortnoxScreen(
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
                 modifier = frame
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(DarkroomSurface)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             ) {
                 OpenGlViewportCanvas(
                     uiState = uiState,
@@ -645,7 +644,7 @@ private fun StudioTopBar(
             .fillMaxWidth()
             .height(56.dp)
     ) {
-        val isCompactWidth = maxWidth < 370.dp
+        val isCompactWidth = maxWidth < 430.dp
         val isUltraCompactWidth = maxWidth < 335.dp
         val barHorizontalPad = FortnoxGlassMetrics.StripHorizontalPadding
         val buttonHeight = 40.dp
@@ -2734,7 +2733,6 @@ private fun PresetsGridSection(
     selectedCategory: PresetCategory,
     searchQuery: String,
     activeItemId: String,
-    filterIntensity: Float,
     favoritePresetIds: Set<String>,
     presetStepCounter: Int,
     testTagPrefix: String,
@@ -2772,7 +2770,7 @@ private fun PresetsGridSection(
             .fillMaxSize()
             .testTag("presets_lazy_grid"),
         contentPadding = PaddingValues(bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (headerSliders != null) {
@@ -2912,16 +2910,10 @@ private fun PresetsGridSection(
             ) { preset ->
                 val isSelected = activeItemId == preset.id
                 val isFavorite = favoritePresetIds.contains(preset.id)
-                val badgeText = if (isSelected && preset.id != "bypass_raw") {
-                    "${(filterIntensity * 100).roundToInt()}%"
-                } else {
-                    preset.stockCode
-                }
                 PresetGridCard(
                     preset = preset,
                     isSelected = isSelected,
                     isFavorite = isFavorite,
-                    badgeText = badgeText,
                     testTagPrefix = testTagPrefix,
                     hostView = hostView,
                     onSelectItem = onSelectItem,
@@ -2940,7 +2932,6 @@ private fun PresetGridCard(
     preset: FilmPreset,
     isSelected: Boolean,
     isFavorite: Boolean,
-    badgeText: String,
     testTagPrefix: String,
     hostView: View,
     onSelectItem: (FilmPreset) -> Unit,
@@ -2949,9 +2940,9 @@ private fun PresetGridCard(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
-    val cardShape = remember { RoundedCornerShape(18.dp) }
+    val cardShape = remember { RoundedCornerShape(10.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
-    val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle
+    val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle.copy(alpha = 0.58f)
     val cardRimColor = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.06f)
     val cardRimBrush = remember(isSelected) {
         Brush.verticalGradient(
@@ -2965,7 +2956,7 @@ private fun PresetGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
-            .heightIn(min = 72.dp)
+            .heightIn(min = 50.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
@@ -2990,26 +2981,21 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StockCodeBadge(
-            code = badgeText,
-            swatchColor = stockSwatch,
-            isSelected = isSelected,
-            width = 38.dp,
-            height = 36.dp,
-            cornerRadius = 11.dp
+        Box(
+            Modifier
+                .size(width = 3.dp, height = 20.dp)
+                .background(stockSwatch, CircleShape)
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.5.dp)
         ) {
             Text(
                 text = preset.name,
-                modifier = Modifier.basicMarquee(),
-                softWrap = false,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
@@ -3017,8 +3003,8 @@ private fun PresetGridCard(
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Clip
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = preset.subtitle,
@@ -3118,7 +3104,6 @@ private fun FiltersControlSection(
         selectedCategory = uiState.selectedPresetCategory,
         searchQuery = uiState.presetSearchQuery,
         activeItemId = activeFilmId,
-        filterIntensity = uiState.params.filterIntensity,
         favoritePresetIds = uiState.favoritePresetIds,
         presetStepCounter = presetStepCounter,
         testTagPrefix = "filter",
