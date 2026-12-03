@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -64,12 +63,8 @@ import com.example.io.RecentPlateItem
 import com.example.io.RecentPlatesStore
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.DarkroomSurface
-import com.example.ui.theme.GlassCardBottom
-import com.example.ui.theme.GlassCardTop
 import com.example.ui.theme.GlassChipIdle
 import com.example.ui.theme.GlassRimAccent
-import com.example.ui.theme.GlassRimBottom
-import com.example.ui.theme.GlassRimTop
 import com.example.ui.theme.StudioAccent
 import com.example.ui.theme.StudioAccentSoft
 import com.example.ui.theme.TextMuted
@@ -111,15 +106,9 @@ internal fun StudioGallerySourceSheet(
                 Column(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                        .clip(sheetShape)
-                        .background(Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom)))
-                        .border(
-                            width = 0.75.dp,
-                            brush = Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)),
-                            shape = sheetShape
-                        )
+                        .fillMaxWidth()
+                        .studioPane(sheetShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -154,9 +143,7 @@ internal fun StudioGallerySourceSheet(
                                 fontSize = 17.sp
                             ),
                             color = TextPrimary,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.weight(1f)
                         )
                         Box(
                             modifier = Modifier
@@ -289,8 +276,6 @@ internal fun StudioGallerySourceSheet(
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
                             color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -314,9 +299,9 @@ private fun RecentPlateThumbCard(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(14.dp)
-    Box(
+    Column(
         modifier = Modifier
-            .size(width = 124.dp, height = 116.dp)
+            .width(132.dp)
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.95f)
             .clip(shape)
             .background(DarkroomSurface)
@@ -332,24 +317,20 @@ private fun RecentPlateThumbCard(
             )
     ) {
         val bmp = thumbBitmap
-        if (bmp != null && !bmp.isRecycled) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = item.displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+        Box(Modifier.fillMaxWidth().height(88.dp).background(GlassChipIdle)) {
+            if (bmp != null && !bmp.isRecycled) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(CarbonVoid.copy(alpha = 0.60f), CarbonVoid.copy(alpha = 0.94f))
-                    )
-                )
-                .padding(horizontal = 6.dp, vertical = 5.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             Text(
                 text = item.displayName,
@@ -358,9 +339,7 @@ private fun RecentPlateThumbCard(
                     fontFeatureSettings = "tnum",
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = TextPrimary.copy(alpha = 0.92f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = TextPrimary.copy(alpha = 0.92f)
             )
             if (item.width > 0 && item.height > 0) {
                 Text(

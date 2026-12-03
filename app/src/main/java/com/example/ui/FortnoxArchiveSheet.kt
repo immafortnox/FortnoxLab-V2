@@ -5,7 +5,6 @@ import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,13 +74,8 @@ import com.example.FilmPreset
 import com.example.PresetCategory
 import com.example.R
 import com.example.ui.theme.CarbonVoid
-import com.example.ui.theme.GlassCardBottom
-import com.example.ui.theme.GlassCardTop
 import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassRimBottom
 import com.example.ui.theme.GlassRimTop
-import com.example.ui.theme.GlassSheetBottom
-import com.example.ui.theme.GlassSheetTop
 import com.example.ui.theme.GlassTroughBg
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HalationRed
@@ -119,11 +112,9 @@ internal fun StudioMenuSheetDialog(
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 420.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom)))
-                .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), RoundedCornerShape(24.dp))
+                    .fillMaxWidth()
+                .studioPane(RoundedCornerShape(24.dp))
                 .verticalScroll(rememberScrollState())
                 .testTag("studio_menu_dialog")
                 .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -198,6 +189,8 @@ internal fun StudioMenuSheetDialog(
                 }
             )
 
+            androidx.compose.material3.HorizontalDivider(color = GlassRimTop)
+
             StudioMenuActionCard(
                 icon = Icons.Default.FileUpload,
                 title = stringResource(R.string.lut3d_import_title),
@@ -244,20 +237,20 @@ private fun StudioMenuActionCard(
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
             .clip(RoundedCornerShape(16.dp))
-            .background(GlassChipIdle)
+
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(accentColor.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
@@ -279,16 +272,12 @@ private fun StudioMenuActionCard(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.5.sp
                 ),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = TextPrimary
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                color = TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                color = TextSecondary
             )
         }
         if (badgeText != null) {
@@ -333,11 +322,9 @@ internal fun PresetContextActionDialog(
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 380.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom)))
-                .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), RoundedCornerShape(24.dp))
+                    .fillMaxWidth()
+                .studioPane(RoundedCornerShape(24.dp))
                 .verticalScroll(rememberScrollState())
                 .testTag("preset_context_menu_dialog")
                 .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -593,12 +580,10 @@ internal fun PresetArchiveSheetDialog(
             LiquidGlassDialogEntrance(fromBottom = true) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 560.dp)
+                        .fillMaxWidth()
                     .fillMaxHeight(0.84f)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Brush.verticalGradient(listOf(GlassSheetTop, GlassSheetBottom)))
-                    .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), RoundedCornerShape(26.dp))
+                    .studioPane(RoundedCornerShape(26.dp))
                     .testTag("preset_archive_dialog")
                     .clickable(enabled = false) {}
                     .padding(top = 16.dp, bottom = 14.dp)
@@ -982,54 +967,24 @@ private fun ArchivePresetItemRow(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp
                 ),
-                color = TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                color = TextPrimary
             )
             Text(
                 text = "${preset.category.label} · ${preset.subtitle}",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                color = TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                color = TextSecondary
             )
         }
 
-        Row(
-            modifier = Modifier
-                .height(36.dp)
-                .clip(CircleShape)
-                .background(
-                    if (isArchived) {
-                        StudioAccent.copy(alpha = 0.22f)
-                    } else {
-                        GlassTroughBg
-                    }
-                )
-                .testTag(actionTestTag)
-                .clickable(onClick = onActionClick)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        androidx.compose.material3.IconButton(
+            onClick = onActionClick,
+            modifier = Modifier.testTag(actionTestTag)
         ) {
             Icon(
                 imageVector = if (isArchived) Icons.Default.Unarchive else Icons.Default.VisibilityOff,
-                contentDescription = null,
+                contentDescription = if (isArchived) stringResource(R.string.archive_action_restore) else "Скрыть",
                 tint = if (isArchived) StudioAccent else TextSecondary,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = if (isArchived) {
-                    stringResource(R.string.archive_action_restore)
-                } else {
-                    "Скрыть"
-                },
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp
-                ),
-                color = if (isArchived) StudioAccent else TextPrimary,
-                maxLines = 1
+                modifier = Modifier.size(20.dp)
             )
         }
     }

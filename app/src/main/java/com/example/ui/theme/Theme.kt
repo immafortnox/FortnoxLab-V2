@@ -22,9 +22,14 @@ private val StudioColorScheme = darkColorScheme(
     onBackground = TextPrimary,
     surface = DarkroomSurface,
     onSurface = TextPrimary,
+    surfaceContainerLowest = CarbonVoid,
+    surfaceContainerLow = DarkroomSurface,
+    surfaceContainer = GlassSheetTop,
+    surfaceContainerHigh = DarkroomPanel,
+    surfaceContainerHighest = DarkroomElevated,
     surfaceVariant = DarkroomPanel,
     onSurfaceVariant = TextSecondary,
-    outline = GlassRimTop,
+    outline = TextMuted,
     outlineVariant = GridHairline
 )
 

@@ -2,6 +2,9 @@ package com.example
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -48,6 +51,26 @@ class ExampleRobolectricTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp-port-mdpi")
+    fun largeTextNavigation_keepsEveryDestinationOnScreen() {
+        val model = FortnoxViewModel()
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
+                FortnoxLabTheme { FortnoxScreen(model) }
+            }
+        }
+        for (destination in LabControlTab.entries) {
+            composeTestRule.onNodeWithTag("tab_${destination.name.lowercase()}").performClick()
+            composeTestRule.waitForIdle()
+            assertEquals(destination, model.uiState.value.activeTab)
+            for (tab in LabControlTab.entries) {
+                val bounds = composeTestRule.onNodeWithTag("tab_${tab.name.lowercase()}").getUnclippedBoundsInRoot()
+                assertTrue("Tab ${tab.title} is outside the window", bounds.left >= 0.dp && bounds.right <= 320.dp)
+            }
+        }
+    }
 
     @Test
     @Config(qualifiers = "w840dp-h400dp-land-mdpi")

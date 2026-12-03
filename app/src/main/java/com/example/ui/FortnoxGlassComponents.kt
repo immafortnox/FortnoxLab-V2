@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.os.Build
+import android.view.WindowManager
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
@@ -26,6 +28,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -61,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +80,8 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
@@ -89,8 +96,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.GlassChipIdle
 import com.example.ui.theme.GlassRimAccent
-import com.example.ui.theme.GlassRimBottom
-import com.example.ui.theme.GlassRimTop
 import com.example.ui.theme.GlassSheetTop
 import com.example.ui.theme.GlassTroughBg
 import com.example.ui.theme.StudioAccent
@@ -99,7 +104,18 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
+
+// A tinted pane with a directional reflection. The translucent stops allow
+// image detail through on the viewport while the dark base supports light text.
+private val paneFill = Brush.linearGradient(
+    listOf(Color(0xED334448), Color(0xF3232D30), Color(0xEF1C2528))
+)
+private val paneEdge = Brush.linearGradient(
+    listOf(Color(0x5CE4FFF8), Color(0x12FFFFFF), Color(0x3078A6AC))
+)
+
+internal fun Modifier.studioPane(shape: Shape): Modifier =
+    clip(shape).background(paneFill).border(0.75.dp, paneEdge, shape)
 
 /**
  * Единая 16 dp-сетка, ритм и компоненты эстетики Liquid Glass:
@@ -318,6 +334,30 @@ internal fun LiquidGlassDialogEntrance(
     fromBottom: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val radius = with(LocalDensity.current) { 16.dp.roundToPx() }
+        DisposableEffect(window, radius) {
+            val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            val previous = window?.attributes
+            val previousRadius = previous?.blurBehindRadius ?: 0
+            val hadBlur = previous != null && (previous.flags and flag) != 0
+            if (window != null) {
+                window.attributes = window.attributes.apply {
+                    flags = flags or flag
+                    blurBehindRadius = radius
+                }
+            }
+            onDispose {
+                if (window != null) {
+                    window.attributes = window.attributes.apply {
+                        if (!hadBlur) flags = flags and flag.inv()
+                        blurBehindRadius = previousRadius
+                    }
+                }
+            }
+        }
+    }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         progress.animateTo(1f, animationSpec = FortnoxMotion.pillSpring())
@@ -474,7 +514,7 @@ internal fun LiquidGlassChip(
         !enabled -> GlassChipIdle.copy(alpha = 0.45f)
         isSelected -> accentColor.copy(alpha = 0.24f)
         isActive -> accentColor.copy(alpha = 0.13f)
-        else -> GlassChipIdle
+        else -> Color.Transparent
     }
     val bgColor by animateColorAsState(
         targetValue = targetBg,
@@ -486,7 +526,7 @@ internal fun LiquidGlassChip(
             !enabled -> Color.Transparent
             isSelected -> accentColor.copy(alpha = 0.46f)
             isActive -> accentColor.copy(alpha = 0.22f)
-            else -> Color.White.copy(alpha = 0.06f)
+            else -> Color.Transparent
         },
         animationSpec = tween(durationMillis = 150),
         label = "chip_rim"
@@ -867,10 +907,7 @@ internal fun LiquidGlassSwatchChip(
     }
 }
 
-/**
- * Единый компактный сегментированный переключатель Liquid Glass со скользящей стеклянной пилюлей
- * в `graphicsLayer` (0 рекомпозиций на кадр и мгновенный snap при первом появлении без скачка).
- */
+/** Keeps segment labels visible when larger type requires a second row. */
 @Composable
 internal fun LiquidGlassSegmentedRow(
     tabs: List<String>,
@@ -882,123 +919,54 @@ internal fun LiquidGlassSegmentedRow(
     activeDots: List<Boolean> = emptyList(),
     itemTestTags: List<String> = emptyList()
 ) {
-    val tabCount = tabs.size.coerceAtLeast(1)
-    val safeSelected = selectedIndex.coerceIn(0, tabCount - 1)
-    val outerPad = 3.dp
-    val gap = 3.dp
+    if (tabs.isEmpty()) return
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp
+    )
     val density = LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val gap = 3.dp
+    val minWidth = with(density) {
+        tabs.maxOf { measurer.measure(it, labelStyle).size.width }.toDp()
+    } + 24.dp
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(CircleShape)
-            .background(GlassTroughBg)
-            .border(
-                width = 0.75.dp,
-                brush = Brush.verticalGradient(listOf(GlassRimBottom, GlassRimTop.copy(alpha = 0.08f))),
-                shape = CircleShape
-            )
-            .padding(outerPad)
-    ) {
-        val availableWidth = (maxWidth - gap * (tabCount - 1)).coerceAtLeast(0.dp)
-        val slotWidth = availableWidth / tabCount
-        val isDenseRow = tabCount >= 4 || slotWidth < 88.dp
-        val slotHorizontalPad = if (isDenseRow) 4.dp else 8.dp
-        val dotGap = if (isDenseRow) 3.dp else 5.dp
-        val textSizeSp = if (isDenseRow && slotWidth < 84.dp) 11.0.sp else 11.8.sp
-        val slotStepPx = with(density) { (slotWidth + gap).toPx() }
-        val targetOffsetPx = slotStepPx * safeSelected
-        val offsetAnim = remember { Animatable(targetOffsetPx) }
-        var initializedStepPx by remember { mutableFloatStateOf(-1f) }
-
-        LaunchedEffect(safeSelected, slotStepPx) {
-            if (slotStepPx <= 0.5f) return@LaunchedEffect
-            if (initializedStepPx < 0f || abs(initializedStepPx - slotStepPx) > 0.5f) {
-                offsetAnim.snapTo(targetOffsetPx)
-                initializedStepPx = slotStepPx
-            } else if (abs(offsetAnim.targetValue - targetOffsetPx) > 0.5f) {
-                offsetAnim.animateTo(targetOffsetPx, FortnoxMotion.pillSpring())
-            }
-        }
-
-        // Скользящая стеклянная пилюля активного сегмента (draw-phase translationX)
-        Box(
-            modifier = Modifier
-                .graphicsLayer { translationX = offsetAnim.value }
-                .width(slotWidth)
-                .height(30.dp)
-                .clip(CircleShape)
-                .background(StudioAccentSoft)
-                .border(
-                    width = 0.75.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(GlassRimAccent, StudioAccent.copy(alpha = 0.14f))
-                    ),
-                    shape = CircleShape
-                )
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalAlignment = Alignment.CenterVertically
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = ((maxWidth - 6.dp + gap) / (minWidth + gap)).toInt().coerceIn(1, tabs.size)
+        androidx.compose.foundation.layout.Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(GlassTroughBg).padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(gap)
         ) {
-            tabs.forEachIndexed { idx, title ->
-                val selected = safeSelected == idx
-                val hasActivity = activeDots.getOrNull(idx) == true
-                val itemTag = itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx"
-                val interactionSource = remember { MutableInteractionSource() }
-                val textColor by animateColorAsState(
-                    targetValue = if (selected || hasActivity) TextPrimary else TextSecondary,
-                    animationSpec = tween(durationMillis = 140),
-                    label = "seg_text_color"
-                )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .tactileGlassPress(pressedScale = 0.97f)
-                        .height(30.dp)
-                        .clip(CircleShape)
-                        .testTag(itemTag)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null
+            for (first in tabs.indices step columns) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (idx in first until minOf(tabs.size, first + columns)) {
+                        val selected = selectedIndex == idx
+                        val fill by animateColorAsState(
+                            if (selected) StudioAccentSoft else Color.Transparent,
+                            label = "segment_fill"
+                        )
+                        Row(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(fill)
+                                .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
+                                .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab) {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onSelect(idx)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelect(idx)
-                        }
-                        .padding(horizontal = slotHorizontalPad),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    AnimatedVisibility(
-                        visible = hasActivity,
-                        enter = fadeIn(tween(130)) + expandHorizontally(expandFrom = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring()),
-                        exit = fadeOut(tween(95)) + shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring())
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .background(StudioAccent, CircleShape)
+                            if (activeDots.getOrNull(idx) == true) {
+                                Box(Modifier.size(5.dp).background(StudioAccent, CircleShape))
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                tabs[idx], style = labelStyle, textAlign = TextAlign.Center,
+                                color = if (selected) TextPrimary else TextSecondary
                             )
-                            Spacer(modifier = Modifier.width(dotGap))
                         }
                     }
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = textSizeSp,
-                            lineHeight = 14.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = textColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }

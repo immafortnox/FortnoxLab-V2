@@ -9,15 +9,11 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val ManropeFamily = FontFamily(
-    Font(R.font.manrope, FontWeight.Normal),
-    Font(R.font.manrope, FontWeight.Medium),
-    Font(R.font.manrope, FontWeight.Bold)
+    Font(R.font.manrope, FontWeight.Normal)
 )
 
 val InterFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.Bold)
+    Font(R.font.inter, FontWeight.Normal)
 )
 
 // Keep aliases for backward compatibility while mapping to proportional Cyrillic-native fonts

@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.FortnoxUiState
@@ -131,9 +130,7 @@ internal fun Lut3dStudioSection(
                             fontSize = 13.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = TextPrimary
                     )
                     Text(
                         text = stringResource(R.string.lut3d_import_subtitle),
@@ -142,9 +139,7 @@ internal fun Lut3dStudioSection(
                             lineHeight = 14.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
-                        color = TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        color = TextSecondary
                     )
                 }
             }
@@ -194,9 +189,7 @@ internal fun Lut3dStudioSection(
                                 fontSize = 13.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
-                            color = TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            color = TextPrimary
                         )
                         Text(
                             text = "3D LUT · ${activeLut.size}×${activeLut.size}×${activeLut.size}",
@@ -205,9 +198,7 @@ internal fun Lut3dStudioSection(
                                 fontFeatureSettings = "tnum",
                                 platformStyle = PlatformTextStyle(includeFontPadding = false)
                             ),
-                            color = StudioAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = StudioAccent
                         )
                     }
                     Box(
@@ -347,9 +338,7 @@ internal fun Lut3dStudioSection(
                         fontSize = 12.8.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = TextPrimary
                 )
                 Text(
                     text = stringResource(R.string.lut3d_export_subtitle),
@@ -358,9 +347,7 @@ internal fun Lut3dStudioSection(
                         lineHeight = 13.5.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
-                    color = TextMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = TextMuted
                 )
             }
             Box(

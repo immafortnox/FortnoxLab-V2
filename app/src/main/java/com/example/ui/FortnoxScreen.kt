@@ -213,6 +213,7 @@ import com.example.gl.GeometryMath
 import com.example.io.RecentPlatesStore
 import com.example.io.UprightMode
 import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.DarkroomElevated
 import com.example.ui.theme.DarkroomSurface
 import com.example.ui.theme.GlassCardBottom
 import com.example.ui.theme.GlassCardTop
@@ -220,7 +221,6 @@ import com.example.ui.theme.GlassChipIdle
 import com.example.ui.theme.GlassHudPill
 import com.example.ui.theme.GlassRimAccent
 import com.example.ui.theme.GlassRimBottom
-import com.example.ui.theme.GlassRimTop
 import com.example.ui.theme.GlassSheetBottom
 import com.example.ui.theme.GlassSheetTop
 import com.example.ui.theme.GlassTroughBg
@@ -495,13 +495,13 @@ fun FortnoxScreen(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        val sideBySide = maxWidth >= 680.dp && maxWidth > maxHeight
+        val sideBySide = maxWidth >= 560.dp && maxWidth > maxHeight
         val expanded = isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS
         val portraitDeckHeight by animateDpAsState(
             targetValue = if (expanded) {
                 (maxHeight * 0.56f).coerceAtMost(480.dp)
             } else {
-                (maxHeight * 0.40f).coerceIn(272.dp, 350.dp)
+                (maxHeight * 0.41f).coerceIn(272.dp, 370.dp)
                     .coerceAtMost((maxHeight - 208.dp).coerceAtLeast(0.dp))
             },
             animationSpec = FortnoxMotion.pillSpring(),
@@ -539,10 +539,10 @@ fun FortnoxScreen(
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
                 modifier = frame
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(DarkroomSurface)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
             ) {
                 OpenGlViewportCanvas(
                     uiState = uiState,
@@ -555,10 +555,17 @@ fun FortnoxScreen(
                 )
 
                 if (uiState.bitmap == null && !uiState.isLoadingImage) {
-                    Button(onClick = openPhoto, modifier = Modifier.align(Alignment.Center)) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Открыть фото")
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.radialGradient(listOf(DarkroomElevated, DarkroomSurface, CarbonVoid))
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Button(onClick = openPhoto, shape = MaterialTheme.shapes.large) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.gallery_sheet_title))
+                        }
                     }
                 }
 
@@ -682,7 +689,7 @@ private fun StudioTopBar(
                         .tactileGlassPress(interactionSource = loadInteraction, pressedScale = 0.92f)
                         .size(buttonHeight)
                         .clip(CircleShape)
-                        .background(GlassChipIdle.copy(alpha = 0.52f))
+                        .studioPane(CircleShape)
                         .testTag("load_image_button")
                         .clickable(
                             interactionSource = loadInteraction,
@@ -745,7 +752,7 @@ private fun StudioTopBar(
                         .tactileGlassPress(interactionSource = menuInteraction, pressedScale = 0.92f)
                         .size(buttonHeight)
                         .clip(CircleShape)
-                        .background(menuBg.copy(alpha = 0.64f))
+                        .background(if (uiState.archivedPresetIds.isEmpty()) Color.Transparent else menuBg)
                         .testTag("studio_menu_button")
                         .clickable(
                             interactionSource = menuInteraction,
@@ -1341,7 +1348,7 @@ private fun ViewportFloatingHud(
                             .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
                             .height(32.dp)
                             .clip(CircleShape)
-                            .background(GlassHudPill)
+                            .studioPane(CircleShape)
                             .background(hudPillAccentTint)
                             .border(
                                 width = 0.75.dp,
@@ -1411,198 +1418,200 @@ private fun ViewportFloatingHud(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Right: Zoom Reset (if zoomed) + Frosted Undo/Redo Capsule + High-Contrast Reset Circle
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                AnimatedVisibility(
-                    visible = uiState.params.zoom > 1.01f,
-                    enter = fadeIn(tween(150)) +
-                        scaleIn(initialScale = 0.85f, animationSpec = FortnoxMotion.pillSpring()) +
-                        expandHorizontally(animationSpec = FortnoxMotion.sizeSpring()),
-                    exit = fadeOut(tween(110)) +
-                        scaleOut(targetScale = 0.85f) +
-                        shrinkHorizontally(animationSpec = FortnoxMotion.sizeSpring())
+            if (uiState.canUndo || uiState.canRedo || hasCustomEdits || hasNamedLook ||
+                isDiagnosticOrSplit || uiState.params.zoom > 1.01f) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    val zoomInteraction = remember { MutableInteractionSource() }
+                    AnimatedVisibility(
+                        visible = uiState.params.zoom > 1.01f,
+                        enter = fadeIn(tween(150)) +
+                            scaleIn(initialScale = 0.85f, animationSpec = FortnoxMotion.pillSpring()) +
+                            expandHorizontally(animationSpec = FortnoxMotion.sizeSpring()),
+                        exit = fadeOut(tween(110)) +
+                            scaleOut(targetScale = 0.85f) +
+                            shrinkHorizontally(animationSpec = FortnoxMotion.sizeSpring())
+                    ) {
+                        val zoomInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
+                                .height(32.dp)
+                                .clip(CircleShape)
+                                .studioPane(CircleShape)
+                                .background(StudioAccent.copy(alpha = 0.16f))
+                                .border(0.75.dp, GlassRimAccent, CircleShape)
+                                .testTag("reset_zoom_chip")
+                                .clickable(
+                                    interactionSource = zoomInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = onResetZoom
+                                )
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ZoomOutMap,
+                                contentDescription = "Сбросить масштаб",
+                                tint = StudioAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = String.format(Locale.US, "%.1f×", uiState.params.zoom),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum",
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                color = TextPrimary
+                            )
+                        }
+                    }
+
+                    // Combined Compact Undo & Redo Icon Capsule (low-noise when idle so the frame breathes)
+                    val canUndo = uiState.canUndo
+                    val canRedo = uiState.canRedo
+                    val hasHistory = canUndo || canRedo
+                    val historyBg by animateColorAsState(
+                        targetValue = if (hasHistory) GlassHudPill else GlassHudPill.copy(alpha = 0.56f),
+                        animationSpec = tween(160),
+                        label = "history_bg"
+                    )
+                    val historyRim by animateColorAsState(
+                        targetValue = Color.White.copy(alpha = if (hasHistory) 0.14f else 0.07f),
+                        animationSpec = tween(160),
+                        label = "history_rim"
+                    )
+                    val undoTint by animateColorAsState(
+                        targetValue = if (canUndo) StudioAccent else TextSecondary.copy(alpha = 0.26f),
+                        animationSpec = tween(150),
+                        label = "undo_tint"
+                    )
+                    val redoTint by animateColorAsState(
+                        targetValue = if (canRedo) StudioAccent else TextSecondary.copy(alpha = 0.26f),
+                        animationSpec = tween(150),
+                        label = "redo_tint"
+                    )
+                    val undoInteraction = remember { MutableInteractionSource() }
+                    val redoInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
-                            .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
                             .height(32.dp)
                             .clip(CircleShape)
-                            .background(GlassHudPill)
-                            .background(StudioAccent.copy(alpha = 0.16f))
-                            .border(0.75.dp, GlassRimAccent, CircleShape)
-                            .testTag("reset_zoom_chip")
-                            .clickable(
-                                interactionSource = zoomInteraction,
-                                indication = LocalIndication.current,
-                                onClick = onResetZoom
-                            )
-                            .padding(horizontal = 10.dp),
+                            .background(historyBg)
+                            .border(
+                                width = 0.75.dp,
+                                color = historyRim,
+                                shape = CircleShape
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ZoomOutMap,
-                            contentDescription = "Сбросить масштаб",
-                            tint = StudioAccent,
-                            modifier = Modifier.size(13.dp)
+                        Box(
+                            modifier = Modifier
+                                .tactileGlassPress(interactionSource = undoInteraction, enabled = canUndo, pressedScale = 0.88f)
+                                .size(width = 34.dp, height = 32.dp)
+                                .testTag("undo_button")
+                                .clickable(
+                                    interactionSource = undoInteraction,
+                                    indication = LocalIndication.current,
+                                    enabled = canUndo,
+                                    onClick = onUndo
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = stringResource(R.string.cd_undo_step),
+                                tint = undoTint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(0.75.dp)
+                                .height(14.dp)
+                                .background(GridHairline.copy(alpha = if (hasHistory) 1.0f else 0.50f))
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = String.format(Locale.US, "%.1f×", uiState.params.zoom),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 11.sp,
-                                fontFeatureSettings = "tnum",
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            color = TextPrimary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .tactileGlassPress(interactionSource = redoInteraction, enabled = canRedo, pressedScale = 0.88f)
+                                .size(width = 34.dp, height = 32.dp)
+                                .testTag("redo_button")
+                                .clickable(
+                                    interactionSource = redoInteraction,
+                                    indication = LocalIndication.current,
+                                    enabled = canRedo,
+                                    onClick = onRedo
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Redo,
+                                contentDescription = stringResource(R.string.cd_redo_step),
+                                tint = redoTint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
-                }
 
-                // Combined Compact Undo & Redo Icon Capsule (low-noise when idle so the frame breathes)
-                val canUndo = uiState.canUndo
-                val canRedo = uiState.canRedo
-                val hasHistory = canUndo || canRedo
-                val historyBg by animateColorAsState(
-                    targetValue = if (hasHistory) GlassHudPill else GlassHudPill.copy(alpha = 0.56f),
-                    animationSpec = tween(160),
-                    label = "history_bg"
-                )
-                val historyRim by animateColorAsState(
-                    targetValue = Color.White.copy(alpha = if (hasHistory) 0.14f else 0.07f),
-                    animationSpec = tween(160),
-                    label = "history_rim"
-                )
-                val undoTint by animateColorAsState(
-                    targetValue = if (canUndo) StudioAccent else TextSecondary.copy(alpha = 0.26f),
-                    animationSpec = tween(150),
-                    label = "undo_tint"
-                )
-                val redoTint by animateColorAsState(
-                    targetValue = if (canRedo) StudioAccent else TextSecondary.copy(alpha = 0.26f),
-                    animationSpec = tween(150),
-                    label = "redo_tint"
-                )
-                val undoInteraction = remember { MutableInteractionSource() }
-                val redoInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(CircleShape)
-                        .background(historyBg)
-                        .border(
-                            width = 0.75.dp,
-                            color = historyRim,
-                            shape = CircleShape
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                    val hasEdits = uiState.params.hasAnyEffectOrEdit ||
+                        uiState.params.hasLightAdjustments ||
+                        abs(uiState.params.filterIntensity - 1.0f) > 0.01f ||
+                        uiState.activePresetId != "bypass_raw" ||
+                        uiState.activeFilterId != "bypass_raw" ||
+                        uiState.params.diagnosticMode != 0
+                    val resetAllInteraction = remember { MutableInteractionSource() }
+                    val resetAllBg by animateColorAsState(
+                        targetValue = if (hasEdits) GlassHudPill else GlassHudPill.copy(alpha = 0.56f),
+                        animationSpec = tween(160),
+                        label = "reset_all_bg"
+                    )
+                    val resetAllTintBg by animateColorAsState(
+                        targetValue = if (hasEdits) HalationRed.copy(alpha = 0.22f) else Color.Transparent,
+                        animationSpec = tween(160),
+                        label = "reset_all_tint_bg"
+                    )
+                    val resetAllRim by animateColorAsState(
+                        targetValue = if (hasEdits) HalationRed.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.07f),
+                        animationSpec = tween(160),
+                        label = "reset_all_rim"
+                    )
+                    val resetAllIconTint by animateColorAsState(
+                        targetValue = if (hasEdits) HalationRed else TextSecondary.copy(alpha = 0.26f),
+                        animationSpec = tween(150),
+                        label = "reset_all_icon"
+                    )
                     Box(
                         modifier = Modifier
-                            .tactileGlassPress(interactionSource = undoInteraction, enabled = canUndo, pressedScale = 0.88f)
-                            .size(width = 34.dp, height = 32.dp)
-                            .testTag("undo_button")
+                            .tactileGlassPress(interactionSource = resetAllInteraction, enabled = hasEdits, pressedScale = 0.90f)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(resetAllBg)
+                            .background(resetAllTintBg)
+                            .border(
+                                width = 0.75.dp,
+                                color = resetAllRim,
+                                shape = CircleShape
+                            )
+                            .testTag("reset_parameters_button")
                             .clickable(
-                                interactionSource = undoInteraction,
+                                interactionSource = resetAllInteraction,
                                 indication = LocalIndication.current,
-                                enabled = canUndo,
-                                onClick = onUndo
+                                enabled = hasEdits,
+                                onClick = onResetAll
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = stringResource(R.string.cd_undo_step),
-                            tint = undoTint,
+                            imageVector = Icons.Default.RestartAlt,
+                            contentDescription = stringResource(R.string.cd_reset_params),
+                            tint = resetAllIconTint,
                             modifier = Modifier.size(15.dp)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .width(0.75.dp)
-                            .height(14.dp)
-                            .background(GridHairline.copy(alpha = if (hasHistory) 1.0f else 0.50f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .tactileGlassPress(interactionSource = redoInteraction, enabled = canRedo, pressedScale = 0.88f)
-                            .size(width = 34.dp, height = 32.dp)
-                            .testTag("redo_button")
-                            .clickable(
-                                interactionSource = redoInteraction,
-                                indication = LocalIndication.current,
-                                enabled = canRedo,
-                                onClick = onRedo
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Redo,
-                            contentDescription = stringResource(R.string.cd_redo_step),
-                            tint = redoTint,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-
-                val hasEdits = uiState.params.hasAnyEffectOrEdit ||
-                    uiState.params.hasLightAdjustments ||
-                    abs(uiState.params.filterIntensity - 1.0f) > 0.01f ||
-                    uiState.activePresetId != "bypass_raw" ||
-                    uiState.activeFilterId != "bypass_raw" ||
-                    uiState.params.diagnosticMode != 0
-                val resetAllInteraction = remember { MutableInteractionSource() }
-                val resetAllBg by animateColorAsState(
-                    targetValue = if (hasEdits) GlassHudPill else GlassHudPill.copy(alpha = 0.56f),
-                    animationSpec = tween(160),
-                    label = "reset_all_bg"
-                )
-                val resetAllTintBg by animateColorAsState(
-                    targetValue = if (hasEdits) HalationRed.copy(alpha = 0.22f) else Color.Transparent,
-                    animationSpec = tween(160),
-                    label = "reset_all_tint_bg"
-                )
-                val resetAllRim by animateColorAsState(
-                    targetValue = if (hasEdits) HalationRed.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.07f),
-                    animationSpec = tween(160),
-                    label = "reset_all_rim"
-                )
-                val resetAllIconTint by animateColorAsState(
-                    targetValue = if (hasEdits) HalationRed else TextSecondary.copy(alpha = 0.26f),
-                    animationSpec = tween(150),
-                    label = "reset_all_icon"
-                )
-                Box(
-                    modifier = Modifier
-                        .tactileGlassPress(interactionSource = resetAllInteraction, enabled = hasEdits, pressedScale = 0.90f)
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(resetAllBg)
-                        .background(resetAllTintBg)
-                        .border(
-                            width = 0.75.dp,
-                            color = resetAllRim,
-                            shape = CircleShape
-                        )
-                        .testTag("reset_parameters_button")
-                        .clickable(
-                            interactionSource = resetAllInteraction,
-                            indication = LocalIndication.current,
-                            enabled = hasEdits,
-                            onClick = onResetAll
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.RestartAlt,
-                        contentDescription = stringResource(R.string.cd_reset_params),
-                        tint = resetAllIconTint,
-                        modifier = Modifier.size(15.dp)
-                    )
                 }
             }
         }
@@ -1716,7 +1725,7 @@ private fun StudioBottomSheetDeck(
     onImportCubeLut: () -> Unit = {},
     onExportCubeLut: () -> Unit = {}
 ) {
-    val sheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val navigationHeight = studioNavigationHeight()
     val localContext = LocalContext.current
     var recipeToRename by remember { mutableStateOf<FilmPreset?>(null) }
@@ -1957,7 +1966,9 @@ private fun StudioBottomSheetDeck(
                     .widthIn(max = 680.dp)
                     .fillMaxWidth()
                     .height(navigationHeight)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .studioPane(RoundedCornerShape(24.dp))
+                    .padding(horizontal = 4.dp)
             ) {
                 val tabs = LabControlTab.entries
                 val navGap = 4.dp
@@ -1967,42 +1978,34 @@ private fun StudioBottomSheetDeck(
                 val labelWidth = with(density) {
                     tabs.maxOf { textMeasurer.measure(it.title, tabStyle).size.width }.toDp() + 8.dp
                 }
-                val navWidth = maxOf(maxWidth, labelWidth * tabs.size + navGap * (tabs.size - 1))
-                val navScroll = rememberScrollState()
-                val slotWidth = (navWidth - navGap * (tabs.size - 1)) / tabs.size
                 val selectedTabIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
-                val selectedStart = slotWidth * selectedTabIndex + navGap * selectedTabIndex
+                val totalGap = navGap * (tabs.size - 1)
+                val showAllTitles = labelWidth * tabs.size + totalGap <= maxWidth
+                val selectedWidth = if (showAllTitles) (maxWidth - totalGap) / tabs.size else labelWidth
+                val otherWidth = maxOf(44.dp, (maxWidth - totalGap - selectedWidth) / (tabs.size - 1))
+                val navWidth = selectedWidth + otherWidth * (tabs.size - 1) + totalGap
+                val navScroll = rememberScrollState()
+                val selectedStart = (otherWidth + navGap) * selectedTabIndex
                 val viewportWidth = maxWidth
-                LaunchedEffect(selectedStart, slotWidth, viewportWidth) {
+                LaunchedEffect(selectedStart, selectedWidth, viewportWidth) {
                     val (start, end, visibleWidth) = with(density) {
-                        Triple(selectedStart.roundToPx(), (selectedStart + slotWidth).roundToPx(), viewportWidth.roundToPx())
+                        Triple(selectedStart.roundToPx(), (selectedStart + selectedWidth).roundToPx(), viewportWidth.roundToPx())
                     }
                     if (start < navScroll.value) navScroll.scrollTo(start)
                     if (end > navScroll.value + visibleWidth) navScroll.scrollTo(end - visibleWidth)
                 }
                 Box(Modifier.horizontalScroll(navScroll).width(navWidth).fillMaxHeight()) {
                     val indicatorOffset by animateDpAsState(
-                        targetValue = (slotWidth + navGap) * selectedTabIndex,
+                        targetValue = selectedStart,
                         animationSpec = FortnoxMotion.pillSpring(),
                         label = "bottom_nav_pill_offset"
                     )
-                    val navShape = RoundedCornerShape(14.dp)
-
-                    // Скользящая стеклянная пилюля активной вкладки
+                    val navShape = RoundedCornerShape(18.dp)
+                    val indicatorWidth = minOf(54.dp, selectedWidth - 4.dp)
                     Box(
-                        modifier = Modifier
-                            .offset(x = indicatorOffset)
-                            .width(slotWidth)
-                            .height(navigationHeight - 8.dp)
-                            .clip(navShape)
-                            .background(StudioAccent.copy(alpha = 0.12f))
-                            .border(
-                                width = 0.75.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(GlassRimAccent.copy(alpha = 0.28f), StudioAccent.copy(alpha = 0.12f))
-                                ),
-                                shape = navShape
-                            )
+                        Modifier.offset(x = indicatorOffset + (selectedWidth - indicatorWidth) / 2, y = 5.dp)
+                            .width(indicatorWidth).height(26.dp)
+                            .background(StudioAccentSoft, CircleShape)
                     )
 
                     Row(
@@ -2053,7 +2056,7 @@ private fun StudioBottomSheetDeck(
                                 verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .width(if (isSelected) selectedWidth else otherWidth)
                                     .tactileGlassPress(interactionSource = tabInteraction, pressedScale = 0.93f)
                                     .height(navigationHeight - 8.dp)
                                     .clip(navShape)
@@ -2072,7 +2075,7 @@ private fun StudioBottomSheetDeck(
                                 Box(contentAlignment = Alignment.TopEnd) {
                                     Icon(
                                         imageVector = tabIcon,
-                                        contentDescription = null,
+                                        contentDescription = if (showAllTitles || isSelected) null else tab.title,
                                         tint = iconTint,
                                         modifier = Modifier
                                             .padding(horizontal = 4.dp)
@@ -2094,20 +2097,22 @@ private fun StudioBottomSheetDeck(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = tab.title,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        fontSize = 11.sp,
-                                        lineHeight = 13.sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    ),
-                                    color = textTint,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (showAllTitles || isSelected) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = tab.title,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            fontSize = 11.sp,
+                                            lineHeight = 13.sp,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = textTint,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -2977,8 +2982,8 @@ private fun PresetGridCard(
     val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
     val cardShape = remember { RoundedCornerShape(10.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
-    val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.22f) else GlassChipIdle.copy(alpha = 0.58f)
-    val cardRimColor = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.06f)
+    val cardBg = if (isSelected) StudioAccent.copy(alpha = 0.14f) else GlassChipIdle.copy(alpha = 0.42f)
+    val cardRimColor = if (isSelected) GlassRimAccent else Color.Transparent
     val cardRimBrush = remember(isSelected) {
         Brush.verticalGradient(
             listOf(
@@ -3033,7 +3038,7 @@ private fun PresetGridCard(
                 text = preset.name,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     lineHeight = 16.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
@@ -3046,9 +3051,7 @@ private fun PresetGridCard(
                     lineHeight = 14.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = TextSecondary
             )
         }
         if (preset.isUserRecipe) {
@@ -3107,15 +3110,6 @@ private fun FiltersControlSection(
     modifier: Modifier = Modifier
 ) {
     val localContext = LocalContext.current
-    val filterSlidersActive = uiState.activePresetId != "bypass_raw" ||
-        uiState.activeFilterId != "bypass_raw" ||
-        abs(uiState.params.pushProcess) > 0.01f ||
-        abs(uiState.params.filterIntensity - 1.0f) > 0.01f
-    val filterSlidersAlpha by animateFloatAsState(
-        targetValue = if (filterSlidersActive) 1.0f else 0.56f,
-        animationSpec = tween(durationMillis = 180),
-        label = "filter_sliders_alpha"
-    )
     val activeFilmId = if (uiState.activePresetId != "bypass_raw") {
         uiState.activePresetId
     } else {
@@ -3156,7 +3150,6 @@ private fun FiltersControlSection(
                     maxItemsInEachRow = columns,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .alpha(filterSlidersAlpha)
                         .padding(bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -4543,6 +4536,25 @@ private fun GeometryControlSection(
                 }
             }
 
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
+                    .alpha(if (params.hasGalleryFrame) 1f else 0.45f)
+            ) {
+                StudioParameterSlider(
+                    label = stringResource(R.string.param_frame_thickness),
+                    value = params.frameThickness,
+                    defaultValue = 0.07f,
+                    valueRange = 0.02f..0.22f,
+                    formattedValue = "${(params.frameThickness * 100).roundToInt()}%",
+                    accentColor = StudioAccent,
+                    testTag = "slider_frame_thickness",
+                    hostView = hostView,
+                    onValueChange = viewModel::updateGalleryFrameThickness
+                )
+            }
+
             HorizontalGlassStrip(
                 modifier = Modifier.alpha(if (params.hasGalleryFrame) 1f else 0.72f),
                 stripTestTag = "gallery_frame_ratio_row"
@@ -4567,25 +4579,6 @@ private fun GeometryControlSection(
                         FortnoxHaptics.apertureDetent(hostView)
                         viewModel.toggleGalleryFrameBottom()
                     }
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                    .alpha(if (params.hasGalleryFrame) 1f else 0.45f)
-            ) {
-                StudioParameterSlider(
-                    label = stringResource(R.string.param_frame_thickness),
-                    value = params.frameThickness,
-                    defaultValue = 0.07f,
-                    valueRange = 0.02f..0.22f,
-                    formattedValue = "${(params.frameThickness * 100).roundToInt()}%",
-                    accentColor = StudioAccent,
-                    testTag = "slider_frame_thickness",
-                    hostView = hostView,
-                    onValueChange = viewModel::updateGalleryFrameThickness
                 )
             }
         } else {
@@ -4751,8 +4744,6 @@ internal fun StudioParameterSlider(
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = labelColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
 
@@ -4769,7 +4760,10 @@ internal fun StudioParameterSlider(
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.widthIn(min = (valueWidth * 0.55f).coerceAtLeast(36.dp))
+                modifier = Modifier
+                    .background(if (isModified) accentColor.copy(alpha = 0.11f) else GlassTroughBg, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                    .widthIn(min = (valueWidth * 0.35f).coerceAtLeast(20.dp))
             )
         }
 
@@ -4856,7 +4850,7 @@ internal fun StudioParameterSlider(
             ) {
                 val trackW = size.width.coerceAtLeast(1f)
                 val centerY = size.height * 0.5f
-                val trackStroke = 2.8.dp.toPx()
+                val trackStroke = 3.dp.toPx()
 
                 val valFraction = ((safeValue - valueRange.start) / span).coerceIn(0f, 1f)
                 val defaultFraction = ((safeDefault - valueRange.start) / span).coerceIn(0f, 1f)
@@ -4896,28 +4890,16 @@ internal fun StudioParameterSlider(
                     )
                 }
 
-                // 4. Precision Pearl Studio Thumb with tactile spring expansion & luminous halo
-                if (thumbHaloRadius > 0.2.dp) {
-                    drawCircle(
-                        color = accentColor.copy(alpha = if (isSliderEngaged) 0.28f else 0.20f),
-                        radius = thumbHaloRadius.toPx(),
-                        center = Offset(thumbX, centerY)
-                    )
+                val thumbHeight = thumbOuterRadius.toPx() * 2.5f
+                val thumbWidth = thumbCoreRadius.toPx()
+                if (isSliderEngaged) {
+                    drawCircle(accentColor.copy(alpha = 0.18f), thumbHaloRadius.toPx(), Offset(thumbX, centerY))
                 }
-                drawCircle(
-                    color = GlassSheetTop,
-                    radius = thumbOuterRadius.toPx(),
-                    center = Offset(thumbX, centerY)
-                )
-                drawCircle(
-                    color = if (isModified || isSliderEngaged) accentColor else TextPrimary.copy(alpha = 0.90f),
-                    radius = thumbCoreRadius.toPx(),
-                    center = Offset(thumbX, centerY)
-                )
-                drawCircle(
-                    color = GlassSheetTop,
-                    radius = 1.4.dp.toPx(),
-                    center = Offset(thumbX, centerY)
+                drawRoundRect(
+                    color = if (isModified || isSliderEngaged) accentColor else TextPrimary,
+                    topLeft = Offset(thumbX - thumbWidth / 2, centerY - thumbHeight / 2),
+                    size = androidx.compose.ui.geometry.Size(thumbWidth, thumbHeight),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbWidth / 2)
                 )
             }
 
@@ -4975,15 +4957,12 @@ private fun UnsavedChangesLiquidGlassDialog(
 ) {
     Dialog(onDismissRequest = onCancel) {
         val cardShape = RoundedCornerShape(24.dp)
-        val glassBg = Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom))
 
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(glassBg)
-                    .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), cardShape)
+                    .studioPane(cardShape)
                     .verticalScroll(rememberScrollState())
                     .testTag("unsaved_changes_dialog")
                     .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -5038,7 +5017,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .background(GlassChipIdle)
                         .testTag("discard_dialog_cancel_button")
@@ -5060,7 +5039,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .background(HalationRed.copy(alpha = 0.22f))
                         .testTag("discard_dialog_confirm_button")
@@ -5095,16 +5074,13 @@ private fun RenameRecipeLiquidGlassDialog(
     var editedName by remember(recipe.id) { mutableStateOf(recipe.name) }
     Dialog(onDismissRequest = onCancel) {
         val cardShape = RoundedCornerShape(24.dp)
-        val glassBg = Brush.verticalGradient(listOf(GlassCardTop, GlassCardBottom))
 
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
                     .imePadding()
                     .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(glassBg)
-                    .border(0.75.dp, Brush.verticalGradient(listOf(GlassRimTop, GlassRimBottom)), cardShape)
+                    .studioPane(cardShape)
                     .verticalScroll(rememberScrollState())
                     .testTag("rename_recipe_dialog")
                     .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -5177,7 +5153,7 @@ private fun RenameRecipeLiquidGlassDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .heightIn(min = 40.dp)
                     .clip(CircleShape)
                     .background(GlassChipIdle)
                     .testTag("dialog_update_recipe_button")
@@ -5203,8 +5179,7 @@ private fun RenameRecipeLiquidGlassDialog(
                         fontSize = 11.5.sp
                     ),
                     color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    textAlign = TextAlign.Center
                 )
             }
 
@@ -5218,7 +5193,7 @@ private fun RenameRecipeLiquidGlassDialog(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .background(GlassChipIdle)
                         .testTag("rename_recipe_cancel_button")
@@ -5240,7 +5215,7 @@ private fun RenameRecipeLiquidGlassDialog(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .background(StudioAccent.copy(alpha = 0.22f))
                         .testTag("rename_recipe_confirm_button")
