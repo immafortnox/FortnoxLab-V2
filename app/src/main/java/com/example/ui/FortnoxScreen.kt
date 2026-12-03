@@ -2766,7 +2766,7 @@ private fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+        columns = GridCells.Adaptive(minSize = 164.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
