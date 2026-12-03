@@ -9,6 +9,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
+import android.os.Trace
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -37,7 +38,8 @@ object ImageIoManager {
         val bitmap: Bitmap,
         val originalWidth: Int,
         val originalHeight: Int,
-        val isRawDng: Boolean = false
+        val isRawDng: Boolean = false,
+        val isEmbeddedPreview: Boolean = false
     )
 
     private fun isRawMimeOrExtension(context: Context, uri: Uri): Boolean {
@@ -80,15 +82,11 @@ object ImageIoManager {
         val scale = maxDim.toFloat() / maxSide.toFloat()
         val targetW = max(16, (argbSource.width * scale).roundToInt())
         val targetH = max(16, (argbSource.height * scale).roundToInt())
-        return try {
-            val scaled = Bitmap.createScaledBitmap(argbSource, targetW, targetH, true)
-            if (scaled != argbSource && !argbSource.isRecycled) {
-                argbSource.recycle()
-            }
-            ensureSoftwareArgb8888(scaled)
-        } catch (_: OutOfMemoryError) {
-            argbSource
+        val scaled = Bitmap.createScaledBitmap(argbSource, targetW, targetH, true)
+        if (scaled !== argbSource && !argbSource.isRecycled) {
+            argbSource.recycle()
         }
+        return scaled
     }
 
     private fun decodeScaledPlate(
@@ -97,8 +95,12 @@ object ImageIoManager {
         maxDimension: Int,
         logTagContext: String
     ): DecodedPlate? {
+        Trace.beginSection("Fortnox decode $logTagContext")
         return try {
             val isRaw = isRawMimeOrExtension(context, uri)
+            if (!isRaw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                decodeViaImageDecoder(context, uri, maxDimension)?.let { return it }
+            }
             val boundsOptions = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -120,6 +122,7 @@ object ImageIoManager {
             }
 
             var decoded: Bitmap? = null
+            var embeddedPreview = false
             if (rawW > 0 && rawH > 0) {
                 val decodeOptions = BitmapFactory.Options().apply {
                     inSampleSize = calculateInSampleSize(rawW, rawH, maxDimension, maxDimension)
@@ -142,11 +145,12 @@ object ImageIoManager {
                 } catch (_: Throwable) {
                     null
                 }
-                if (exifPreview != null && (decoded == null || exifPreview.width > decoded.width)) {
+                if (exifPreview != null && (decoded == null || max(exifPreview.width, exifPreview.height) > max(decoded.width, decoded.height))) {
                     if (decoded != null && decoded != exifPreview && !decoded.isRecycled) {
                         decoded.recycle()
                     }
                     decoded = exifPreview
+                    embeddedPreview = true
                 }
             }
 
@@ -154,7 +158,7 @@ object ImageIoManager {
             // Note: ImageDecoder already applies EXIF orientation automatically.
             var decodedViaImageDecoder = false
             if (decoded == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                decoded = decodeViaImageDecoder(context, uri, maxDimension)
+                decoded = decodeViaImageDecoder(context, uri, maxDimension)?.bitmap
                 decodedViaImageDecoder = decoded != null
             }
 
@@ -178,11 +182,17 @@ object ImageIoManager {
                 bitmap = oriented,
                 originalWidth = max(oriented.width, fullW),
                 originalHeight = max(oriented.height, fullH),
-                isRawDng = isRaw
+                isRawDng = isRaw,
+                isEmbeddedPreview = embeddedPreview
             )
+        } catch (e: OutOfMemoryError) {
+            Log.e(TAG, "Image exceeds available decode memory", e)
+            null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to decode $logTagContext bitmap from URI: $uri", e)
             null
+        } finally {
+            Trace.endSection()
         }
     }
 
@@ -203,37 +213,46 @@ object ImageIoManager {
         context: Context,
         uri: Uri,
         maxDim: Int = MAX_EXPORT_DIMENSION
-    ): Bitmap? = withContext(Dispatchers.IO) {
+    ): DecodedPlate? = withContext(Dispatchers.IO) {
         val targetCap = if (maxDim > 0) min(maxDim, MAX_EXPORT_DIMENSION) else MAX_EXPORT_DIMENSION
         decodeScaledPlate(
             context = context,
             uri = uri,
             maxDimension = targetCap,
             logTagContext = "high-resolution export"
-        )?.bitmap
+        )
     }
 
-    private fun decodeViaImageDecoder(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+    private fun decodeViaImageDecoder(context: Context, uri: Uri, maxDim: Int): DecodedPlate? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return try {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            var width = 0
+            var height = 0
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.isMutableRequired = false
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
                 val w = info.size.width
                 val h = info.size.height
+                width = w
+                height = h
                 val maxSide = max(w, h)
                 if (maxSide > maxDim && maxDim > 0) {
                     val scale = maxDim.toFloat() / maxSide.toFloat()
                     decoder.setTargetSize(max(16, (w * scale).roundToInt()), max(16, (h * scale).roundToInt()))
                 }
             }
-        } catch (t: Throwable) {
+            val swap = (width > height && bitmap.width < bitmap.height) ||
+                (width < height && bitmap.width > bitmap.height)
+            DecodedPlate(bitmap, if (swap) height else width, if (swap) width else height)
+        } catch (t: Exception) {
             Log.w(TAG, "ImageDecoder fallback failed for URI: $uri", t)
             null
         }
     }
+
+    data class SavedPhoto(val fileName: String, val width: Int, val height: Int)
 
     suspend fun saveBitmapToMediaStore(
         context: Context,
@@ -241,7 +260,7 @@ object ImageIoManager {
         asPng: Boolean = false,
         jpegQuality: Int = 98,
         maxDimension: Int = 0
-    ): String? = withContext(Dispatchers.IO) {
+    ): SavedPhoto? = withContext(Dispatchers.IO) {
         val finalBitmap = if (maxDimension > 0 && max(bitmap.width, bitmap.height) > maxDimension) {
             val scale = maxDimension.toFloat() / max(bitmap.width, bitmap.height).toFloat()
             val targetW = max(16, (bitmap.width * scale).roundToInt())
@@ -303,7 +322,7 @@ object ImageIoManager {
                 }
                 resolver.update(itemUri, publishValues, null, null)
             }
-            fileName
+            SavedPhoto(fileName, finalBitmap.width, finalBitmap.height)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save exported bitmap to MediaStore", e)
             itemUri?.let { uri ->
@@ -321,21 +340,20 @@ object ImageIoManager {
         }
     }
 
-    private fun calculateInSampleSize(
+    internal fun calculateInSampleSize(
         width: Int,
         height: Int,
         reqWidth: Int,
         reqHeight: Int
     ): Int {
         var inSampleSize = 1
-        if (height > reqHeight || width > reqWidth) {
-            val halfHeight = height / 2
-            val halfWidth = width / 2
-            while (halfHeight / inSampleSize >= reqHeight || halfWidth / inSampleSize >= reqWidth) {
-                inSampleSize *= 2
-            }
+        val budget = reqWidth.toLong() * reqHeight * 3 / 2
+        while ((width.toLong() / inSampleSize) * (height / inSampleSize) > budget ||
+            max(width, height).toLong() / inSampleSize > max(reqWidth, reqHeight).toLong() * 3 / 2
+        ) {
+            inSampleSize *= 2
         }
-        return max(1, inSampleSize)
+        return inSampleSize
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {

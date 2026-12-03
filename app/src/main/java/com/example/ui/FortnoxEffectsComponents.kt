@@ -1,7 +1,7 @@
 package com.example.ui
 
 import android.view.View
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Camera
@@ -30,7 +32,20 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +65,7 @@ import java.util.Locale
  * 2) Чистая однородная зона параметров без вложенных рамок и дублей сброса.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun EffectsStudioSection(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
@@ -60,6 +76,9 @@ fun EffectsStudioSection(
     val selectedTool = uiState.selectedEffectTool
     val activeCount = params.activeEffectsCount
     val localContext = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val toolPositions = remember { EffectToolItem.entries.associateWith { BringIntoViewRequester() } }
+    var showToolMenu by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -72,6 +91,52 @@ fun EffectsStudioSection(
                 .height(FortnoxGlassMetrics.StripHeight),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(Modifier.padding(start = 8.dp)) {
+                LiquidGlassIconButton(
+                    icon = Icons.Default.Apps,
+                    contentDescription = "Все эффекты",
+                    isActive = showToolMenu,
+                    testTag = "all_effects_menu",
+                    onClick = { showToolMenu = true }
+                )
+                DropdownMenu(expanded = showToolMenu, onDismissRequest = { showToolMenu = false }) {
+                    if (params.isEffectActive(selectedTool)) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Default.RestartAlt, contentDescription = null) },
+                            text = { Text("Сбросить: ${selectedTool.label}") },
+                            modifier = Modifier.testTag("reset_selected_effect"),
+                            onClick = {
+                                showToolMenu = false
+                                viewModel.resetSingleEffect(selectedTool)
+                            }
+                        )
+                        HorizontalDivider()
+                    }
+                    val groupLabels = listOf("Свет и стекло", "Плёнка и оптика", "Видео и печать")
+                    EffectToolItem.entries.groupBy { it.clusterIndex }.forEach { (group, tools) ->
+                        Text(
+                            groupLabels[group],
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        tools.forEach { tool ->
+                            DropdownMenuItem(
+                                text = { Text(tool.label) },
+                                trailingIcon = if (selectedTool == tool) {
+                                    { Text("✓", color = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                modifier = Modifier.testTag("effects_menu_${tool.name.lowercase(Locale.US)}"),
+                                onClick = {
+                                    showToolMenu = false
+                                    viewModel.selectEffectTool(tool)
+                                    scope.launch { toolPositions.getValue(tool).bringIntoView() }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             val toolsScrollState = rememberScrollState()
             EdgeFadedStripContainer(
                 modifier = Modifier
@@ -83,7 +148,7 @@ fun EffectsStudioSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(toolsScrollState)
-                        .padding(start = FortnoxGlassMetrics.StripHorizontalPadding, end = 22.dp)
+                        .padding(start = 4.dp, end = 22.dp)
                         .testTag("effects_tools_strip"),
                     horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
                     verticalAlignment = Alignment.CenterVertically
@@ -114,6 +179,7 @@ fun EffectsStudioSection(
                         }
                         LiquidGlassChip(
                             label = tool.label,
+                            modifier = Modifier.bringIntoViewRequester(toolPositions.getValue(tool)),
                             isSelected = selectedTool == tool,
                             isActive = params.isEffectActive(tool),
                             icon = icon,

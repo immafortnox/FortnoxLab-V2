@@ -91,6 +91,7 @@ enum class GalleryFrameRatio(
  * Immutable configuration for the outer gallery matte frame.
  */
 @Immutable
+@kotlinx.serialization.Serializable
 data class GalleryFrameParams(
     val colorMode: GalleryFrameColor = GalleryFrameColor.NONE,
     val canvasRatio: GalleryFrameRatio = GalleryFrameRatio.MATCH_PHOTO,

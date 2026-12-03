@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        viewModel.startDraftSession(applicationContext)
         setContent {
             FortnoxLabTheme {
                 FortnoxScreen(viewModel = viewModel)

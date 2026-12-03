@@ -1,6 +1,7 @@
 package com.example.gl
 
 import android.graphics.Bitmap
+import android.os.Trace
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -53,7 +54,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         fun renderFullResolutionExport(
             sourceBitmap: Bitmap,
             params: FortnoxParams,
-            customLut: Lut3dData? = null
+            customLut: Lut3dData? = null,
+            maxDimension: Int = 4096
         ): Bitmap? {
             if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
                 return null
@@ -64,6 +66,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             var offlineRenderer: FortnoxGlRenderer? = null
             var exportFbo: FboTarget? = null
 
+            Trace.beginSection("Fortnox export render")
             try {
                 eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
                 if (eglDisplay == null || eglDisplay == EGL14.EGL_NO_DISPLAY) {
@@ -134,7 +137,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
                 val maxTexSizeBuf = IntArray(1)
                 GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexSizeBuf, 0)
-                val maxTexSize = max(2048, min(maxTexSizeBuf[0].takeIf { it > 0 } ?: 4096, 4096))
+                val deviceLimit = maxTexSizeBuf[0]
+                if (deviceLimit < 16) return renderCpuExportFallback(sourceBitmap, params)
+                val maxTexSize = min(deviceLimit, maxDimension.coerceIn(16, 4096))
 
                 val swappedAxes = (params.quarterTurns % 2) != 0
                 val baseW = if (swappedAxes) sourceBitmap.height else sourceBitmap.width
@@ -168,6 +173,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     renderer.initGlResources()
                     if (customLut != null) {
                         renderer.uploadCustomLutTexture(customLut)
+                        if (exportParams.customLutIntensity > 0.005f && renderer.uploadedCustomLutId != customLut.id) {
+                            return null
+                        }
                     }
                     if (!renderer.uploadSourceTexture(sourceBitmap)) {
                         return renderCpuExportFallback(sourceBitmap, params)
@@ -257,8 +265,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 val outputBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                 val bandHeight = min(256, targetH)
                 val stripBytes = ByteBuffer.allocateDirect(targetW * bandHeight * 4)
-                    .order(ByteOrder.nativeOrder())
-                val stripRaw = ByteArray(targetW * bandHeight * 4)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                val stripRgba = stripBytes.asIntBuffer()
                 val stripArgb = IntArray(targetW * bandHeight)
 
                 var rowY = 0
@@ -274,18 +282,17 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                         GLES30.GL_UNSIGNED_BYTE,
                         stripBytes
                     )
-                    stripBytes.position(0)
-                    val byteCount = targetW * rows * 4
-                    stripBytes.get(stripRaw, 0, byteCount)
+                    if (GLES30.glGetError() != GLES30.GL_NO_ERROR) {
+                        outputBitmap.recycle()
+                        return null
+                    }
                     val pixelCount = targetW * rows
-                    var bIdx = 0
-                    for (p in 0 until pixelCount) {
-                        val r = stripRaw[bIdx].toInt() and 0xFF
-                        val g = stripRaw[bIdx + 1].toInt() and 0xFF
-                        val b = stripRaw[bIdx + 2].toInt() and 0xFF
-                        val a = stripRaw[bIdx + 3].toInt() and 0xFF
-                        stripArgb[p] = (a shl 24) or (r shl 16) or (g shl 8) or b
-                        bIdx += 4
+                    stripRgba.position(0)
+                    stripRgba.get(stripArgb, 0, pixelCount)
+                    for (pixel in 0 until pixelCount) {
+                        val abgr = stripArgb[pixel]
+                        stripArgb[pixel] = (abgr and 0xFF00FF00.toInt()) or
+                            ((abgr and 0x000000FF) shl 16) or ((abgr and 0x00FF0000) ushr 16)
                     }
                     outputBitmap.setPixels(stripArgb, 0, targetW, 0, rowY, targetW, rows)
                     rowY += rows
@@ -316,6 +323,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     }
                     EGL14.eglTerminate(eglDisplay)
                 }
+                Trace.endSection()
             }
         }
 
@@ -510,6 +518,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
 
         private fun renderCpuExportFallback(sourceBitmap: Bitmap, params: FortnoxParams): Bitmap? {
+            val edits = params.normalizedForDirtyCheck()
+            if (edits.requiresCompositePipeline() || edits.hasFisheyeActive ||
+                edits.straightenDegrees != 0f || edits.verticalPerspective != 0f ||
+                edits.horizontalPerspective != 0f || edits.frameColorMode.hasGateOverlay
+            ) return null
             return try {
                 if (sourceBitmap.isRecycled) return null
                 val matrix = android.graphics.Matrix()
@@ -957,6 +970,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var imageWidth: Int = 1
     private var imageHeight: Int = 1
 
+    private var previewWidth: Int = 1
+    private var previewHeight: Int = 1
     private var viewportWidth: Int = 1
     private var viewportHeight: Int = 1
 
@@ -1087,8 +1102,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        viewportWidth = max(1, width)
-        viewportHeight = max(1, height)
+        updatePreviewSize(width, height, width, height)
+    }
+
+    internal fun updatePreviewSize(viewWidth: Int, viewHeight: Int, drawableWidth: Int, drawableHeight: Int) {
+        previewWidth = max(1, viewWidth)
+        previewHeight = max(1, viewHeight)
+        viewportWidth = max(1, drawableWidth)
+        viewportHeight = max(1, drawableHeight)
         GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
     }
 
@@ -1144,8 +1165,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 frame = paramsSnapshot.galleryFrame
             )
             val (outerFitX, outerFitY) = GeometryMath.computeViewportQuadScaleForCanvas(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
+                viewportWidth = previewWidth,
+                viewportHeight = previewHeight,
                 canvasWidth = framedLayout.canvasWidth,
                 canvasHeight = framedLayout.canvasHeight
             )
@@ -1202,8 +1223,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             drawnOk
         } else {
             val (fitScaleX, fitScaleY) = GeometryMath.computeViewportQuadScale(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
+                viewportWidth = previewWidth,
+                viewportHeight = previewHeight,
                 imageWidth = imageWidth,
                 imageHeight = imageHeight,
                 quarterTurns = paramsSnapshot.quarterTurns,
@@ -1996,6 +2017,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         } else {
             null
         }
+        if (checkGlErrors && params.hasFisheyeActive && fisheyeResult == null) return false
         val effectiveSourceTexId = fisheyeResult?.first ?: sourceTextureId
         val effectiveSourceGen = fisheyeResult?.second ?: sourceTextureGeneration
 
@@ -2019,6 +2041,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         val compU = uComposite
         if (progComposite == 0 || compU == null) {
+            if (checkGlErrors) return false
             Log.w(TAG, "Composite shader unavailable; rolling back to clean passthrough frame")
             return drawPassthrough(
                 outputFboId, outputWidth, outputHeight,
@@ -2334,6 +2357,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         // =========================================================================
         // 3b. STARBURST PASS: Point-Source Peak Extraction + Multi-Pass Kawase Directional Streaks
         // =========================================================================
+        val needStarburst = params.starburst > 0.002f
         var effStarburst = params.starburst
         var starburstReady = false
         val starExt = uStarburstExtract
@@ -2467,6 +2491,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         } else if (effStarburst > 0.002f) {
             effStarburst = 0.0f
         }
+
+        if (checkGlErrors && ((needHalationPass && !halationReady) ||
+                (needBloomPass && !bloomReady) || (needStarburst && !starburstReady))
+        ) return false
 
         // =========================================================================
         // 4. FINAL PASS: Homography + Filter Grading + Halation + Bloom + Optical FX + Grain
@@ -3006,14 +3034,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         if (checkGlErrors) {
             val compError = drainGlErrors()
             if (compError != GLES30.GL_NO_ERROR) {
-                Log.e(TAG, "Composite shader GL error ($compError); falling back to clean passthrough")
-                return drawPassthrough(
-                    outputFboId, outputWidth, outputHeight,
-                    quadScaleX, quadScaleY, quadTransX, quadTransY,
-                    flipFinalY, homography, params,
-                    inputTextureId = effectiveSourceTexId,
-                    clearOutput = clearOutput
-                )
+                Log.e(TAG, "Composite shader GL error during offscreen rendering ($compError)")
+                return false
             }
         }
         return true

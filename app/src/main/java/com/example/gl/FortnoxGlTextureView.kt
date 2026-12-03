@@ -10,6 +10,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.Looper
+import android.os.Trace
 import android.util.Log
 import android.view.TextureView
 import com.example.FortnoxParams
@@ -98,7 +99,11 @@ class FortnoxGlTextureView(
             needsRender = true
         }
         if (needsRender) {
-            requestRender()
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                schedulePreviewFrame()
+            } else {
+                requestRender()
+            }
         }
         return needsRender
     }
@@ -119,6 +124,17 @@ class FortnoxGlTextureView(
         lastSyncedParams = params
         renderer.updateParams(params)
         requestRender()
+    }
+
+    private var previewFrameScheduled = false
+
+    private fun schedulePreviewFrame() {
+        if (previewFrameScheduled) return
+        previewFrameScheduled = true
+        postOnAnimation {
+            previewFrameScheduled = false
+            requestRender()
+        }
     }
 
     fun requestRender() {
@@ -237,6 +253,8 @@ class FortnoxGlTextureView(
         private var initializedProgramSurface = false
 
         override fun run() {
+            val drawableSize = IntArray(2)
+            var recheckDrawableSize = false
             try {
                 while (true) {
                     var currentSt: SurfaceTexture? = null
@@ -332,13 +350,28 @@ class FortnoxGlTextureView(
                         continue
                     }
 
-                    if (doSizeChanged) {
-                        renderer.onSurfaceChanged(null, w, h)
+                    if (doSizeChanged || recheckDrawableSize) {
+                        recheckDrawableSize = false
+                        val sizeKnown =
+                            EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_WIDTH, drawableSize, 0) &&
+                                EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_HEIGHT, drawableSize, 1)
+                        val drawableWidth = if (sizeKnown && drawableSize[0] > 0) drawableSize[0] else w
+                        val drawableHeight = if (sizeKnown && drawableSize[1] > 0) drawableSize[1] else h
+                        // A window surface can still report its previous buffer size until the next swap.
+                        renderer.updatePreviewSize(w, h, drawableWidth, drawableHeight)
+                        recheckDrawableSize = doSizeChanged && (drawableWidth != w || drawableHeight != h)
                     }
 
-                    renderer.onDrawFrame(null)
+                    Trace.beginSection("Fortnox GL draw")
+                    try {
+                        renderer.onDrawFrame(null)
+                    } finally {
+                        Trace.endSection()
+                    }
 
-                    if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
+                    if (EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
+                        if (recheckDrawableSize) requestRender()
+                    } else {
                         val swapErr = EGL14.eglGetError()
                         Log.w(TAG, "eglSwapBuffers failed: $swapErr")
                         if (swapErr == EGL14.EGL_CONTEXT_LOST) {
