@@ -332,6 +332,7 @@ object Lut3dEngine {
         filmLeakIntensity = 0.0f,
         dreamcorePrismIntensity = 0.0f,
         dreamcoreAuraIntensity = 0.0f,
+        sky = com.example.SkyRecolorParams(),
         risographPrint = 0.0f,
         zineCopyPrint = 0.0f,
         lithoPrint = 0.0f,

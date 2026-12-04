@@ -514,6 +514,9 @@ object FortnoxShaders {
         uniform vec4 uSilkNet;              // (veilIntensity, netGridDiffraction, warmth -1..1, 0.0)
         uniform vec4 uCcdFlash;             // (flashIntensity, verticalCcdSmear, flashTone -1..1, 0.0)
         uniform vec4 uFilmLeak;             // (intensity, angleRad, softnessEff 0.05..1.0, paletteCode 0..4)
+        uniform vec4 uSkySettings;         // (strength, lower edge, source mode, unused)
+        uniform vec3 uSkyDark;
+        uniform vec3 uSkyBright;
         uniform vec4 uDreamcoreOptics;      // (prismIntensity, prismAngleRad, auraIntensity, auraStyle 0..2)
         uniform vec4 uRainyGlass;           // (intensity, clearCenter 0..1, lightGlow 0..1, tone 0..2)
         uniform vec4 uLiquidChrome;         // (intensity, scale 0..1, metalness 0..1, style 0..3)
@@ -676,6 +679,75 @@ object FortnoxShaders {
 
         vec2 uprightToTightSourceUv(vec2 uPos) {
             return clamp(uprightToSourceUv(uPos), vec2(0.001), vec2(0.999));
+        }
+
+        float skyTone(vec3 color) {
+            return dot(color, vec3(0.2126, 0.7152, 0.0722));
+        }
+
+        float skySourceConfidence(vec3 color, int mode) {
+            float light = skyTone(color);
+            float spread = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
+            float neutral = 1.0 - smoothstep(0.045, 0.20, spread);
+            float blue = smoothstep(0.01, 0.20, color.b - color.r)
+                       * smoothstep(-0.065, 0.08, color.b - color.g)
+                       * smoothstep(0.10, 0.32, light);
+            float clouds = neutral * smoothstep(0.24, 0.56, light);
+            float warm = smoothstep(0.055, 0.24, color.r - color.b)
+                       * smoothstep(-0.035, 0.14, color.r - color.g)
+                       * smoothstep(0.18, 0.42, light);
+            float pink = smoothstep(0.025, 0.19, min(color.r, color.b) - color.g)
+                       * smoothstep(0.13, 0.39, light);
+            float twilight = smoothstep(0.004, 0.12, color.b - min(color.r, color.g))
+                           * smoothstep(-0.02, 0.065, color.b - color.g)
+                           * smoothstep(0.035, 0.15, light);
+            if (mode == 1) return max(blue, clouds * 0.48);
+            if (mode == 2) return max(clouds, blue * 0.45);
+            if (mode == 3) return max(max(warm, pink), max(blue, clouds) * 0.72);
+            if (mode == 4) return max(twilight, max(warm, clouds) * 0.62);
+            return max(max(blue, clouds), max(max(warm, pink), twilight));
+        }
+
+        float skyMask(vec2 frameUv, vec3 source, int mode, float lowerEdge) {
+            float feather = mode == 5 ? 0.05 : 0.035;
+            float region = 1.0 - smoothstep(lowerEdge - feather, lowerEdge, frameUv.y);
+            if (region <= 0.001 || mode == 5) return region;
+
+            float local = skySourceConfidence(source, mode);
+            if (local < 0.015) return 0.0;
+
+            // Sample toward the top of the photo. A non-sky or hard step in the column
+            // reduces the mask for reflections and objects below the skyline.
+            float blocked = 0.0;
+            vec3 previous = source;
+            for (int i = 1; i <= 5; i++) {
+                float tapY = mix(frameUv.y, 0.015, float(i) / 5.0);
+                vec2 uv = applyHomography(vec2(frameUv.x, tapY));
+                if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
+                    vec3 tap = texture(uBaseTexture, uv).rgb;
+                    float stepSize = abs(skyTone(previous) - skyTone(tap));
+                    float hit = (1.0 - smoothstep(0.04, 0.33, skySourceConfidence(tap, mode)));
+                    blocked = max(blocked, hit * (0.90 + 0.10 * smoothstep(0.065, 0.26, stepSize)));
+                    previous = tap;
+                }
+            }
+            return region * smoothstep(0.03, 0.77, local) * (1.0 - blocked);
+        }
+
+        vec3 recolorSky(vec3 graded, vec3 source, vec2 frameUv) {
+            int mode = int(uSkySettings.z + 0.5);
+            float mask = skyMask(frameUv, source, mode, uSkySettings.y);
+            if (mask < 0.001) return graded;
+
+            float luminance = skyTone(graded);
+            float value = max(luminance, max(graded.r, max(graded.g, graded.b)) * 0.72);
+            vec3 tinted = mix(uSkyDark, uSkyBright, smoothstep(0.03, 0.69, value));
+            tinted *= mix(0.36, 1.0, smoothstep(0.0, 0.30, value));
+            // Keep texture and bright cloud detail through the color ramp.
+            float highlight = smoothstep(0.54, 1.0, luminance);
+            vec3 lit = mix(tinted, mix(uSkyBright, vec3(1.0), 0.88), highlight * 0.93);
+            lit += vec3((luminance - 0.5) * 0.12);
+            return mix(graded, clamp(lit, 0.0, 1.0), uSkySettings.x * mask);
         }
 
         float evalSpline5(float x, float y0, float y1, float y2, float y3, float y4) {
@@ -5020,6 +5092,10 @@ object FortnoxShaders {
                 float boost = filterScale - 1.0;
                 vec3 extra = graded + (graded - baseColor) * (boost * 0.45);
                 graded = applyAnalogToneProtection(extra, baseColor, max(0.34, uFilmRollOff), 1.0);
+            }
+
+            if (uSkySettings.x > 0.002) {
+                graded = recolorSky(graded, rawOriginalColor, frameUv);
             }
 
             // 2.12 Local Midtone Micro-Contrast / Clarity (Structure)
