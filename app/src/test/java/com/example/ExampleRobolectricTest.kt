@@ -6918,6 +6918,23 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun skyPresets_coverTheFullFrameUntilTheBoundaryIsSetManually() {
+        val viewModel = FortnoxViewModel()
+        val mint = viewModel.presets.single { it.id == "sky_mint_sunset" }
+        viewModel.applyPreset(mint)
+        assertEquals(SkySource.AUTO, viewModel.uiState.value.params.sky.source)
+        assertEquals(1f, viewModel.uiState.value.params.sky.lowerEdge, 1e-5f)
+        viewModel.selectSkySource(SkySource.UPPER_FRAME)
+        assertEquals(0.68f, viewModel.uiState.value.params.sky.lowerEdge, 1e-5f)
+        viewModel.updateSkyLowerEdge(1f)
+        viewModel.selectSkySource(SkySource.UPPER_FRAME)
+        assertEquals(1f, viewModel.uiState.value.params.sky.lowerEdge, 1e-5f)
+        viewModel.updateSkyLowerEdge(0.43f)
+        viewModel.selectSkySource(SkySource.BLUE)
+        assertEquals(0.43f, viewModel.uiState.value.params.sky.lowerEdge, 1e-5f)
+    }
+
+    @Test
     fun skyInspector_selectsSourceAndPalette() {
         val viewModel = FortnoxViewModel()
         composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(viewModel) } }

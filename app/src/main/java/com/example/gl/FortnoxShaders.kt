@@ -687,6 +687,13 @@ object FortnoxShaders {
             return dot(color, vec3(0.2126, 0.7152, 0.0722));
         }
 
+        // Shared with the Scarlet Zenith profile. Sky-colored reflections use the same chroma gate.
+        float zenithBlueMask(vec3 color, float light) {
+            return smoothstep(0.045, 0.23, color.b - color.r)
+                 * smoothstep(-0.02, 0.11, color.b - color.g)
+                 * smoothstep(0.11, 0.43, light);
+        }
+
         float skySourceConfidence(vec3 color, int mode) {
             float light = skyTone(color);
             float spread = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
@@ -703,7 +710,6 @@ object FortnoxShaders {
             float twilight = smoothstep(0.004, 0.12, color.b - min(color.r, color.g))
                            * smoothstep(-0.02, 0.065, color.b - color.g)
                            * smoothstep(0.035, 0.15, light);
-            if (mode == 1) return max(blue, clouds * 0.76);
             if (mode == 2) return max(neutral * smoothstep(0.13, 0.40, light), blue * 0.72);
             if (mode == 3) return max(max(warm, pink), max(blue, clouds) * 0.82);
             if (mode == 4) return max(twilight, max(warm, clouds) * 0.75);
@@ -744,14 +750,49 @@ object FortnoxShaders {
             return confidence;
         }
 
+        float autoBlueScene() {
+            // Two separated top samples keep a single blue object from choosing the scene mode.
+            float strongest = 0.0;
+            float second = 0.0;
+            for (int i = 0; i < 6; i++) {
+                vec2 pos = vec2(0.10 + float(i % 3) * 0.40, i < 3 ? 0.055 : 0.18);
+                vec2 uv = applyHomography(pos);
+                if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
+                vec3 sampleColor = texture(uBaseTexture, uv).rgb;
+                float score = zenithBlueMask(sampleColor, skyTone(sampleColor));
+                second = max(second, min(strongest, score));
+                strongest = max(strongest, score);
+            }
+            return smoothstep(0.40, 0.70, second);
+        }
+
         float skyMask(vec2 frameUv, vec3 source, int mode, float lowerEdge) {
             float feather = mode == 5 ? 0.05 : 0.035;
-            float region = 1.0 - smoothstep(lowerEdge - feather, lowerEdge, frameUv.y);
+            float region = lowerEdge >= 0.999
+                ? 1.0
+                : 1.0 - smoothstep(lowerEdge - feather, lowerEdge, frameUv.y);
             if (region <= 0.001 || mode == 5) return region;
 
+            float blue = zenithBlueMask(source, skyTone(source));
+            if (mode == 1) return region * blue;
+
             float protection = clamp(uSkyEdgeProtection, 0.0, 1.0);
+            // In Auto and Sunset, confident blue does not need a clear path back to the top.
+            // Reserve the spatial check for ambiguous colors and stronger object protection.
+            float chromaPriority = 1.0 - smoothstep(0.65, 1.0, protection);
+            float spectral = (mode == 0 || mode == 3) ? blue * chromaPriority : 0.0;
+            if (spectral > 0.995) return region * spectral;
+
+            // In an Auto scene with open blue sky, keep warm and neutral cloud texture out
+            // of the ray mask. Otherwise small gaps between rays can show as streaks.
+            float spatialWeight = 1.0;
+            if (mode == 0 && chromaPriority > 0.001) {
+                spatialWeight -= autoBlueScene() * chromaPriority;
+            }
+            if (spatialWeight < 0.005) return region * spectral;
+
             float local = skySourceConfidence(source, mode);
-            if (local < 0.015) return 0.0;
+            if (local < 0.015) return region * spectral;
 
             // Let the mask find open sky to either side of branches and towers.
             float connected = skyPathConfidence(frameUv, source, mode, 0.0);
@@ -762,7 +803,7 @@ object FortnoxShaders {
             }
             float allowed = smoothstep(mix(0.015, 0.40, protection), mix(0.56, 0.86, protection), connected);
             float localMask = smoothstep(mix(0.015, 0.14, protection), 0.69, local);
-            return region * localMask * allowed;
+            return region * max(spectral, localMask * allowed * spatialWeight);
         }
 
         vec3 recolorSky(vec3 graded, vec3 source, vec2 frameUv) {
@@ -4925,9 +4966,7 @@ object FortnoxShaders {
                 } else if (uSpectralProfile == 72) {
                     // False color: blue/cyan sky, green foliage and warm bark get separate mappings.
                     // Chroma gates leave neutral pixels and white clouds outside the remapping.
-                    float sky = smoothstep(0.045, 0.23, graded.b - graded.r)
-                              * smoothstep(-0.02, 0.11, graded.b - graded.g)
-                              * smoothstep(0.11, 0.43, spLum);
+                    float sky = zenithBlueMask(graded, spLum);
                     float foliage = smoothstep(0.017, 0.15, graded.g - graded.r)
                                   * smoothstep(0.025, 0.18, graded.g - graded.b);
                     float bark = smoothstep(0.035, 0.21, graded.r - graded.b)

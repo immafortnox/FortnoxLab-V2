@@ -2861,7 +2861,7 @@ class FortnoxViewModel : ViewModel() {
                         intensity = o.optDouble("skyIntensity", 0.0).toFloat().coerceIn(0f, 1f),
                         source = SkySource.entries.firstOrNull { it.name == o.optString("skySource") } ?: SkySource.AUTO,
                         palette = SkyPalette.entries.firstOrNull { it.name == o.optString("skyPalette") } ?: SkyPalette.SCARLET,
-                        lowerEdge = o.optDouble("skyLowerEdge", 0.68).toFloat().coerceIn(0.1f, 1f),
+                        lowerEdge = o.optDouble("skyLowerEdge", 1.0).toFloat().coerceIn(0.1f, 1f),
                         edgeProtection = o.optDouble("skyEdgeProtection", 0.65).toFloat().coerceIn(0f, 1f)
                     ),
                     risographPrint = o.optDouble("risographPrint", 0.0).toFloat(),
@@ -6803,8 +6803,17 @@ class FortnoxViewModel : ViewModel() {
         copy(sky = sky.copy(intensity = value.coerceIn(0f, 1f)))
     }
 
-    fun selectSkySource(source: SkySource) = updateOpticalParams(null, "skySource") {
-        copy(sky = sky.copy(source = source))
+    fun selectSkySource(source: SkySource) {
+        val currentSky = _uiState.value.params.sky
+        if (source == currentSky.source) return
+        // Initialize manual mode with a visible boundary when the automatic mask covers the full frame.
+        if (source == SkySource.UPPER_FRAME && currentSky.lowerEdge == 1f) {
+            updateOpticalParams(null, "skySource", "skyLowerEdge") {
+                copy(sky = sky.copy(source = source, lowerEdge = 0.68f))
+            }
+        } else {
+            updateOpticalParams(null, "skySource") { copy(sky = sky.copy(source = source)) }
+        }
     }
 
     fun selectSkyPalette(palette: SkyPalette) {

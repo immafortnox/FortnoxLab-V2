@@ -85,7 +85,13 @@ internal fun SkyEffectInspector(params: FortnoxParams, viewModel: FortnoxViewMod
             hostView = hostView,
             onValueChange = viewModel::updateSkyLowerEdge
         )
-        if (sky.source != SkySource.UPPER_FRAME) {
+        if (sky.source == SkySource.BLUE) {
+            Text(
+                "Перекрашиваются голубые участки и отражения.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+        } else if (sky.source != SkySource.UPPER_FRAME) {
             StudioParameterSlider(
                 label = "Защита объектов",
                 value = sky.edgeProtection,
