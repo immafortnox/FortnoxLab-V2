@@ -521,7 +521,6 @@ internal fun PresetArchiveSheetDialog(
         buildList {
             add(PresetCategory.ALL)
             if (userRecipes.isNotEmpty()) add(PresetCategory.RECIPES)
-            add(PresetCategory.REFERENCES)
             add(PresetCategory.SLIDE_COLOR)
             add(PresetCategory.CINE_FILM)
             add(PresetCategory.EXPERIMENTAL)

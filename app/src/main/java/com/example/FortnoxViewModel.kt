@@ -1659,7 +1659,7 @@ enum class SpectrumSubTag(val label: String) {
             "infrared_gold_720nm", "ultraviolet_moon_ir", "aurora_borealis_ir", "thermal_neon_flame",
             "crimson_cyan_garden", "crimson_dusk_canopy", "chartreuse_sunset_stairs",
             "solaris_copper_teal", "acid_cross_cyan", "opal_jade_alchemy", "crimson_ir_sakura",
-            "scarlet_garden_bicycle"
+            "scarlet_garden_bicycle", "reference_vermilion_canopy"
         )
         private val Y2K_IDS = setOf(
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
@@ -1689,7 +1689,8 @@ enum class SpectrumSubTag(val label: String) {
             "copper_icm_dusk", "daylight_caustic_emerald", "fjord_prismatic_chrome",
             "vermilion_indigo_fisheye", "amber_cyber_chrome", "aurora_prism_refraction",
             "editorial_acid_chrome", "editorial_opal_sparkles", "macro_strobe_fuchsia",
-            "fluted_gallery_glass", "airy_corona_night"
+            "fluted_gallery_glass", "airy_corona_night",
+            "reference_cobalt_grove", "reference_neon_snow"
         )
         private val ART_IDS = setOf(
             "punk_zine_xerox", "sun_cyanotype_art", "editorial_gloss_98",
@@ -1749,7 +1750,6 @@ enum class PresetCategory(val label: String) {
     ALL("Все"),
     FAVORITES("Избранное"),
     RECIPES("Мои пресеты"),
-    REFERENCES("Референсы"),
     SLIDE_COLOR("Плёнка"),
     CINE_FILM("Киноплёнка"),
     EXPERIMENTAL("Спектр")
