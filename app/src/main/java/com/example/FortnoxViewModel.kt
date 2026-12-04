@@ -817,7 +817,7 @@ data class FortnoxParams(
     val vhsLineJitter: Float = 0.0f,        // [0.00 .. 1.00] 0.5–2px scanline sync wobble + interlaced softness
     val vhsTapeFloor: Float = 0.0f,         // [0.00 .. 1.00] Tape black floor pedestal lift + CCD highlight knee
     val vhsFloorTint: Float = 0.0f,         // [-1.00 .. +1.00] Tape floor tint (-1 cool blue-green, 0 grey, +1 warm)
-    val spectralProfile: Int = 0,           // 0 = Off; 1..31 = dedicated calibrated reference & Dreamcore spectral profiles
+    val spectralProfile: Int = 0,           // 0 = Off; positive values select a calibrated spectral profile
     val offsetPrintScreen: Float = 0.0f,    // [0.00 .. 1.00] Editorial diagonal CMYK offset halftone print screen
     val edgeGlowIntensity: Float = 0.0f,    // [0.00 .. 1.00] Spectral contour edge corona / dual-neon rim glow
     val edgeGlowStyle: Int = 0,             // 0 = Off; 1 = Phosphor; 2 = Harbor; 3 = Ruby Rim; 4 = Prism Opal
@@ -1745,17 +1745,11 @@ enum class CurveChannel(val label: String, val colorHex: Long) {
     BLUE("Синий", 0xFF0A84FF)
 }
 
-/**
- * Clean, unified preset & filter categories:
- * 15 curated stocks in each of the 3 analog sections:
- * - SLIDE_COLOR ("Плёнка")
- * - CINE_FILM ("Киноплёнка")
- * - EXPERIMENTAL ("Спектр")
- */
 enum class PresetCategory(val label: String) {
     ALL("Все"),
     FAVORITES("Избранное"),
     RECIPES("Мои пресеты"),
+    REFERENCES("Референсы"),
     SLIDE_COLOR("Плёнка"),
     CINE_FILM("Киноплёнка"),
     EXPERIMENTAL("Спектр")

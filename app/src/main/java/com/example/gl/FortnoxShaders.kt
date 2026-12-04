@@ -496,7 +496,7 @@ object FortnoxShaders {
         uniform float uDyeTransfer;
         uniform vec4 uVhsSignal;            // (chromaSmear, lumaSharpen, lineJitter, reserved)
         uniform vec3 uVhsTape;              // (chromaNoise, tapeFloor, floorTint)
-        uniform int uSpectralProfile;       // 0=Off; 1..31=calibrated reference spectral profiles
+        uniform int uSpectralProfile;       // 0=Off; positive values select a calibrated spectral profile
         uniform vec4 uEditorialOptics;      // (offsetPrintScreen, edgeGlowIntensity, edgeGlowStyle, verticalPrismFlare)
         uniform vec4 uLabPrintExtra;        // (risographPrint, sabattierSolarize, platinumPrint, risographPalette)
         uniform vec4 uAnalogPrint;          // (zineCopyPrint, lithoCyanotypePrint, printScale, printShiftContrast)
@@ -4767,12 +4767,70 @@ object FortnoxShaders {
 
                     vec3 lumMod67 = pal67 * (0.46 + 0.68 * pow(tLum67, 0.66));
                     spOut = mix(graded, clamp(mix(pal67, lumMod67, 0.36), vec3(0.0), vec3(1.0)), 0.88);
+                } else if (uSpectralProfile == 68) {
+                    // Rooftop daylight: selective blue sky, peach skin, and cool concrete shadows.
+                    float sky = smoothstep(0.04, 0.27, graded.b - graded.r)
+                              * smoothstep(0.01, 0.22, graded.b - graded.g);
+                    float skin = smoothstep(0.03, 0.24, graded.r - graded.b)
+                               * smoothstep(0.06, 0.30, graded.g)
+                               * smoothstep(0.02, 0.17, graded.g - graded.b);
+                    spOut += vec3(-0.037, 0.005, 0.065) * sky;
+                    spOut += vec3(0.043, 0.019, -0.014) * skin * (1.0 - spHi * 0.7);
+                    spOut += vec3(-0.016, 0.015, 0.038) * spSh * (1.0 - skin);
+                } else if (uSpectralProfile == 69) {
+                    // Blue-hour monochrome: a dark navy toe, cobalt midtones and cyan-white peaks.
+                    float light = clamp(mix(spLum, graded.b, 0.19), 0.0, 1.0);
+                    vec3 cobalt = vec3(0.021, 0.23, 0.88);
+                    spOut = mix(vec3(0.004, 0.011, 0.047), cobalt, smoothstep(0.025, 0.59, light));
+                    spOut = mix(spOut, vec3(0.83, 0.98, 1.0), smoothstep(0.52, 0.98, light));
+                } else if (uSpectralProfile == 70) {
+                    // Twilight veranda: preserve green grass while warming wood and orange leaves.
+                    float amber = smoothstep(0.025, 0.23, graded.r - graded.b)
+                                * smoothstep(-0.035, 0.16, graded.r - graded.g);
+                    float indigo = smoothstep(0.015, 0.17, graded.b - graded.r);
+                    spOut = mix(graded, vec3(spLum), 0.14);
+                    spOut += vec3(0.12, -0.021, -0.043) * amber * (1.0 - 0.4 * spHi);
+                    spOut += vec3(0.016, -0.032, 0.056) * indigo;
+                    spOut += vec3(0.023, 0.009, 0.017) * spSh;
+                } else if (uSpectralProfile == 71) {
+                    // Neon snow: cool lights retain their hue while dark neutrals take on a bronze cast.
+                    float cool = smoothstep(0.021, 0.24, graded.b - graded.r);
+                    float pink = smoothstep(0.025, 0.22, min(graded.r, graded.b) - graded.g);
+                    float bronze = spSh * (1.0 - max(cool, pink));
+                    spOut += vec3(-0.053, 0.017, 0.14) * cool;
+                    spOut += vec3(0.098, -0.034, 0.10) * pink;
+                    spOut += vec3(0.095, 0.045, -0.008) * bronze;
+                } else if (uSpectralProfile == 72) {
+                    // False color: blue/cyan sky, green foliage and warm bark get separate mappings.
+                    // Chroma gates leave neutral pixels and white clouds outside the remapping.
+                    float sky = smoothstep(0.045, 0.23, graded.b - graded.r)
+                              * smoothstep(-0.02, 0.11, graded.b - graded.g)
+                              * smoothstep(0.11, 0.43, spLum);
+                    float foliage = smoothstep(0.017, 0.15, graded.g - graded.r)
+                                  * smoothstep(0.025, 0.18, graded.g - graded.b);
+                    float bark = smoothstep(0.035, 0.21, graded.r - graded.b)
+                               * smoothstep(0.028, 0.17, graded.r - graded.g);
+                    vec3 scarlet = mix(vec3(0.76, 0.047, 0.026), vec3(1.0, 0.16, 0.077),
+                                       smoothstep(0.18, 0.77, spLum));
+                    vec3 cobalt = mix(vec3(0.03, 0.046, 0.13), vec3(0.31, 0.42, 0.82), pow(spLum, 0.92));
+                    vec3 rose = mix(vec3(0.28, 0.084, 0.115), vec3(0.87, 0.39, 0.46), spLum);
+                    spOut = mix(graded, rose, bark * 0.89);
+                    spOut = mix(spOut, cobalt, foliage);
+                    spOut = mix(spOut, scarlet, sky);
+                } else if (uSpectralProfile == 73) {
+                    // Night traffic: green-black pavement and colored practicals with neutral lamp cores.
+                    float amber = smoothstep(0.035, 0.32, graded.r - graded.b) * smoothstep(0.20, 0.72, spMax);
+                    float teal = smoothstep(0.025, 0.24, graded.g - graded.r) * smoothstep(0.17, 0.62, spMax);
+                    spOut *= mix(vec3(0.74, 0.92, 0.83), vec3(1.0), smoothstep(0.04, 0.55, spLum));
+                    spOut += vec3(0.11, 0.037, -0.025) * amber * (1.0 - spHi);
+                    spOut += vec3(-0.028, 0.08, 0.031) * teal * (1.0 - spHi);
                 }
 
                 bool isPosterRampProfile = (uSpectralProfile == 25 || uSpectralProfile == 29 || uSpectralProfile == 30 ||
                     uSpectralProfile == 33 || uSpectralProfile == 35 || uSpectralProfile == 36 || uSpectralProfile == 37 ||
                     uSpectralProfile == 39 || uSpectralProfile == 43 || uSpectralProfile == 45 || uSpectralProfile == 46 ||
-                    uSpectralProfile == 64 || uSpectralProfile == 66 || uSpectralProfile == 67);
+                    uSpectralProfile == 64 || uSpectralProfile == 66 || uSpectralProfile == 67 ||
+                    uSpectralProfile == 69 || uSpectralProfile == 72);
                 float spPreserve = isPosterRampProfile
                     ? 0.12
                     : ((uSpectralProfile == 4 || uSpectralProfile == 5 || uSpectralProfile == 7 || uSpectralProfile == 65)

@@ -3,7 +3,7 @@ package com.example
 object FortnoxPresetCatalog {
     val presets: List<FilmPreset> = (
         buildPresetsPart1() + buildPresetsPart2() + buildPresetsPart3()
-    ).map { calibratePhotochemicalBenchmark(it) }
+    ).map { calibratePhotochemicalBenchmark(it) } + buildReferencePresets()
 
     private fun buildPresetsPart1(): List<FilmPreset> = listOf(
         FilmPreset(
