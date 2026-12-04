@@ -514,11 +514,6 @@ object FortnoxShaders {
         uniform vec4 uSilkNet;              // (veilIntensity, netGridDiffraction, warmth -1..1, 0.0)
         uniform vec4 uCcdFlash;             // (flashIntensity, verticalCcdSmear, flashTone -1..1, 0.0)
         uniform vec4 uFilmLeak;             // (intensity, angleRad, softnessEff 0.05..1.0, paletteCode 0..4)
-        uniform vec4 uSkySettings;         // (strength, lower edge, source mode, gradient stop count)
-        uniform vec3 uSkyDark;
-        uniform vec3 uSkyBright;
-        uniform vec3 uSkyHeightRamp[7];
-        uniform float uSkyEdgeProtection;
         uniform vec4 uDreamcoreOptics;      // (prismIntensity, prismAngleRad, auraIntensity, auraStyle 0..2)
         uniform vec4 uRainyGlass;           // (intensity, clearCenter 0..1, lightGlow 0..1, tone 0..2)
         uniform vec4 uLiquidChrome;         // (intensity, scale 0..1, metalness 0..1, style 0..3)
@@ -683,155 +678,10 @@ object FortnoxShaders {
             return clamp(uprightToSourceUv(uPos), vec2(0.001), vec2(0.999));
         }
 
-        float skyTone(vec3 color) {
-            return dot(color, vec3(0.2126, 0.7152, 0.0722));
-        }
-
-        // Shared with the Scarlet Zenith profile. Sky-colored reflections use the same chroma gate.
-        float zenithBlueMask(vec3 color, float light) {
+        float clearBlueWeight(vec3 color, float luminance) {
             return smoothstep(0.045, 0.23, color.b - color.r)
                  * smoothstep(-0.02, 0.11, color.b - color.g)
-                 * smoothstep(0.11, 0.43, light);
-        }
-
-        float skySourceConfidence(vec3 color, int mode) {
-            float light = skyTone(color);
-            float spread = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
-            float neutral = 1.0 - smoothstep(0.045, 0.20, spread);
-            float blue = smoothstep(0.01, 0.20, color.b - color.r)
-                       * smoothstep(-0.065, 0.08, color.b - color.g)
-                       * smoothstep(0.10, 0.32, light);
-            float clouds = neutral * smoothstep(0.24, 0.56, light);
-            float warm = smoothstep(0.055, 0.24, color.r - color.b)
-                       * smoothstep(-0.035, 0.14, color.r - color.g)
-                       * smoothstep(0.18, 0.42, light);
-            float pink = smoothstep(0.025, 0.19, min(color.r, color.b) - color.g)
-                       * smoothstep(0.13, 0.39, light);
-            float twilight = smoothstep(0.004, 0.12, color.b - min(color.r, color.g))
-                           * smoothstep(-0.02, 0.065, color.b - color.g)
-                           * smoothstep(0.035, 0.15, light);
-            if (mode == 2) return max(neutral * smoothstep(0.13, 0.40, light), blue * 0.72);
-            if (mode == 3) return max(max(warm, pink), max(blue, clouds) * 0.82);
-            if (mode == 4) return max(twilight, max(warm, clouds) * 0.75);
-            return max(max(blue, clouds), max(max(warm, pink), twilight));
-        }
-
-        // Bright near-neutral clouds can be surrounded by a contrasting blue sky.
-        float brightCloudConfidence(vec3 color) {
-            float spread = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
-            return smoothstep(0.60, 0.85, skyTone(color)) * (1.0 - smoothstep(0.06, 0.20, spread));
-        }
-
-        float skyPathConfidence(vec2 pos, vec3 source, int mode, float slope) {
-            float confidence = 1.0;
-            vec3 previous = source;
-            float previousSky = skySourceConfidence(source, mode);
-            for (int i = 1; i <= 7; i++) {
-                float t = pow(float(i) / 7.0, 1.45);
-                float rise = max(0.0, pos.y - 0.012) * t;
-                vec2 tapPos = vec2(pos.x + slope * rise, pos.y - rise);
-                if (tapPos.x < 0.0 || tapPos.x > 1.0) return 0.0;
-
-                vec2 uv = applyHomography(tapPos);
-                if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
-                vec3 tap = texture(uBaseTexture, uv).rgb;
-                float tapSky = skySourceConfidence(tap, mode);
-                float nonSky = 1.0 - smoothstep(0.06, 0.36, tapSky);
-                vec3 delta = abs(previous - tap);
-                float edge = smoothstep(0.18, 0.36, max(delta.r, max(delta.g, delta.b)));
-                float cloudPair = max(brightCloudConfidence(previous), brightCloudConfidence(tap))
-                                * smoothstep(0.35, 0.68, min(previousSky, tapSky));
-                float barrier = max(nonSky * 0.94, edge * (1.0 - 0.78 * cloudPair));
-                confidence = min(confidence, 1.0 - barrier);
-                if (confidence < 0.025) break;
-                previous = tap;
-                previousSky = tapSky;
-            }
-            return confidence;
-        }
-
-        float autoBlueScene() {
-            // Two separated top samples keep a single blue object from choosing the scene mode.
-            float strongest = 0.0;
-            float second = 0.0;
-            for (int i = 0; i < 6; i++) {
-                vec2 pos = vec2(0.10 + float(i % 3) * 0.40, i < 3 ? 0.055 : 0.18);
-                vec2 uv = applyHomography(pos);
-                if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
-                vec3 sampleColor = texture(uBaseTexture, uv).rgb;
-                float score = zenithBlueMask(sampleColor, skyTone(sampleColor));
-                second = max(second, min(strongest, score));
-                strongest = max(strongest, score);
-            }
-            return smoothstep(0.40, 0.70, second);
-        }
-
-        float skyMask(vec2 frameUv, vec3 source, int mode, float lowerEdge) {
-            float feather = mode == 5 ? 0.05 : 0.035;
-            float region = lowerEdge >= 0.999
-                ? 1.0
-                : 1.0 - smoothstep(lowerEdge - feather, lowerEdge, frameUv.y);
-            if (region <= 0.001 || mode == 5) return region;
-
-            float blue = zenithBlueMask(source, skyTone(source));
-            if (mode == 1) return region * blue;
-
-            float protection = clamp(uSkyEdgeProtection, 0.0, 1.0);
-            // In Auto and Sunset, confident blue does not need a clear path back to the top.
-            // Reserve the spatial check for ambiguous colors and stronger object protection.
-            float chromaPriority = 1.0 - smoothstep(0.65, 1.0, protection);
-            float spectral = (mode == 0 || mode == 3) ? blue * chromaPriority : 0.0;
-            if (spectral > 0.995) return region * spectral;
-
-            // In an Auto scene with open blue sky, keep warm and neutral cloud texture out
-            // of the ray mask. Otherwise small gaps between rays can show as streaks.
-            float spatialWeight = 1.0;
-            if (mode == 0 && chromaPriority > 0.001) {
-                spatialWeight -= autoBlueScene() * chromaPriority;
-            }
-            if (spatialWeight < 0.005) return region * spectral;
-
-            float local = skySourceConfidence(source, mode);
-            if (local < 0.015) return region * spectral;
-
-            // Let the mask find open sky to either side of branches and towers.
-            float connected = skyPathConfidence(frameUv, source, mode, 0.0);
-            if (connected < 0.86) {
-                float left = skyPathConfidence(frameUv, source, mode, -0.78);
-                float right = skyPathConfidence(frameUv, source, mode, 0.78);
-                connected = max(connected, max(left, right) * 0.98);
-            }
-            float allowed = smoothstep(mix(0.015, 0.40, protection), mix(0.56, 0.86, protection), connected);
-            float localMask = smoothstep(mix(0.015, 0.14, protection), 0.69, local);
-            return region * max(spectral, localMask * allowed * spatialWeight);
-        }
-
-        vec3 recolorSky(vec3 graded, vec3 source, vec2 frameUv) {
-            int mode = int(uSkySettings.z + 0.5);
-            float mask = skyMask(frameUv, source, mode, uSkySettings.y);
-            if (mask < 0.001) return graded;
-
-            float luminance = skyTone(graded);
-            float value = max(luminance, max(graded.r, max(graded.g, graded.b)) * 0.72);
-            float highlight = smoothstep(0.54, 1.0, luminance);
-            vec3 lit;
-            int stopCount = int(uSkySettings.w + 0.5);
-            if (stopCount >= 3) {
-                // Anchor the gradient to the same lower edge as the mask.
-                int lastStop = min(stopCount, 7) - 1;
-                float location = clamp(frameUv.y / uSkySettings.y, 0.0, 1.0) * float(lastStop);
-                int first = min(int(location), lastStop - 1);
-                vec3 hue = mix(uSkyHeightRamp[first], uSkyHeightRamp[first + 1], location - float(first));
-                vec3 shaded = hue * mix(0.34, 1.0, smoothstep(0.0, 0.63, value));
-                // Lift highlights without washing out the gradient on overcast skies.
-                lit = mix(shaded, mix(hue, vec3(1.0), 0.65), highlight * 0.78);
-            } else {
-                vec3 tinted = mix(uSkyDark, uSkyBright, smoothstep(0.03, 0.69, value));
-                tinted *= mix(0.36, 1.0, smoothstep(0.0, 0.30, value));
-                lit = mix(tinted, mix(uSkyBright, vec3(1.0), 0.88), highlight * 0.93);
-            }
-            lit += vec3((luminance - 0.5) * 0.12);
-            return mix(graded, clamp(lit, 0.0, 1.0), uSkySettings.x * mask);
+                 * smoothstep(0.11, 0.43, luminance);
         }
 
         float evalSpline5(float x, float y0, float y1, float y2, float y3, float y4) {
@@ -1087,13 +937,6 @@ object FortnoxShaders {
             vec2 normTexel = texel * resScale;
 
             vec3 rawOriginalColor = texture(uBaseTexture, safeUv).rgb;
-            if (uDiagnosticMode == 3) {
-                bool showOriginal = uSplitEnabled == 1 && (uSplitPosition >= 0.995 || vTexCoord.x < uSplitPosition);
-                float mask = skyMask(frameUv, rawOriginalColor, int(uSkySettings.z + 0.5), uSkySettings.y);
-                vec3 overlay = mix(rawOriginalColor * 0.56, mix(rawOriginalColor, vec3(1.0, 0.65, 0.24), 0.72), mask);
-                fragColor = vec4(showOriginal ? rawOriginalColor : overlay, 1.0);
-                return;
-            }
             vec3 baseColor = rawOriginalColor;
             vec2 stage1Uv = clampedUv;
             vec2 stage1FrameUv = uprightUv;
@@ -4966,7 +4809,7 @@ object FortnoxShaders {
                 } else if (uSpectralProfile == 72) {
                     // False color: blue/cyan sky, green foliage and warm bark get separate mappings.
                     // Chroma gates leave neutral pixels and white clouds outside the remapping.
-                    float sky = zenithBlueMask(graded, spLum);
+                    float sky = clearBlueWeight(graded, spLum);
                     float foliage = smoothstep(0.017, 0.15, graded.g - graded.r)
                                   * smoothstep(0.025, 0.18, graded.g - graded.b);
                     float bark = smoothstep(0.035, 0.21, graded.r - graded.b)
@@ -4985,13 +4828,46 @@ object FortnoxShaders {
                     spOut *= mix(vec3(0.74, 0.92, 0.83), vec3(1.0), smoothstep(0.04, 0.55, spLum));
                     spOut += vec3(0.11, 0.037, -0.025) * amber * (1.0 - spHi);
                     spOut += vec3(-0.028, 0.08, 0.031) * teal * (1.0 - spHi);
+                } else if (uSpectralProfile == 74) {
+                    // Sunlit blues to raspberry. Keep warm materials and neutral white clouds.
+                    float blue = clearBlueWeight(graded, spLum);
+                    vec3 raspberry = mix(vec3(0.30, 0.045, 0.23), vec3(1.0, 0.41, 0.69),
+                                         smoothstep(0.10, 0.83, spLum));
+                    spOut = mix(graded, raspberry, blue);
+                } else if (uSpectralProfile == 75) {
+                    // Near-neutral midtones to lilac, fading to the original at either end.
+                    float neutral = 1.0 - smoothstep(0.024, 0.11, spChroma);
+                    float cool = smoothstep(-0.045, 0.005, graded.b - graded.r);
+                    float middle = smoothstep(0.12, 0.33, spLum) * (1.0 - smoothstep(0.74, 0.94, spLum));
+                    vec3 lilac = mix(vec3(0.24, 0.17, 0.36), vec3(0.86, 0.75, 0.98), spLum);
+                    spOut = mix(graded, lilac, neutral * cool * middle * 0.84);
+                } else if (uSpectralProfile == 76) {
+                    // Saturated orange and red-lit clouds. Spare modest warm tones, deep reds and white.
+                    float saturation = spChroma / max(spMax, 0.001);
+                    float hot = smoothstep(0.24, 0.43, graded.r - graded.b)
+                              * smoothstep(0.045, 0.20, graded.r - graded.g)
+                              * smoothstep(0.29, 0.54, spLum)
+                              * smoothstep(0.50, 0.72, saturation);
+                    vec3 turquoise = mix(vec3(0.035, 0.37, 0.43), vec3(0.40, 1.0, 0.86),
+                                         smoothstep(0.24, 0.87, spLum));
+                    spOut = mix(graded, turquoise, hot);
+                } else if (uSpectralProfile == 77) {
+                    // Blue-hour indigo to copper. Leave black silhouettes and neutral lights.
+                    float indigo = smoothstep(0.045, 0.19, graded.b - graded.r)
+                                 * smoothstep(0.01, 0.10, graded.b - graded.g)
+                                 * smoothstep(0.045, 0.14, spLum)
+                                 * (1.0 - smoothstep(0.30, 0.52, spLum));
+                    vec3 copper = mix(vec3(0.22, 0.060, 0.076), vec3(0.93, 0.51, 0.28),
+                                      smoothstep(0.035, 0.52, spLum));
+                    spOut = mix(graded, copper, indigo);
                 }
 
                 bool isPosterRampProfile = (uSpectralProfile == 25 || uSpectralProfile == 29 || uSpectralProfile == 30 ||
                     uSpectralProfile == 33 || uSpectralProfile == 35 || uSpectralProfile == 36 || uSpectralProfile == 37 ||
                     uSpectralProfile == 39 || uSpectralProfile == 43 || uSpectralProfile == 45 || uSpectralProfile == 46 ||
                     uSpectralProfile == 64 || uSpectralProfile == 66 || uSpectralProfile == 67 ||
-                    uSpectralProfile == 69 || uSpectralProfile == 72);
+                    uSpectralProfile == 69 || uSpectralProfile == 72 ||
+                    uSpectralProfile == 74 || uSpectralProfile == 76 || uSpectralProfile == 77);
                 float spPreserve = isPosterRampProfile
                     ? 0.12
                     : ((uSpectralProfile == 4 || uSpectralProfile == 5 || uSpectralProfile == 7 || uSpectralProfile == 65)
@@ -5181,10 +5057,6 @@ object FortnoxShaders {
                 float boost = filterScale - 1.0;
                 vec3 extra = graded + (graded - baseColor) * (boost * 0.45);
                 graded = applyAnalogToneProtection(extra, baseColor, max(0.34, uFilmRollOff), 1.0);
-            }
-
-            if (uSkySettings.x > 0.002) {
-                graded = recolorSky(graded, rawOriginalColor, frameUv);
             }
 
             // 2.12 Local Midtone Micro-Contrast / Clarity (Structure)

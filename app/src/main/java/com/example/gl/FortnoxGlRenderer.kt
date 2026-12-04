@@ -1,7 +1,6 @@
 package com.example.gl
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -812,11 +811,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uCcdFlash = GLES30.glGetUniformLocation(prog, "uCcdFlash")
         val uFilmLeak = GLES30.glGetUniformLocation(prog, "uFilmLeak")
         val uDreamcoreOptics = GLES30.glGetUniformLocation(prog, "uDreamcoreOptics")
-        val uSkySettings = GLES30.glGetUniformLocation(prog, "uSkySettings")
-        val uSkyDark = GLES30.glGetUniformLocation(prog, "uSkyDark")
-        val uSkyBright = GLES30.glGetUniformLocation(prog, "uSkyBright")
-        val uSkyHeightRamp = GLES30.glGetUniformLocation(prog, "uSkyHeightRamp[0]")
-        val uSkyEdgeProtection = GLES30.glGetUniformLocation(prog, "uSkyEdgeProtection")
         val uRainyGlass = GLES30.glGetUniformLocation(prog, "uRainyGlass")
         val uLiquidChrome = GLES30.glGetUniformLocation(prog, "uLiquidChrome")
         val uAuraHalo = GLES30.glGetUniformLocation(prog, "uAuraHalo")
@@ -2750,20 +2744,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             (0.50f + params.filmLeakSoftness).coerceIn(0.05f, 1.0f),
             params.filmLeakPalette.shaderCode.toFloat()
         )
-        val sky = params.sky
-        val heightStops = if (sky.palette.isHeightGradient) sky.palette.swatchColors.size else 0
-        GLES30.glUniform4f(compU.uSkySettings, sky.intensity, sky.lowerEdge, sky.source.shaderCode.toFloat(), heightStops.toFloat())
-        GLES30.glUniform1f(compU.uSkyEdgeProtection, sky.edgeProtection)
-        if (sky.intensity > 0.002f) {
-            if (heightStops > 0) {
-                GLES30.glUniform3fv(compU.uSkyHeightRamp, heightStops, sky.palette.heightRampRgb, 0)
-            } else {
-                val dark = sky.palette.darkHex.toInt()
-                val bright = sky.palette.brightHex.toInt()
-                GLES30.glUniform3f(compU.uSkyDark, Color.red(dark) / 255f, Color.green(dark) / 255f, Color.blue(dark) / 255f)
-                GLES30.glUniform3f(compU.uSkyBright, Color.red(bright) / 255f, Color.green(bright) / 255f, Color.blue(bright) / 255f)
-            }
-        }
         GLES30.glUniform4f(
             compU.uDreamcoreOptics,
             params.dreamcorePrismIntensity,

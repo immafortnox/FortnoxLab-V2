@@ -166,5 +166,45 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
             grainSize = 0.25f,
             vignette = -0.13f
         )
+    ),
+    FilmPreset(
+        id = "raspberry_sky",
+        name = "Малиновый небосвод",
+        subtitle = "Малина вместо лазури",
+        filterSubtitle = "Розовое чистое небо",
+        stockCode = "RBSK",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFED3E87,
+        params = FortnoxParams(spectralProfile = 74)
+    ),
+    FilmPreset(
+        id = "ashen_lilac",
+        name = "Пепельная сирень",
+        subtitle = "Лиловое пасмурное небо",
+        filterSubtitle = "Сирень в полутенях",
+        stockCode = "ASLL",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF9C8BBE,
+        params = FortnoxParams(spectralProfile = 75)
+    ),
+    FilmPreset(
+        id = "turquoise_sundown",
+        name = "Бирюзовый закат",
+        subtitle = "Бирюза вместо янтаря",
+        filterSubtitle = "Циан в закатных цветах",
+        stockCode = "TQSD",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF35DCC4,
+        params = FortnoxParams(spectralProfile = 76)
+    ),
+    FilmPreset(
+        id = "copper_blue_hour",
+        name = "Медные сумерки",
+        subtitle = "Медь в синем часе",
+        filterSubtitle = "Янтарь в синеве",
+        stockCode = "CBHR",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFC7774C,
+        params = FortnoxParams(spectralProfile = 77)
     )
 )

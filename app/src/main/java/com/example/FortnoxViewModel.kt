@@ -185,7 +185,6 @@ enum class EffectToolItem(
     val clusterIndex: Int
 ) {
     GLASS("Стекло", "Матовое, мокрое и жидкое стекло", 0),
-    SKY("Небо", "Перекраска неба", 0),
     PORCELAIN_GLOSS("Глянец", "Перламутр и голография", 0),
     BLOOM("Свечение", "Мягкое свечение и дымка", 0),
     HALATION("Ореол", "Контурное свечение бликов", 0),
@@ -794,7 +793,6 @@ data class FortnoxParams(
     val gelFloodAngle: Float = 0.0f,        // [0.00 .. 360.0] Directional gel axis angle
     val gelFloodPalette: DualGelPalette = DualGelPalette.COBALT_RUBY,
     val editorial: EditorialEffectsParams = EditorialEffectsParams(),
-    val sky: SkyRecolorParams = SkyRecolorParams(),
 
     // Creative Photographer, 3-Zone Silver Grain & Unique Optical Lens Tools
     val grainAmount: Float = 0.0f,          // [0.00 .. 1.00] 0.0 = Off by default
@@ -1039,7 +1037,7 @@ data class FortnoxParams(
     // Comparison & Diagnostic Viewport State
     val isSplitEnabled: Boolean = false,
     val splitPosition: Float = 0.50f,       // [0.05 .. 1.00]
-    val diagnosticMode: Int = 0,            // 0 = Composite, 1 = Halation Map, 2 = Bloom Map, 3 = Sky Mask
+    val diagnosticMode: Int = 0,            // 0 = Composite, 1 = Halation Map, 2 = Bloom Map
 
     // Outer Gallery Matte Frame (0% distortion, 0% crop) & Pre-Emulsion Optical Fisheye Lens
     val galleryFrame: GalleryFrameParams = GalleryFrameParams(),
@@ -1248,7 +1246,6 @@ data class FortnoxParams(
             filmLeakIntensity > 0.01f ||
             dreamcorePrismIntensity > 0.01f ||
             dreamcoreAuraIntensity > 0.01f ||
-            sky.intensity > 0.01f ||
             starDiffIntensity > 0.01f ||
             spectralCrossIntensity > 0.01f ||
             risographPrint > 0.01f ||
@@ -1355,7 +1352,6 @@ data class FortnoxParams(
             filmLeakIntensity > 0.002f ||
             dreamcorePrismIntensity > 0.002f ||
             dreamcoreAuraIntensity > 0.002f ||
-            sky.intensity > 0.002f ||
             spectralFringeIntensity > 0.002f ||
             vaselineVeil > 0.002f ||
             risoMisregistration > 0.002f ||
@@ -1522,7 +1518,6 @@ data class FortnoxParams(
 
     fun isEffectActive(tool: EffectToolItem): Boolean = when (tool) {
         EffectToolItem.GLASS -> frostedGlass > 0.01f || rainyGlassIntensity > 0.01f || liquidChromeIntensity > 0.01f
-        EffectToolItem.SKY -> sky.intensity > 0.01f
         EffectToolItem.HALATION -> (halationIntensity > 0.01f || auraHaloIntensity > 0.01f) && !bypassHalation
         EffectToolItem.BLOOM -> (bloomIntensity > 0.01f || dreamMist > 0.01f || gelFloodIntensity > 0.01f || ortonSpillIntensity > 0.01f) && !bypassBloom
         EffectToolItem.PORCELAIN_GLOSS -> porcelainGloss > 0.01f || hologramIntensity > 0.01f
@@ -1545,7 +1540,6 @@ data class FortnoxParams(
                 "${(main * 100).roundToInt()}%"
             }
             EffectToolItem.HALATION -> "${(max(halationIntensity, auraHaloIntensity) * 100).roundToInt()}%"
-            EffectToolItem.SKY -> "${(sky.intensity * 100).roundToInt()}%"
             EffectToolItem.BLOOM -> {
                 val main = max(max(bloomIntensity, dreamMist), max(gelFloodIntensity, ortonSpillIntensity))
                 "${(main * 100).roundToInt()}%"
@@ -1686,7 +1680,8 @@ enum class SpectrumSubTag(val label: String) {
             "velvet_sunset_haze",
             "editorial_angelic_aura", "editorial_scarlet_veil", "editorial_rainbow_haze",
             "mist_twilight_dream", "golden_orton_grove",
-            "pearl_lace_sky_portrait"
+            "pearl_lace_sky_portrait",
+            "raspberry_sky", "ashen_lilac", "turquoise_sundown", "copper_blue_hour"
         )
         private val OPTICS_IDS = setOf(
             "rain_window_neon", "liquid_mercury_chrome", "frosted_amber_glass",
@@ -1713,7 +1708,6 @@ enum class SpectrumSubTag(val label: String) {
             preset.id in Y2K_IDS -> Y2K
             preset.id in VHS_IDS -> VHS
             preset.id in DREAMCORE_IDS -> DREAMCORE
-            preset.params.sky.intensity > 0.05f -> DREAMCORE
             preset.id in OPTICS_IDS -> OPTICS
             preset.id in ART_IDS -> ART
             preset.params.vhsChromaSmear > 0.05f || preset.params.vhsTapeFloor > 0.05f -> VHS
@@ -2568,11 +2562,6 @@ class FortnoxViewModel : ViewModel() {
                     put("dreamcorePrismAngle", p.dreamcorePrismAngle.toDouble())
                     put("dreamcoreAuraIntensity", p.dreamcoreAuraIntensity.toDouble())
                     put("dreamcoreAuraStyle", p.dreamcoreAuraStyle)
-                    put("skyIntensity", p.sky.intensity.toDouble())
-                    put("skySource", p.sky.source.name)
-                    put("skyPalette", p.sky.palette.name)
-                    put("skyLowerEdge", p.sky.lowerEdge.toDouble())
-                    put("skyEdgeProtection", p.sky.edgeProtection.toDouble())
                     put("risographPrint", p.risographPrint.toDouble())
                     put("risographPalette", p.risographPalette.name)
                     put("zineCopyPrint", p.zineCopyPrint.toDouble())
@@ -2857,13 +2846,6 @@ class FortnoxViewModel : ViewModel() {
                     dreamcorePrismAngle = o.optDouble("dreamcorePrismAngle", 0.0).toFloat(),
                     dreamcoreAuraIntensity = o.optDouble("dreamcoreAuraIntensity", 0.0).toFloat(),
                     dreamcoreAuraStyle = o.optInt("dreamcoreAuraStyle", 0),
-                    sky = SkyRecolorParams(
-                        intensity = o.optDouble("skyIntensity", 0.0).toFloat().coerceIn(0f, 1f),
-                        source = SkySource.entries.firstOrNull { it.name == o.optString("skySource") } ?: SkySource.AUTO,
-                        palette = SkyPalette.entries.firstOrNull { it.name == o.optString("skyPalette") } ?: SkyPalette.SCARLET,
-                        lowerEdge = o.optDouble("skyLowerEdge", 1.0).toFloat().coerceIn(0.1f, 1f),
-                        edgeProtection = o.optDouble("skyEdgeProtection", 0.65).toFloat().coerceIn(0f, 1f)
-                    ),
                     risographPrint = o.optDouble("risographPrint", 0.0).toFloat(),
                     risographPalette = runCatching {
                         RisographPalette.valueOf(o.optString("risographPalette", RisographPalette.PINK_TEAL.name))
@@ -3251,7 +3233,6 @@ class FortnoxViewModel : ViewModel() {
                     diagnosticMode = when (tool) {
                         EffectToolItem.HALATION -> cur.params.diagnosticMode.takeIf { it == 1 } ?: 0
                         EffectToolItem.BLOOM -> cur.params.diagnosticMode.takeIf { it == 2 } ?: 0
-                        EffectToolItem.SKY -> cur.params.diagnosticMode.takeIf { it == SKY_MASK_DIAGNOSTIC } ?: 0
                         else -> 0
                     }
                 )
@@ -3478,7 +3459,6 @@ class FortnoxViewModel : ViewModel() {
                 "starDiffIntensity", "starDiffRays", "starDiffLength", "starDiffAngle", "starDiffThreshold",
                 "starDiffShape", "starDiffDispersion", "starDiffSoftness", "starDiffTone"
             )
-            EffectToolItem.SKY -> arrayOf("skyIntensity", "skySource", "skyPalette", "skyLowerEdge", "skyEdgeProtection")
             EffectToolItem.LIGHT_LEAK -> arrayOf(
                 "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness"
             )
@@ -3597,10 +3577,6 @@ class FortnoxViewModel : ViewModel() {
                         starDiffSoftness = 0.0f,
                         starDiffTone = 0
                     )
-                )
-                EffectToolItem.SKY -> copy(
-                    sky = SkyRecolorParams(),
-                    diagnosticMode = if (diagnosticMode == SKY_MASK_DIAGNOSTIC) 0 else diagnosticMode
                 )
                 EffectToolItem.LIGHT_LEAK -> copy(
                     filmLeakIntensity = 0.0f,
@@ -4142,18 +4118,6 @@ class FortnoxViewModel : ViewModel() {
                 else -> cur.filmChemistry to cur.channelShiftIntensity
             }
             val nextOverrides = if (isRepeatTap) state.overriddenParams else emptySet()
-            val sky = when {
-                p.sky.intensity > 0f -> SkyRecolorParams(
-                    intensity = if ("skyIntensity" in nextOverrides) cur.sky.intensity else (p.sky.intensity * nextIntensity).coerceIn(0f, 1f),
-                    source = if ("skySource" in nextOverrides) cur.sky.source else p.sky.source,
-                    palette = if ("skyPalette" in nextOverrides) cur.sky.palette else p.sky.palette,
-                    lowerEdge = if ("skyLowerEdge" in nextOverrides) cur.sky.lowerEdge else p.sky.lowerEdge,
-                    edgeProtection = if ("skyEdgeProtection" in nextOverrides) cur.sky.edgeProtection else p.sky.edgeProtection
-                )
-                previousLook?.params?.sky?.intensity?.let { it > 0f } == true &&
-                    "skyIntensity" !in state.overriddenParams -> SkyRecolorParams()
-                else -> cur.sky
-            }
             state.copy(
                 activeFilterId = preset.id,
                 activePresetId = "bypass_raw",
@@ -4171,7 +4135,6 @@ class FortnoxViewModel : ViewModel() {
                     filterIntensity = nextIntensity,
                     filmChemistry = if (isRepeatTap && "filmChemistry" in nextOverrides) cur.filmChemistry else nextChemistry,
                     channelShiftIntensity = if (isRepeatTap && "channelShiftIntensity" in nextOverrides) cur.channelShiftIntensity else nextShiftIntensity,
-                    sky = sky,
                     spectralProfile = p.spectralProfile,
                     filmRollOff = p.filmRollOff,
                     pushProcess = p.pushProcess,
@@ -4452,13 +4415,6 @@ class FortnoxViewModel : ViewModel() {
                     dreamcorePrismAngle = keepOrPreset("dreamcorePrismAngle", cur.dreamcorePrismAngle, p.dreamcorePrismAngle),
                     dreamcoreAuraIntensity = keepOrPreset("dreamcoreAuraIntensity", cur.dreamcoreAuraIntensity, (p.dreamcoreAuraIntensity * effectScale).coerceIn(0.0f, 1.00f)),
                     dreamcoreAuraStyle = keepOrPreset("dreamcoreAuraStyle", cur.dreamcoreAuraStyle, p.dreamcoreAuraStyle),
-                    sky = SkyRecolorParams(
-                        intensity = keepOrPreset("skyIntensity", cur.sky.intensity, (p.sky.intensity * effectScale).coerceIn(0f, 1f)),
-                        source = keepOrPreset("skySource", cur.sky.source, p.sky.source),
-                        palette = keepOrPreset("skyPalette", cur.sky.palette, p.sky.palette),
-                        lowerEdge = keepOrPreset("skyLowerEdge", cur.sky.lowerEdge, p.sky.lowerEdge),
-                        edgeProtection = keepOrPreset("skyEdgeProtection", cur.sky.edgeProtection, p.sky.edgeProtection)
-                    ),
                     risographPrint = keepOrPreset("risographPrint", cur.risographPrint, (p.risographPrint * effectScale).coerceIn(0.0f, 1.00f)),
                     risographPalette = keepOrPreset("risographPalette", cur.risographPalette, p.risographPalette),
                     zineCopyPrint = keepOrPreset("zineCopyPrint", cur.zineCopyPrint, (p.zineCopyPrint * effectScale).coerceIn(0.0f, 1.00f)),
@@ -4740,9 +4696,6 @@ class FortnoxViewModel : ViewModel() {
                     dreamcorePrismAngle = if ("dreamcorePrismAngle" in overridden) cur.dreamcorePrismAngle else p.dreamcorePrismAngle,
                     dreamcoreAuraIntensity = if ("dreamcoreAuraIntensity" in overridden) cur.dreamcoreAuraIntensity else (p.dreamcoreAuraIntensity * effectScale).coerceIn(0.0f, 1.00f),
                     dreamcoreAuraStyle = if ("dreamcoreAuraStyle" in overridden) cur.dreamcoreAuraStyle else p.dreamcoreAuraStyle,
-                    sky = cur.sky.copy(
-                        intensity = if ("skyIntensity" in overridden) cur.sky.intensity else (p.sky.intensity * effectScale).coerceIn(0f, 1f)
-                    ),
                     risographPrint = if ("risographPrint" in overridden) cur.risographPrint else (p.risographPrint * effectScale).coerceIn(0.0f, 1.00f),
                     risographPalette = if ("risographPalette" in overridden) cur.risographPalette else p.risographPalette,
                     zineCopyPrint = if ("zineCopyPrint" in overridden) cur.zineCopyPrint else (p.zineCopyPrint * effectScale).coerceIn(0.0f, 1.00f),
@@ -4765,14 +4718,9 @@ class FortnoxViewModel : ViewModel() {
                     vignette = if ("vignette" in overridden) cur.vignette else (p.vignette * effectScale).coerceIn(-1.0f, 1.0f)
                 )
             } else {
-                val filter = presets.firstOrNull { it.id == state.activeFilterId }
-                val intensity = filter?.params?.sky?.intensity ?: 0f
-                val sky = if (intensity > 0f && "skyIntensity" !in overridden) {
-                    cur.sky.copy(intensity = (intensity * clamped).coerceIn(0f, 1f))
-                } else {
-                    cur.sky
-                }
-                cur.copy(filterIntensity = clamped, sky = sky)
+                cur.copy(
+                    filterIntensity = clamped
+                )
             }
             state.copy(
                 canUndo = undoStack.isNotEmpty(),
@@ -6799,43 +6747,6 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun updateSkyIntensity(value: Float) = updateOpticalParams("skyIntensity", "skyIntensity") {
-        copy(sky = sky.copy(intensity = value.coerceIn(0f, 1f)))
-    }
-
-    fun selectSkySource(source: SkySource) {
-        val currentSky = _uiState.value.params.sky
-        if (source == currentSky.source) return
-        // Initialize manual mode with a visible boundary when the automatic mask covers the full frame.
-        if (source == SkySource.UPPER_FRAME && currentSky.lowerEdge == 1f) {
-            updateOpticalParams(null, "skySource", "skyLowerEdge") {
-                copy(sky = sky.copy(source = source, lowerEdge = 0.68f))
-            }
-        } else {
-            updateOpticalParams(null, "skySource") { copy(sky = sky.copy(source = source)) }
-        }
-    }
-
-    fun selectSkyPalette(palette: SkyPalette) {
-        if (_uiState.value.params.sky.intensity == 0f) {
-            updateOpticalParams(null, "skyPalette", "skyIntensity") {
-                copy(sky = sky.copy(palette = palette, intensity = 0.9f))
-            }
-        } else {
-            updateOpticalParams(null, "skyPalette") {
-                copy(sky = sky.copy(palette = palette))
-            }
-        }
-    }
-
-    fun updateSkyLowerEdge(value: Float) = updateOpticalParams("skyLowerEdge", "skyLowerEdge") {
-        copy(sky = sky.copy(lowerEdge = value.coerceIn(0.1f, 1f)))
-    }
-
-    fun updateSkyEdgeProtection(value: Float) = updateOpticalParams("skyEdgeProtection", "skyEdgeProtection") {
-        copy(sky = sky.copy(edgeProtection = value.coerceIn(0f, 1f)))
-    }
-
     fun updateDreamcoreAuraIntensity(value: Float) = updateOpticalParams("dreamcoreAuraIntensity", "dreamcoreAuraIntensity") {
         copy(dreamcoreAuraIntensity = value.coerceIn(0.0f, 1.0f))
     }
@@ -7814,7 +7725,6 @@ class FortnoxViewModel : ViewModel() {
                     "ccdFlashIntensity", "ccdVerticalSmear", "ccdFlashTone",
                     "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness",
                     "dreamcorePrismIntensity", "dreamcorePrismAngle", "dreamcoreAuraIntensity", "dreamcoreAuraStyle",
-                    "skyIntensity", "skySource", "skyPalette", "skyLowerEdge", "skyEdgeProtection",
                     "starDiffIntensity", "starDiffRays", "starDiffLength", "starDiffAngle", "starDiffThreshold",
                     "starDiffShape", "starDiffDispersion", "starDiffSoftness", "starDiffTone",
                     "risographPrint", "risographPalette", "zineCopyPrint", "zineColorMode",
@@ -7911,7 +7821,6 @@ class FortnoxViewModel : ViewModel() {
                         dreamcorePrismAngle = 0.0f,
                         dreamcoreAuraIntensity = 0.0f,
                         dreamcoreAuraStyle = 0,
-                        sky = SkyRecolorParams(),
                         starDiffIntensity = 0.0f,
                         starDiffRays = 0.0f,
                         starDiffLength = 0.0f,

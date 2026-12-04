@@ -101,7 +101,6 @@ fun EffectsStudioSection(
                         }
                         val icon = when (tool) {
                             EffectToolItem.GLASS -> Icons.Default.WaterDrop
-                            EffectToolItem.SKY -> Icons.Default.WbSunny
                             EffectToolItem.HALATION -> Icons.Default.Flare
                             EffectToolItem.BLOOM -> Icons.Default.AutoAwesome
                             EffectToolItem.PORCELAIN_GLOSS -> Icons.Default.Diamond
@@ -198,7 +197,6 @@ fun EffectsStudioSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     when (tool) {
-                        EffectToolItem.SKY -> SkyEffectInspector(params, viewModel, hostView)
                         EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
                         EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
                         EffectToolItem.BLOOM -> BloomEffectInspector(params, viewModel, hostView, uiState.activePresetId)
