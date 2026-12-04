@@ -186,11 +186,11 @@ enum class EffectToolItem(
 ) {
     GLASS("Стекло", "Матовое, мокрое и жидкое стекло", 0),
     PORCELAIN_GLOSS("Глянец", "Перламутр и голография", 0),
-    BLOOM("Свечение", "Мягкая диффузия и дымка", 0),
+    BLOOM("Свечение", "Мягкое свечение и дымка", 0),
     HALATION("Ореол", "Контурное свечение бликов", 0),
-    STARBURST("Лучи", "Классика и звёздная дифракция", 0),
+    STARBURST("Лучи", "Звёздные блики", 0),
     VINTAGE_OPTICS("Объектив", "Оптика, призмы и движение", 1),
-    LIGHT_LEAK("Засветка", "Аналоговые плёночные засветы", 1),
+    LIGHT_LEAK("Засветка", "Засветка плёнки", 1),
     GRAIN("Зерно", "Серебряные гранулы 35 мм", 1),
     VIGNETTE("Виньетка", "Оптическое затемнение краёв", 1),
     VHS_TAPE("Видеолента", "Видеокассета и телеэфир", 2),
@@ -449,9 +449,9 @@ enum class FisheyeLensType(
     val shortHint: String,
     val shaderCode: Int
 ) {
-    DIAGONAL_16MM("16 мм полный", "Диагональный 180° без чёрных углов", 0),
-    CIRCULAR_8MM("8 мм круг", "Круговой 180° с мягкой оправой", 1),
-    STEREOGRAPHIC("Сфера", "Конформный объёмный фишай", 2)
+    DIAGONAL_16MM("16 мм, диагональ", "Диагональный 180° без чёрных углов", 0),
+    CIRCULAR_8MM("8 мм, круг", "Круговой 180° с мягкой оправой", 1),
+    STEREOGRAPHIC("Сфера", "Стереографическая проекция", 2)
 }
 
 /**
@@ -478,36 +478,36 @@ enum class VintageOpticMode(
     val isLabPrint: Boolean = false,
     val lensGroup: LensOpticsGroup? = null
 ) {
-    ANAMORPHIC("Анаморфот", "Горизонтальный блик 2.39:1", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
-    FISHEYE("Фишай", "Настоящий объектив 8–16 мм", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
+    ANAMORPHIC("Анаморфот", "Горизонтальный блик", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
+    FISHEYE("Фишай", "Имитация широкоугольного объектива", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     HELIOS_SWIRL("Гелиос", "Вихревое портретное боке", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     CHROMATIC("Хроматика", "Спектральная дисперсия краёв", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     RADIAL_ZOOM("Радиал", "Динамика от центра к краям", isLabPrint = false, lensGroup = LensOpticsGroup.MOTION),
     SHUTTER_TRAIL("Шлейф света", "Ночной шлейф огней", isLabPrint = false, lensGroup = LensOpticsGroup.MOTION),
-    FROSTED_GLASS("Стекло", "Мечтательное матовое стекло", isLabPrint = false, lensGroup = null),
+    FROSTED_GLASS("Стекло", "Матовое стекло", isLabPrint = false, lensGroup = null),
     SILK_NET("Шёлк", "Портретная шёлковая сетка", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
-    CCD_FLASH("Вспышка 2000-х", "Вспышка компакта 2000-х", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
+    CCD_FLASH("Вспышка 2000-х", "Вспышка компактной камеры", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     SPECTRAL_FRINGE("Кайма спектра", "Радужная дисперсия граней", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     VASELINE_GLOW("Софт-вуаль", "Мягкий фокус и дымка", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     PRISM_EDGE("Боковая", "Светящийся шлейф с края", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
-    FRACTAL_ECHO("Эхо", "Фрактальные копии-призраки", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
-    SPLIT_PRISM("Сплит", "Двойное преломление с гранью", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
-    HALO_PRISM("Ореол", "Круговое кольцо отражений", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
+    FRACTAL_ECHO("Эхо", "Отражения в гранях призмы", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
+    SPLIT_PRISM("Сплит", "Двойное преломление", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
+    HALO_PRISM("Ореол", "Кольцо отражений", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
     SPECTRAL_PRISM("Спектр", "Спектральный луч и блик", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
     DREAMCORE_PRISM("Призма сна", "Радужное преломление и ореол", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
     ICM_SHUTTER("Плавный смаз", "Живописная длинная выдержка", isLabPrint = false, lensGroup = LensOpticsGroup.MOTION),
-    TELECINE_PRINT("Телекино", "Фактура киноскана и растра", isLabPrint = true),
+    TELECINE_PRINT("Телекино", "Фактура оцифрованной киноплёнки", isLabPrint = true),
     OFFSET_SCREEN("Растр", "Журнальный офсет", isLabPrint = true),
     ZINE_COPY("Ксерокс", "Зернистый тонер и контраст", isLabPrint = true),
     EDGE_CORONA("Корона", "Спектральный контурный ореол", isLabPrint = true),
-    RETRO_PIXEL("Ретро-пиксель", "Пиксель-арт и 1-бит дизеринг", isLabPrint = true),
+    RETRO_PIXEL("Ретро-пиксель", "Однобитный растр", isLabPrint = true),
     CRT_MONITOR("ЭЛТ-экран", "Люминофор и строки развёртки", isLabPrint = true),
     Y2K_LCD("ЖК-матрица", "Субпиксельная матрица 2000-х", isLabPrint = true),
     RISOGRAPH("Ризограф", "Трафарет со сдвигом красок", isLabPrint = true),
     BLEACH_BYPASS("Серебро", "Удержание серебра в эмульсии", isLabPrint = true),
-    SABATTIER("Соляризация", "Эффект Сабатье тёмной комнаты", isLabPrint = true),
+    SABATTIER("Соляризация", "Частичная инверсия тонов", isLabPrint = true),
     PLATINUM("Платина", "Платинотипия и барит", isLabPrint = true),
-    AUTOCHROME("Автохром", "Крахмальный растр Люмьер 1907", isLabPrint = true),
+    AUTOCHROME("Автохром", "Цветной растр Люмьера", isLabPrint = true),
     COLLODION("Коллодий", "Мокрая серебряная пластина", isLabPrint = true),
     DYE_TRANSFER("Гидротип", "Матричная кинопечать", isLabPrint = true);
 
@@ -1992,7 +1992,7 @@ class FortnoxViewModel : ViewModel() {
                 canRedo = redoStack.isNotEmpty()
             )
         }
-        postTransientBanner("Шаг назад выполнен", 1300L)
+        postTransientBanner("Действие отменено", 1300L)
     }
 
     fun redoLastAction() {
@@ -2028,7 +2028,7 @@ class FortnoxViewModel : ViewModel() {
                 canRedo = redoStack.isNotEmpty()
             )
         }
-        postTransientBanner("Шаг вперёд выполнен", 1300L)
+        postTransientBanner("Действие повторено", 1300L)
     }
 
     /**
@@ -3070,7 +3070,7 @@ class FortnoxViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             RecentPlatesStore.clearAll(appCtx)
         }
-        postTransientBanner("Недавние кадры очищены", 1400L)
+        postTransientBanner("История открытых фото очищена", 1400L)
     }
 
     /**
@@ -3860,7 +3860,7 @@ class FortnoxViewModel : ViewModel() {
                 hslBlueHue = 0.0f, hslBlueSat = 0.0f, hslBlueLum = 0.0f
             )
         }
-        postTransientBanner("Оттенки цвета сброшены", 1400L)
+        postTransientBanner("Оттенки сброшены", 1400L)
     }
 
     fun setFilterApplyMode(mode: FilterApplyMode) {
@@ -4779,7 +4779,7 @@ class FortnoxViewModel : ViewModel() {
         val state = _uiState.value
         val filtered = visiblePresetsFor(state)
         if (filtered.isEmpty()) {
-            postTransientBanner("В этой категории нет профилей", 1400L)
+            postTransientBanner("В этой категории нет пресетов", 1400L)
             return
         }
         val currentId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
@@ -4926,7 +4926,7 @@ class FortnoxViewModel : ViewModel() {
     fun toggleSpotlightPlacement() {
         val state = _uiState.value
         if (state.bitmap == null) {
-            postTransientBanner("Сначала откройте снимок из галереи", 1600L)
+            postTransientBanner("Сначала откройте фото", 1600L)
             return
         }
         val next = !state.isSpotlightPlacementActive
@@ -4934,7 +4934,7 @@ class FortnoxViewModel : ViewModel() {
             it.copy(isSpotlightPlacementActive = next)
         }
         if (next) {
-            postTransientBanner("Коснитесь объекта на снимке для центра акцента", 2200L)
+            postTransientBanner("Коснитесь фото, чтобы поставить акцент", 2200L)
         }
     }
 
@@ -4955,7 +4955,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        postTransientBanner("Центр светового акцента установлен", 1500L)
+        postTransientBanner("Акцент установлен", 1500L)
     }
 
     fun resetSpotlight() {
@@ -5043,7 +5043,7 @@ class FortnoxViewModel : ViewModel() {
     fun autoBalanceLight() {
         val bmp = _uiState.value.bitmap
         if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
-            postTransientBanner("Сначала откройте снимок из галереи", 1600L)
+            postTransientBanner("Сначала откройте фото", 1600L)
             return
         }
         recordUndoSnapshot()
@@ -5097,7 +5097,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        postTransientBanner("Автобаланс света применён", 1600L)
+        postTransientBanner("Свет настроен", 1600L)
     }
 
     fun resetLightParameters() {
@@ -5208,10 +5208,10 @@ class FortnoxViewModel : ViewModel() {
                         )
                     )
                 }
-                postTransientBanner("3D LUT загружен: ${lut.title} (${lut.size}³)", 2200L)
+                postTransientBanner("LUT загружен: ${lut.title}", 2200L)
             }.onFailure { err ->
                 val reason = err.message?.takeIf { it.isNotBlank() } ?: "Неподдерживаемый .cube файл"
-                postTransientBanner("Ошибка 3D LUT: $reason", 2600L)
+                postTransientBanner("Не удалось загрузить LUT. $reason", 2600L)
             }
         }
     }
@@ -5236,7 +5236,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        postTransientBanner("3D LUT отключён", 1500L)
+        postTransientBanner("LUT удалён", 1500L)
     }
 
     fun suggestedCubeLutFileName(): String {
@@ -5299,9 +5299,9 @@ class FortnoxViewModel : ViewModel() {
 
             _uiState.update { it.copy(isExportingLut = false) }
             if (savedOk) {
-                postTransientBanner("3D LUT (.cube, ${lutSize}³) сохранён", 2200L)
+                postTransientBanner("LUT сохранён", 2200L)
             } else {
-                postTransientBanner("Ошибка экспорта 3D LUT", 2200L)
+                postTransientBanner("Не удалось сохранить LUT", 2200L)
             }
         }
     }
@@ -7412,7 +7412,7 @@ class FortnoxViewModel : ViewModel() {
     fun autoAlignPerspective(mode: UprightMode = UprightMode.AUTO) {
         val bmp = _uiState.value.bitmap
         if (bmp == null) {
-            postTransientBanner("Сначала откройте снимок из галереи", 1600L)
+            postTransientBanner("Сначала откройте фото", 1600L)
             return
         }
         if (_uiState.value.isAnalyzingPerspective) return
@@ -7628,7 +7628,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        postTransientBanner("Объектив Фишай: ${lensType.label}", 1300L)
+        postTransientBanner("Рыбий глаз: ${lensType.label}", 1300L)
     }
 
     fun updateFisheyeStrength(value: Float) {

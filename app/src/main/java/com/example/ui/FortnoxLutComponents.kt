@@ -38,17 +38,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.FortnoxUiState
 import com.example.R
 import com.example.ui.theme.GlassChipIdle
 import com.example.ui.theme.GlassRimAccent
 import com.example.ui.theme.StudioAccent
 import com.example.ui.theme.StudioAccentSoft
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
@@ -114,34 +110,16 @@ internal fun Lut3dStudioSection(
                 ) {
                     Icon(
                         imageVector = Icons.Default.FileUpload,
-                        contentDescription = stringResource(R.string.cd_lut3d_import),
+                        contentDescription = null,
                         tint = StudioAccent,
                         modifier = Modifier.size(19.dp)
                     )
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.lut3d_import_title),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.lut3d_import_subtitle),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = TextSecondary
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.lut3d_import_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextPrimary
+                )
             }
         } else {
             val cardShape = RoundedCornerShape(16.dp)
@@ -178,29 +156,12 @@ internal fun Lut3dStudioSection(
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column(
+                    Text(
+                        text = activeLut.title,
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = activeLut.title,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "3D LUT · ${activeLut.size}×${activeLut.size}×${activeLut.size}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.5.sp,
-                                fontFeatureSettings = "tnum",
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            color = StudioAccent
-                        )
-                    }
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary
+                    )
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -317,56 +278,19 @@ internal fun Lut3dStudioSection(
                 } else {
                     Icon(
                         imageVector = Icons.Default.Download,
-                        contentDescription = stringResource(R.string.cd_lut3d_export),
+                        contentDescription = null,
                         tint = TextPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = if (isExportingLut) {
-                        stringResource(R.string.lut3d_export_in_progress)
-                    } else {
-                        stringResource(R.string.lut3d_export_title)
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.8.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = TextPrimary
-                )
-                Text(
-                    text = stringResource(R.string.lut3d_export_subtitle),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 10.8.sp,
-                        lineHeight = 13.5.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = TextMuted
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(StudioAccentSoft)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "33³",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 10.5.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = StudioAccent
-                )
-            }
+            Text(
+                text = stringResource(
+                    if (isExportingLut) R.string.lut3d_export_in_progress else R.string.lut3d_export_title
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = TextPrimary
+            )
         }
     }
 }

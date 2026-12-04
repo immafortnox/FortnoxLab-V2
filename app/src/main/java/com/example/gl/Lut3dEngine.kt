@@ -88,15 +88,15 @@ object Lut3dEngine {
         }
         val raw = displayName
             ?: uri.lastPathSegment?.substringAfterLast('/')
-            ?: "Custom LUT"
-        return raw.removeSuffix(".cube").removeSuffix(".CUBE").trim().ifEmpty { "Custom LUT" }
+            ?: "Пользовательский LUT"
+        return raw.removeSuffix(".cube").removeSuffix(".CUBE").trim().ifEmpty { "Пользовательский LUT" }
     }
 
     fun parseCubeFromUri(context: Context, uri: Uri): Result<Lut3dData> {
         val fallbackTitle = resolveDisplayTitle(context, uri)
         return try {
             val stream = context.contentResolver.openInputStream(uri)
-                ?: return Result.failure(IllegalArgumentException("Не удалось открыть выбранный файл"))
+                ?: return Result.failure(IllegalArgumentException("Файл недоступен."))
             stream.use { parseCubeLut(it, fallbackTitle) }
         } catch (t: Throwable) {
             Result.failure(t)
@@ -107,7 +107,7 @@ object Lut3dEngine {
      * Parses a standard Adobe / Iridas `.cube` 3D LUT file.
      * Supports `TITLE`, `LUT_3D_SIZE`, `DOMAIN_MIN`, `DOMAIN_MAX`, comments (`#`), and tabs/spaces.
      */
-    fun parseCubeLut(inputStream: InputStream, fallbackTitle: String = "Custom LUT"): Result<Lut3dData> {
+    fun parseCubeLut(inputStream: InputStream, fallbackTitle: String = "Пользовательский LUT"): Result<Lut3dData> {
         return try {
             var title: String? = null
             var lutSize = -1
@@ -142,10 +142,10 @@ object Lut3dEngine {
                             upper.startsWith("LUT_3D_SIZE") -> {
                                 val sizeStr = line.substring(11).trim().split(Regex("\\s+")).firstOrNull()
                                 val parsed = sizeStr?.toIntOrNull()
-                                    ?: return Result.failure(IllegalArgumentException("Некорректный параметр LUT_3D_SIZE"))
+                                    ?: return Result.failure(IllegalArgumentException("Неверно указан размер таблицы."))
                                 if (parsed < MIN_LUT_SIZE || parsed > MAX_LUT_SIZE) {
                                     return Result.failure(
-                                        IllegalArgumentException("Размер 3D LUT ($parsed) вне диапазона $MIN_LUT_SIZE..$MAX_LUT_SIZE")
+                                        IllegalArgumentException("Поддерживаемые размеры: от $MIN_LUT_SIZE до $MAX_LUT_SIZE. В файле: $parsed.")
                                     )
                                 }
                                 lutSize = parsed
@@ -185,7 +185,7 @@ object Lut3dEngine {
 
                     // Parse 3 RGB floats on the data line without Regex allocation overhead
                     val parsedTriplet = parseRgbTriplet(line)
-                        ?: return Result.failure(IllegalArgumentException("Повреждённая строка данных в .cube файле"))
+                        ?: return Result.failure(IllegalArgumentException("В файле .cube есть неверные значения цвета."))
 
                     val arr = rgbData
                     if (arr != null) {
@@ -204,16 +204,16 @@ object Lut3dEngine {
 
             if (lutSize < MIN_LUT_SIZE) {
                 if (has1dLut) {
-                    return Result.failure(IllegalArgumentException("Поддерживаются только 3D LUT (.cube), а не 1D LUT"))
+                    return Result.failure(IllegalArgumentException("Выберите трёхмерную таблицу в формате .cube."))
                 }
-                return Result.failure(IllegalArgumentException("В файле не найден заголовок LUT_3D_SIZE"))
+                return Result.failure(IllegalArgumentException("В файле не указан размер трёхмерной таблицы."))
             }
 
-            val finalData = rgbData ?: return Result.failure(IllegalArgumentException("Таблица LUT пуста"))
+            val finalData = rgbData ?: return Result.failure(IllegalArgumentException("В таблице нет данных."))
             val expectedCount = lutSize * lutSize * lutSize * 3
             if (floatCursor < expectedCount) {
                 return Result.failure(
-                    IllegalArgumentException("Неполный .cube файл: найдено ${floatCursor / 3} из ${expectedCount / 3} узлов")
+                    IllegalArgumentException("Таблица неполная: ${floatCursor / 3} из ${expectedCount / 3} цветов.")
                 )
             }
 

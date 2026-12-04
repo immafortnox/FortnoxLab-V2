@@ -477,6 +477,7 @@ fun FortnoxScreen(
     if (pendingExitAction != null) {
         UnsavedChangesLiquidGlassDialog(
             hostView = hostView,
+            openingPhoto = pendingExitAction == PendingExitAction.OPEN_GALLERY,
             onCancel = { pendingExitAction = null },
             onConfirmExit = {
                 val action = pendingExitAction
@@ -2283,7 +2284,7 @@ private fun FilterApplyModeStrip(
                         )
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Сохранить свой пресет") },
+                                text = { Text(stringResource(R.string.action_save_preset)) },
                                 modifier = Modifier.testTag("save_custom_preset_button"),
                                 onClick = {
                                     menuOpen = false
@@ -2300,7 +2301,7 @@ private fun FilterApplyModeStrip(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Сбросить профиль") },
+                                text = { Text("Сбросить фильтр") },
                                 modifier = Modifier.testTag("reset_filter_mode_button"),
                                 enabled = hasActiveFilter,
                                 onClick = {
@@ -2565,7 +2566,7 @@ private fun PresetCategoryStrip(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Предыдущий профиль",
+                        contentDescription = "Предыдущий пресет",
                         tint = TextPrimary,
                         modifier = Modifier.size(15.dp)
                     )
@@ -2588,7 +2589,7 @@ private fun PresetCategoryStrip(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Следующий профиль",
+                        contentDescription = "Следующий пресет",
                         tint = TextPrimary,
                         modifier = Modifier.size(15.dp)
                     )
@@ -2655,7 +2656,7 @@ private fun LightQuickModeStrip(
         ) {
             LiquidGlassIconButton(
                 icon = Icons.Default.BookmarkAdd,
-                contentDescription = "Сохранить в Мои пресеты",
+                contentDescription = stringResource(R.string.action_save_preset),
                 isActive = hasLightEdits || !uiState.params.isIdentity,
                 testTag = "quick_save_preset_button",
                 onClick = {
@@ -2744,7 +2745,7 @@ private fun ColorQuickModeStrip(
 
         LiquidGlassIconButton(
             icon = Icons.Default.BookmarkAdd,
-            contentDescription = "Сохранить в Мои пресеты",
+            contentDescription = stringResource(R.string.action_save_preset),
             isActive = hasColorEdits || !uiState.params.isIdentity,
             testTag = "quick_save_preset_button",
             onClick = {
@@ -3072,7 +3073,7 @@ private fun PresetGridCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.Edit,
-                    contentDescription = "Настроить или переименовать пресет",
+                    contentDescription = "Изменить пресет",
                     tint = TextSecondary,
                     modifier = Modifier.size(13.dp)
                 )
@@ -3402,7 +3403,7 @@ private fun LightControlSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LiquidGlassChip(
-                        label = "Точка на кадре",
+                        label = "Центр акцента",
                         isSelected = uiState.isSpotlightPlacementActive,
                         icon = Icons.Default.MyLocation,
                         testTag = "spotlight_pick_center_button",
@@ -3781,7 +3782,7 @@ private fun SplitToningStudioEditor(
             )
 
             StudioParameterSlider(
-                label = "Блики: Циан ↔ Красный",
+                label = "Света: Циан ↔ Красный",
                 value = params.highlightTintR,
                 defaultValue = 0.0f,
                 valueRange = -0.25f..0.25f,
@@ -3793,7 +3794,7 @@ private fun SplitToningStudioEditor(
             )
 
             StudioParameterSlider(
-                label = "Блики: Янтарь ↔ Синий",
+                label = "Света: Янтарь ↔ Синий",
                 value = params.highlightTintB,
                 defaultValue = 0.0f,
                 valueRange = -0.25f..0.25f,
@@ -4924,6 +4925,7 @@ internal fun StudioParameterSlider(
 @Composable
 private fun UnsavedChangesLiquidGlassDialog(
     hostView: View,
+    openingPhoto: Boolean,
     onCancel: () -> Unit,
     onConfirmExit: () -> Unit
 ) {
@@ -4958,7 +4960,7 @@ private fun UnsavedChangesLiquidGlassDialog(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = stringResource(R.string.dialog_unsaved_title),
+                text = stringResource(if (openingPhoto) R.string.dialog_unsaved_open_title else R.string.dialog_unsaved_title),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Medium,
                     fontSize = 16.sp
@@ -5022,7 +5024,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.action_exit),
+                        text = stringResource(if (openingPhoto) R.string.action_open_photo else R.string.action_exit),
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Medium
                         ),
@@ -5145,7 +5147,7 @@ private fun RenameRecipeLiquidGlassDialog(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Обновить текущими настройками",
+                    text = "Обновить пресет",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Medium,
                         fontSize = 11.5.sp

@@ -166,8 +166,11 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.Inventory2,
                 title = stringResource(R.string.archive_title),
-                subtitle = if (archivedCount > 0) "Скрыто: $archivedCount" else "Архив пуст",
-                badgeText = if (archivedCount > 0) archivedCount.toString() else null,
+                subtitle = if (archivedCount > 0) {
+                    stringResource(R.string.archive_hidden_count, archivedCount)
+                } else {
+                    stringResource(R.string.archive_empty_title)
+                },
                 accentColor = StudioAccent,
                 testTag = "studio_menu_open_archive",
                 onClick = {
@@ -178,9 +181,8 @@ internal fun StudioMenuSheetDialog(
 
             StudioMenuActionCard(
                 icon = Icons.Default.Tune,
-                title = "Управление каталогом",
-                subtitle = "Показ и скрытие пресетов ($activeCount из $totalArchivableCount)",
-                badgeText = null,
+                title = stringResource(R.string.archive_manage_title),
+                subtitle = stringResource(R.string.archive_visible_count, activeCount, totalArchivableCount),
                 accentColor = TextPrimary,
                 testTag = "studio_menu_open_manage",
                 onClick = {
@@ -194,8 +196,7 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.FileUpload,
                 title = stringResource(R.string.lut3d_import_title),
-                subtitle = activeLutTitle ?: "Формат .cube (17³–65³)",
-                badgeText = if (activeLutTitle != null) "LUT" else null,
+                subtitle = activeLutTitle,
                 accentColor = StudioAccent,
                 testTag = "studio_menu_import_lut",
                 onClick = {
@@ -207,8 +208,6 @@ internal fun StudioMenuSheetDialog(
             StudioMenuActionCard(
                 icon = Icons.Default.Download,
                 title = stringResource(R.string.lut3d_export_title),
-                subtitle = "Сохранить текущий цвет в .cube",
-                badgeText = "33³",
                 accentColor = TextPrimary,
                 testTag = "studio_menu_export_lut",
                 onClick = {
@@ -225,8 +224,7 @@ internal fun StudioMenuSheetDialog(
 private fun StudioMenuActionCard(
     icon: ImageVector,
     title: String,
-    subtitle: String,
-    badgeText: String?,
+    subtitle: String? = null,
     accentColor: Color,
     testTag: String,
     onClick: () -> Unit
@@ -274,28 +272,11 @@ private fun StudioMenuActionCard(
                 ),
                 color = TextPrimary
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                color = TextSecondary
-            )
-        }
-        if (badgeText != null) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(StudioAccentSoft)
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            if (subtitle != null) {
                 Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = StudioAccent
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = TextSecondary
                 )
             }
         }

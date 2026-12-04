@@ -131,7 +131,7 @@ fun EffectsStudioSection(
 
             LiquidGlassIconButton(
                 icon = Icons.Default.BookmarkAdd,
-                contentDescription = "Сохранить в Мои пресеты",
+                contentDescription = stringResource(R.string.action_save_preset),
                 isActive = activeCount > 0 || !params.isIdentity,
                 testTag = "quick_save_preset_button",
                 onClick = {

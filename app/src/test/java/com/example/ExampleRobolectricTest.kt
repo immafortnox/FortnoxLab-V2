@@ -1344,7 +1344,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertEquals("Gallery must not launch while dialog awaits confirmation", 2, galleryLaunchCount)
         composeTestRule.onNodeWithTag("unsaved_changes_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Выйти без сохранения?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Открыть другое фото?").assertIsDisplayed()
 
         // Clicking "Отмена" closes dialog and keeps edits
         composeTestRule.onNodeWithTag("discard_dialog_cancel_button").performClick()
