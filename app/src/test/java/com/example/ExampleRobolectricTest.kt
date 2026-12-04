@@ -6897,12 +6897,13 @@ class ExampleRobolectricTest {
         }
 
         viewModel.selectSkySource(SkySource.UPPER_FRAME)
-        viewModel.selectSkyPalette(SkyPalette.PEACH)
+        viewModel.selectSkyPalette(SkyPalette.RAINBOW)
         viewModel.updateSkyLowerEdge(0.38f)
+        viewModel.updateSkyEdgeProtection(0.81f)
         viewModel.updateSkyIntensity(0.73f)
         val settings = viewModel.uiState.value.params.sky
-        viewModel.saveCurrentAsUserRecipe("Персиковое небо", context)
-        val recipe = viewModel.uiState.value.userRecipes.single { it.name == "Персиковое небо" }
+        viewModel.saveCurrentAsUserRecipe("Радужное небо", context)
+        val recipe = viewModel.uiState.value.userRecipes.single { it.name == "Радужное небо" }
         val restored = FortnoxViewModel()
         restored.ensureInitialPlateLoaded(context)
         assertEquals(settings, restored.uiState.value.userRecipes.single { it.id == recipe.id }.params.sky)
@@ -6929,7 +6930,23 @@ class ExampleRobolectricTest {
             assertEquals(SkyPalette.LILAC, viewModel.uiState.value.params.sky.palette)
             assertTrue(viewModel.uiState.value.params.isEffectActive(EffectToolItem.SKY))
         }
+        composeTestRule.onNodeWithTag("sky_gradients").performScrollTo()
+        composeTestRule.onNodeWithTag("sky_palette_ACID").performScrollTo().performClick()
+        composeTestRule.runOnIdle {
+            val sky = viewModel.uiState.value.params.sky
+            assertEquals(SkyPalette.ACID, sky.palette)
+            assertEquals(SkySource.CLOUDY, sky.source)
+            assertEquals(0.9f, sky.intensity, 1e-5f)
+        }
         composeTestRule.onNodeWithTag("slider_sky_lower_edge").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_sky_edge_protection").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sky_mask_preview").performScrollTo().performClick()
+        composeTestRule.runOnIdle {
+            assertEquals(SKY_MASK_DIAGNOSTIC, viewModel.uiState.value.params.diagnosticMode)
+            assertEquals(0.9f, viewModel.uiState.value.params.sky.intensity, 1e-5f)
+        }
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.runOnIdle { assertEquals(0, viewModel.uiState.value.params.diagnosticMode) }
     }
 
     @Test

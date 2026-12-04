@@ -190,6 +190,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.SKY_MASK_DIAGNOSTIC
 import com.example.ColorSubGroup
 import com.example.CurveChannel
 import com.example.ExportQualityPreset
@@ -1302,12 +1303,14 @@ private fun ViewportFloatingHud(
                 uiState.params.isSplitEnabled -> "Оригинал"
                 uiState.params.diagnosticMode == 1 -> "Карта ореола"
                 uiState.params.diagnosticMode == 2 -> "Карта свечения"
+                uiState.params.diagnosticMode == SKY_MASK_DIAGNOSTIC -> "Маска неба"
                 else -> activeLook?.name ?: "Свои настройки"
             }
             val passAccent = when {
                 uiState.params.isSplitEnabled -> StudioAccent
                 uiState.params.diagnosticMode == 1 -> Color(uiState.params.halationColorMode.swatchHex)
                 uiState.params.diagnosticMode == 2 -> Color(uiState.params.bloomGlowMode.swatchHex)
+                uiState.params.diagnosticMode == SKY_MASK_DIAGNOSTIC -> Color(0xFFFFA63D)
                 else -> activeLook?.let { Color(it.accentHex) } ?: TextSecondary
             }
             val isDiagnosticOrSplit = uiState.params.diagnosticMode != 0 || uiState.params.isSplitEnabled

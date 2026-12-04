@@ -514,9 +514,11 @@ object FortnoxShaders {
         uniform vec4 uSilkNet;              // (veilIntensity, netGridDiffraction, warmth -1..1, 0.0)
         uniform vec4 uCcdFlash;             // (flashIntensity, verticalCcdSmear, flashTone -1..1, 0.0)
         uniform vec4 uFilmLeak;             // (intensity, angleRad, softnessEff 0.05..1.0, paletteCode 0..4)
-        uniform vec4 uSkySettings;         // (strength, lower edge, source mode, unused)
+        uniform vec4 uSkySettings;         // (strength, lower edge, source mode, gradient stop count)
         uniform vec3 uSkyDark;
         uniform vec3 uSkyBright;
+        uniform vec3 uSkyHeightRamp[7];
+        uniform float uSkyEdgeProtection;
         uniform vec4 uDreamcoreOptics;      // (prismIntensity, prismAngleRad, auraIntensity, auraStyle 0..2)
         uniform vec4 uRainyGlass;           // (intensity, clearCenter 0..1, lightGlow 0..1, tone 0..2)
         uniform vec4 uLiquidChrome;         // (intensity, scale 0..1, metalness 0..1, style 0..3)
@@ -701,11 +703,45 @@ object FortnoxShaders {
             float twilight = smoothstep(0.004, 0.12, color.b - min(color.r, color.g))
                            * smoothstep(-0.02, 0.065, color.b - color.g)
                            * smoothstep(0.035, 0.15, light);
-            if (mode == 1) return max(blue, clouds * 0.48);
-            if (mode == 2) return max(clouds, blue * 0.45);
-            if (mode == 3) return max(max(warm, pink), max(blue, clouds) * 0.72);
-            if (mode == 4) return max(twilight, max(warm, clouds) * 0.62);
+            if (mode == 1) return max(blue, clouds * 0.76);
+            if (mode == 2) return max(neutral * smoothstep(0.13, 0.40, light), blue * 0.72);
+            if (mode == 3) return max(max(warm, pink), max(blue, clouds) * 0.82);
+            if (mode == 4) return max(twilight, max(warm, clouds) * 0.75);
             return max(max(blue, clouds), max(max(warm, pink), twilight));
+        }
+
+        // Bright near-neutral clouds can be surrounded by a contrasting blue sky.
+        float brightCloudConfidence(vec3 color) {
+            float spread = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
+            return smoothstep(0.60, 0.85, skyTone(color)) * (1.0 - smoothstep(0.06, 0.20, spread));
+        }
+
+        float skyPathConfidence(vec2 pos, vec3 source, int mode, float slope) {
+            float confidence = 1.0;
+            vec3 previous = source;
+            float previousSky = skySourceConfidence(source, mode);
+            for (int i = 1; i <= 7; i++) {
+                float t = pow(float(i) / 7.0, 1.45);
+                float rise = max(0.0, pos.y - 0.012) * t;
+                vec2 tapPos = vec2(pos.x + slope * rise, pos.y - rise);
+                if (tapPos.x < 0.0 || tapPos.x > 1.0) return 0.0;
+
+                vec2 uv = applyHomography(tapPos);
+                if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
+                vec3 tap = texture(uBaseTexture, uv).rgb;
+                float tapSky = skySourceConfidence(tap, mode);
+                float nonSky = 1.0 - smoothstep(0.06, 0.36, tapSky);
+                vec3 delta = abs(previous - tap);
+                float edge = smoothstep(0.18, 0.36, max(delta.r, max(delta.g, delta.b)));
+                float cloudPair = max(brightCloudConfidence(previous), brightCloudConfidence(tap))
+                                * smoothstep(0.35, 0.68, min(previousSky, tapSky));
+                float barrier = max(nonSky * 0.94, edge * (1.0 - 0.78 * cloudPair));
+                confidence = min(confidence, 1.0 - barrier);
+                if (confidence < 0.025) break;
+                previous = tap;
+                previousSky = tapSky;
+            }
+            return confidence;
         }
 
         float skyMask(vec2 frameUv, vec3 source, int mode, float lowerEdge) {
@@ -713,25 +749,20 @@ object FortnoxShaders {
             float region = 1.0 - smoothstep(lowerEdge - feather, lowerEdge, frameUv.y);
             if (region <= 0.001 || mode == 5) return region;
 
+            float protection = clamp(uSkyEdgeProtection, 0.0, 1.0);
             float local = skySourceConfidence(source, mode);
             if (local < 0.015) return 0.0;
 
-            // Sample toward the top of the photo. A non-sky or hard step in the column
-            // reduces the mask for reflections and objects below the skyline.
-            float blocked = 0.0;
-            vec3 previous = source;
-            for (int i = 1; i <= 5; i++) {
-                float tapY = mix(frameUv.y, 0.015, float(i) / 5.0);
-                vec2 uv = applyHomography(vec2(frameUv.x, tapY));
-                if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
-                    vec3 tap = texture(uBaseTexture, uv).rgb;
-                    float stepSize = abs(skyTone(previous) - skyTone(tap));
-                    float hit = (1.0 - smoothstep(0.04, 0.33, skySourceConfidence(tap, mode)));
-                    blocked = max(blocked, hit * (0.90 + 0.10 * smoothstep(0.065, 0.26, stepSize)));
-                    previous = tap;
-                }
+            // Let the mask find open sky to either side of branches and towers.
+            float connected = skyPathConfidence(frameUv, source, mode, 0.0);
+            if (connected < 0.86) {
+                float left = skyPathConfidence(frameUv, source, mode, -0.78);
+                float right = skyPathConfidence(frameUv, source, mode, 0.78);
+                connected = max(connected, max(left, right) * 0.98);
             }
-            return region * smoothstep(0.03, 0.77, local) * (1.0 - blocked);
+            float allowed = smoothstep(mix(0.015, 0.40, protection), mix(0.56, 0.86, protection), connected);
+            float localMask = smoothstep(mix(0.015, 0.14, protection), 0.69, local);
+            return region * localMask * allowed;
         }
 
         vec3 recolorSky(vec3 graded, vec3 source, vec2 frameUv) {
@@ -741,11 +772,23 @@ object FortnoxShaders {
 
             float luminance = skyTone(graded);
             float value = max(luminance, max(graded.r, max(graded.g, graded.b)) * 0.72);
-            vec3 tinted = mix(uSkyDark, uSkyBright, smoothstep(0.03, 0.69, value));
-            tinted *= mix(0.36, 1.0, smoothstep(0.0, 0.30, value));
-            // Keep texture and bright cloud detail through the color ramp.
             float highlight = smoothstep(0.54, 1.0, luminance);
-            vec3 lit = mix(tinted, mix(uSkyBright, vec3(1.0), 0.88), highlight * 0.93);
+            vec3 lit;
+            int stopCount = int(uSkySettings.w + 0.5);
+            if (stopCount >= 3) {
+                // Anchor the gradient to the same lower edge as the mask.
+                int lastStop = min(stopCount, 7) - 1;
+                float location = clamp(frameUv.y / uSkySettings.y, 0.0, 1.0) * float(lastStop);
+                int first = min(int(location), lastStop - 1);
+                vec3 hue = mix(uSkyHeightRamp[first], uSkyHeightRamp[first + 1], location - float(first));
+                vec3 shaded = hue * mix(0.34, 1.0, smoothstep(0.0, 0.63, value));
+                // Lift highlights without washing out the gradient on overcast skies.
+                lit = mix(shaded, mix(hue, vec3(1.0), 0.65), highlight * 0.78);
+            } else {
+                vec3 tinted = mix(uSkyDark, uSkyBright, smoothstep(0.03, 0.69, value));
+                tinted *= mix(0.36, 1.0, smoothstep(0.0, 0.30, value));
+                lit = mix(tinted, mix(uSkyBright, vec3(1.0), 0.88), highlight * 0.93);
+            }
             lit += vec3((luminance - 0.5) * 0.12);
             return mix(graded, clamp(lit, 0.0, 1.0), uSkySettings.x * mask);
         }
@@ -1003,6 +1046,13 @@ object FortnoxShaders {
             vec2 normTexel = texel * resScale;
 
             vec3 rawOriginalColor = texture(uBaseTexture, safeUv).rgb;
+            if (uDiagnosticMode == 3) {
+                bool showOriginal = uSplitEnabled == 1 && (uSplitPosition >= 0.995 || vTexCoord.x < uSplitPosition);
+                float mask = skyMask(frameUv, rawOriginalColor, int(uSkySettings.z + 0.5), uSkySettings.y);
+                vec3 overlay = mix(rawOriginalColor * 0.56, mix(rawOriginalColor, vec3(1.0, 0.65, 0.24), 0.72), mask);
+                fragColor = vec4(showOriginal ? rawOriginalColor : overlay, 1.0);
+                return;
+            }
             vec3 baseColor = rawOriginalColor;
             vec2 stage1Uv = clampedUv;
             vec2 stage1FrameUv = uprightUv;

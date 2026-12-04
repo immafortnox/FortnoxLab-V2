@@ -198,7 +198,7 @@ fun EffectsStudioSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     when (tool) {
-                        EffectToolItem.SKY -> SkyEffectInspector(params.sky, viewModel, hostView)
+                        EffectToolItem.SKY -> SkyEffectInspector(params, viewModel, hostView)
                         EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
                         EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
                         EffectToolItem.BLOOM -> BloomEffectInspector(params, viewModel, hostView, uiState.activePresetId)
