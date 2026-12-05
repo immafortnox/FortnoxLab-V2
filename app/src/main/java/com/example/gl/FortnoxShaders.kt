@@ -8142,13 +8142,6 @@ object FortnoxShaders {
         COMPOSITE_GRAIN_FRAG_PART_3E
     ).joinToString("")
 
-    // A constant profile lets constrained mobile drivers discard unused color branches at link time.
-    internal fun compositeForSpectralProfile(profile: Int): String =
-        COMPOSITE_GRAIN_FRAG.replace(
-            "uniform int uSpectralProfile;",
-            "const int uSpectralProfile = ${profile.coerceAtLeast(0)};"
-        )
-
     /**
      * Procedural gallery matte & markings-free analog film carrier background shader.
      * Style codes:

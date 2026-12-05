@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -235,8 +234,8 @@ private fun StudioMenuActionCard(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
+
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -249,7 +248,9 @@ private fun StudioMenuActionCard(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp),
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accentColor.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -350,7 +351,7 @@ internal fun PresetContextActionDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(GridHairline)
+                    .background(GridHairline.copy(alpha = 0.45f))
             )
 
             PresetContextActionRow(
@@ -443,8 +444,8 @@ private fun PresetContextActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(backgroundColor)
             .testTag(testTag)
             .clickable(
@@ -468,7 +469,9 @@ private fun PresetContextActionRow(
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp
             ),
-            color = if (tint == HalationRed) HalationRed else TextPrimary
+            color = if (tint == HalationRed) HalationRed else TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -918,7 +921,8 @@ private fun ArchivePresetItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(if (isArchived) GlassTroughBg else GlassChipIdle)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

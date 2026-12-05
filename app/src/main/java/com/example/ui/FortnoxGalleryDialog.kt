@@ -106,7 +106,7 @@ internal fun StudioGallerySourceDialog(
                     onOpenVisualGallery()
                 },
                 shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("gallery_open_visual_albums")
+                modifier = Modifier.fillMaxWidth().testTag("gallery_open_visual_albums")
             ) {
                 Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -119,7 +119,7 @@ internal fun StudioGallerySourceDialog(
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .heightIn(max = 380.dp)
+                        .heightIn(max = 336.dp)
                         .fillMaxWidth()
                         .testTag("gallery_recent_strip"),
                     contentPadding = PaddingValues(top = 4.dp),
@@ -208,7 +208,7 @@ private fun RecentPlateRow(
             if (item.width > 0 && item.height > 0) {
                 Text(
                     "${item.width} × ${item.height}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
             }

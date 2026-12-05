@@ -130,7 +130,6 @@ fun CrossChemistryStudioSection(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.25f,
                 formattedValue = "${(effectiveCrossValue * 100).roundToInt()}%",
-                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_cross_process",
                 hostView = hostView,

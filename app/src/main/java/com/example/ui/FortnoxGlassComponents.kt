@@ -105,22 +105,33 @@ import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal fun Modifier.studioPane(shape: Shape): Modifier =
-    clip(shape)
-        .background(com.example.ui.theme.GlassHudPill)
-        .border(1.dp, com.example.ui.theme.GridHairline, shape)
+// A tinted pane with a directional reflection. The translucent stops allow
+// image detail through on the viewport while the dark base supports light text.
+private val paneFill = Brush.linearGradient(
+    listOf(Color(0xED39393B), Color(0xF329292B), Color(0xEF202022))
+)
+private val paneEdge = Brush.linearGradient(
+    listOf(Color(0x4DF8F6F2), Color(0x12FFFFFF), Color(0x248F8D89))
+)
 
+internal fun Modifier.studioPane(shape: Shape): Modifier =
+    clip(shape).background(paneFill).border(0.75.dp, paneEdge, shape)
+
+/**
+ * Единая 16 dp-сетка, ритм и компоненты эстетики Liquid Glass:
+ * мягкая тональная глубина, деликатная верхняя бликовая грань и плавные тактильные переходы.
+ */
 internal object FortnoxGlassMetrics {
     val compactHeight: Boolean
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
-    val IconButtonSize: Dp @Composable get() = if (compactHeight) 36.dp else 40.dp
+    val IconButtonSize: Dp @Composable get() = if (compactHeight) 34.dp else 38.dp
     val ChipHeight: Dp
         @Composable get() = maxOf(IconButtonSize, with(LocalDensity.current) { 17.sp.toDp() } + 12.dp)
-    val StripHeight: Dp @Composable get() = maxOf(48.dp, ChipHeight + 4.dp)
+    val StripHeight: Dp @Composable get() = ChipHeight + if (compactHeight) 8.dp else 10.dp
     val StripHorizontalPadding: Dp = 16.dp
     val ContentHorizontalPadding: Dp = 16.dp
     val ChipSpacing: Dp = 8.dp
-    val SectionSpacing: Dp = 16.dp
+    val SectionSpacing: Dp = 12.dp
 }
 
 /**
@@ -548,7 +559,7 @@ internal fun LiquidGlassChip(
             .background(bgColor)
             .border(
                 width = 0.75.dp,
-                color = rimColor.copy(alpha = rimColor.alpha * 0.40f),
+                brush = Brush.verticalGradient(listOf(rimColor, rimColor.copy(alpha = rimColor.alpha * 0.35f))),
                 shape = CircleShape
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -839,7 +850,7 @@ internal fun LiquidGlassSwatchChip(
             .background(bgColor)
             .border(
                 width = 0.75.dp,
-                color = rimColor.copy(alpha = rimColor.alpha * 0.40f),
+                brush = Brush.verticalGradient(listOf(rimColor, rimColor.copy(alpha = rimColor.alpha * 0.35f))),
                 shape = CircleShape
             )
             .testTag(testTag)
@@ -1080,7 +1091,7 @@ internal fun <T> DirectionalGlassSubpanelTransition(
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
             )
         }
     }
@@ -1092,8 +1103,7 @@ internal fun <T> DirectionalGlassSubpanelTransition(
             translationX = (1f - p) * slidePx * directionSign
         }
     ) {
-        val stateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-        stateHolder.SaveableStateProvider(ordinalOf(targetKey)) {
+        androidx.compose.runtime.key(targetKey) {
             content(targetKey)
         }
     }

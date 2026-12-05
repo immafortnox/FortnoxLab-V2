@@ -29,7 +29,7 @@ private val StudioColorScheme = darkColorScheme(
     surfaceContainerHighest = DarkroomElevated,
     surfaceVariant = DarkroomPanel,
     onSurfaceVariant = TextSecondary,
-    outline = TextDisabled,
+    outline = TextMuted,
     outlineVariant = GridHairline
 )
 

@@ -510,12 +510,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
 
         private fun renderCpuExportFallback(sourceBitmap: Bitmap, params: FortnoxParams): Bitmap? {
-            val exportParams = params.copy(isSplitEnabled = false, diagnosticMode = 0)
-            if (exportParams.requiresCompositePipeline() || exportParams.hasFisheyeActive ||
-                abs(exportParams.straightenDegrees) > 0.001f ||
-                abs(exportParams.horizontalPerspective) > 0.001f ||
-                abs(exportParams.verticalPerspective) > 0.001f
-            ) return null
             return try {
                 if (sourceBitmap.isRecycled) return null
                 val matrix = android.graphics.Matrix()
@@ -798,6 +792,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uDyeTransfer = GLES30.glGetUniformLocation(prog, "uDyeTransfer")
         val uVhsSignal = GLES30.glGetUniformLocation(prog, "uVhsSignal")
         val uVhsTape = GLES30.glGetUniformLocation(prog, "uVhsTape")
+        val uSpectralProfile = GLES30.glGetUniformLocation(prog, "uSpectralProfile")
         val uEditorialOptics = GLES30.glGetUniformLocation(prog, "uEditorialOptics")
         val uLabPrintExtra = GLES30.glGetUniformLocation(prog, "uLabPrintExtra")
         val uAnalogPrint = GLES30.glGetUniformLocation(prog, "uAnalogPrint")
@@ -939,8 +934,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var progSeparableBlur: Int = 0
     private var progStarburstExtract: Int = 0
     private var progStarburstStreak: Int = 0
-    private val profilePrograms = LinkedHashMap<Int, Pair<Int, CompositeUniforms>>(4, 0.75f, true)
-    private val failedProfiles = mutableSetOf<Int>()
+    private var progComposite: Int = 0
 
     private var uPassthrough: PassthroughUniforms? = null
     private var uSolidMatte: SolidMatteUniforms? = null
@@ -951,6 +945,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var uSeparableBlur: SeparableBlurUniforms? = null
     private var uStarburstExtract: StarburstExtractUniforms? = null
     private var uStarburstStreak: StarburstStreakUniforms? = null
+    private var uComposite: CompositeUniforms? = null
 
     private var sourceTextureId: Int = 0
     private var identityLutTextureId: Int = 0
@@ -965,7 +960,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var viewportWidth: Int = 1
     private var viewportHeight: Int = 1
 
-    private val fboPresetThumbnail = FboTarget()
     private val fboFisheye = FboTarget()
     private val fboHalationA = FboTarget()
     private val fboHalationB = FboTarget()
@@ -1123,18 +1117,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             paramsSnapshot = currentParams
         }
 
-        if (bitmapToUpload != null && !uploadSourceTexture(bitmapToUpload)) {
-            if (sourceTextureId != 0) GLES30.glDeleteTextures(1, intArrayOf(sourceTextureId), 0)
-            sourceTextureId = 0
-            uploadedBitmapRefHash = 0
-            uploadedBitmapGenerationId = -1
+        if (bitmapToUpload != null && !bitmapToUpload.isRecycled) {
+            uploadSourceTexture(bitmapToUpload)
         }
         if (shouldUploadLut) {
             uploadCustomLutTexture(lutToUpload)
         }
 
         if (sourceTextureId == 0) {
-            if (bitmapToUpload != null) onFrameRenderedListener?.invoke(false)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
@@ -1256,6 +1246,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         progSeparableBlur = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.SEPARABLE_BLUR_FRAG)
         progStarburstExtract = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.STARBURST_EXTRACT_FRAG)
         progStarburstStreak = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.STARBURST_STREAK_FRAG)
+        progComposite = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.COMPOSITE_GRAIN_FRAG)
 
         uPassthrough = if (progPassthrough != 0) PassthroughUniforms(progPassthrough) else null
         uSolidMatte = if (progSolidMatte != 0) SolidMatteUniforms(progSolidMatte) else null
@@ -1266,6 +1257,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         uSeparableBlur = if (progSeparableBlur != 0) SeparableBlurUniforms(progSeparableBlur) else null
         uStarburstExtract = if (progStarburstExtract != 0) StarburstExtractUniforms(progStarburstExtract) else null
         uStarburstStreak = if (progStarburstStreak != 0) StarburstStreakUniforms(progStarburstStreak) else null
+        uComposite = if (progComposite != 0) CompositeUniforms(progComposite) else null
 
         val vaos = IntArray(1)
         val vbos = IntArray(1)
@@ -1939,7 +1931,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val passU = uPassthrough ?: return false
         if (progPassthrough == 0 || vaoId == 0 || inputTextureId == 0) return false
 
-        drainGlErrors()
+        val checkGlErrors = outputFboId != 0
+        if (checkGlErrors) drainGlErrors()
         GLES30.glBindVertexArray(vaoId)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
         GLES30.glViewport(0, 0, outputWidth, outputHeight)
@@ -1966,7 +1959,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindVertexArray(0)
         GLES30.glUseProgram(0)
 
-        return drainGlErrors() == GLES30.GL_NO_ERROR
+        return if (checkGlErrors) drainGlErrors() == GLES30.GL_NO_ERROR else true
     }
 
     internal fun executePipeline(
@@ -1983,7 +1976,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     ): Boolean {
         if (vaoId == 0 || sourceTextureId == 0) return false
         val checkGlErrors = outputFboId != 0
-        drainGlErrors()
+        if (checkGlErrors) drainGlErrors()
 
         val imgAspect = imageWidth.toFloat() / imageHeight.toFloat().coerceAtLeast(1f)
         val homography = GeometryMath.buildUvHomographyMatrix(
@@ -1999,7 +1992,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         val isHoldingPureOriginal = params.isSplitEnabled && params.splitPosition >= 0.995f
         val fisheyeResult = if (!isHoldingPureOriginal && params.hasFisheyeActive) {
-            runFisheyePass(params, homography, checkGlErrors) ?: return false
+            runFisheyePass(params, homography, checkGlErrors)
         } else {
             null
         }
@@ -2024,8 +2017,18 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             )
         }
 
-        val profile = if (params.bypassFilmProfile) 0 else params.spectralProfile
-        val (compositeProgram, compU) = profileProgram(profile) ?: return false
+        val compU = uComposite
+        if (progComposite == 0 || compU == null) {
+            Log.w(TAG, "Composite shader unavailable; rolling back to clean passthrough frame")
+            return drawPassthrough(
+                outputFboId, outputWidth, outputHeight,
+                quadScaleX, quadScaleY, quadTransX, quadTransY,
+                flipFinalY, homography, params,
+                inputTextureId = effectiveSourceTexId,
+                clearOutput = clearOutput
+            )
+        }
+
         GLES30.glBindVertexArray(vaoId)
 
         val halColor = params.halationColorMode
@@ -2474,7 +2477,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         }
 
-        GLES30.glUseProgram(compositeProgram)
+        GLES30.glUseProgram(progComposite)
         GLES30.glUniform2f(compU.uScale, quadScaleX, quadScaleY)
         GLES30.glUniform2f(compU.uTranslation, quadTransX, quadTransY)
         GLES30.glUniform1f(compU.uFlipY, if (flipFinalY) 1.0f else 0.0f)
@@ -2555,7 +2558,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             (effDiagnosticMode != params.diagnosticMode)
         val activeLutKey = lutData?.id
         val skipStaticGradingUniforms = !hasModuleFallbackOverride &&
-            lastCompositeUniformProgram == compositeProgram &&
+            lastCompositeUniformProgram == progComposite &&
             lastCompositeUniformKey == gradingUniformKey &&
             lastCompositeLutUniformId == activeLutKey
 
@@ -2617,6 +2620,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             params.vhsChromaNoise,
             params.vhsTapeFloor,
             params.vhsFloorTint
+        )
+        GLES30.glUniform1i(
+            compU.uSpectralProfile,
+            if (params.bypassFilmProfile) 0 else params.spectralProfile
         )
         val effEdgeGlowStyle = if (effEdgeGlowIntensity > 0.002f && params.edgeGlowStyle == 0) {
             1
@@ -2968,7 +2975,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(compU.uGrainRoughness, params.grainRoughness)
         GLES30.glUniform1f(compU.uSeed, params.grainSeed)
             if (!hasModuleFallbackOverride) {
-                lastCompositeUniformProgram = compositeProgram
+                lastCompositeUniformProgram = progComposite
                 lastCompositeUniformKey = gradingUniformKey
                 lastCompositeLutUniformId = activeLutKey
             } else {
@@ -2996,76 +3003,23 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindVertexArray(0)
         GLES30.glUseProgram(0)
 
-        val compError = drainGlErrors()
-        if (compError != GLES30.GL_NO_ERROR) {
-            Log.e(TAG, "Composite draw failed ($compError), spectral profile $profile")
-            lastCompositeUniformKey = null
-            profilePrograms.remove(profile)?.let { GLES30.glDeleteProgram(it.first) }
-            failedProfiles.add(profile)
-            return false
+        if (checkGlErrors) {
+            val compError = drainGlErrors()
+            if (compError != GLES30.GL_NO_ERROR) {
+                Log.e(TAG, "Composite shader GL error ($compError); falling back to clean passthrough")
+                return drawPassthrough(
+                    outputFboId, outputWidth, outputHeight,
+                    quadScaleX, quadScaleY, quadTransX, quadTransY,
+                    flipFinalY, homography, params,
+                    inputTextureId = effectiveSourceTexId,
+                    clearOutput = clearOutput
+                )
+            }
         }
         return true
     }
 
-    private fun profileProgram(profile: Int): Pair<Int, CompositeUniforms>? {
-        profilePrograms[profile]?.let { return it }
-        if (profile in failedProfiles) return null
-        val program = createProgram(
-            FortnoxShaders.VERTEX_SHADER,
-            FortnoxShaders.compositeForSpectralProfile(profile)
-        )
-        if (program == 0) {
-            failedProfiles.add(profile)
-            return null
-        }
-        if (profilePrograms.size == 4) {
-            val iterator = profilePrograms.entries.iterator()
-            GLES30.glDeleteProgram(iterator.next().value.first)
-            iterator.remove()
-        }
-        lastCompositeUniformKey = null
-        return (program to CompositeUniforms(program)).also { profilePrograms[profile] = it }
-    }
-
-    internal fun renderPresetThumbnail(bitmap: Bitmap, params: FortnoxParams): Bitmap? {
-        if (bitmap.isRecycled || uploadedBitmapRefHash != System.identityHashCode(bitmap) ||
-            uploadedBitmapGenerationId != bitmap.generationId
-        ) return null
-        val edge = 72
-        val aspect = imageWidth.toFloat() / imageHeight.coerceAtLeast(1)
-        val colorParams = Lut3dEngine.stripSpatialParamsForLutBake(params)
-        return try {
-            if (!fboPresetThumbnail.isComplete) fboPresetThumbnail.allocate(edge, edge)
-            if (!fboPresetThumbnail.isComplete || !executePipeline(
-                    outputFboId = fboPresetThumbnail.fboId,
-                    outputWidth = edge,
-                    outputHeight = edge,
-                    quadScaleX = max(1f, aspect),
-                    quadScaleY = max(1f, 1f / aspect),
-                    quadTransX = 0f,
-                    quadTransY = 0f,
-                    flipFinalY = false,
-                    params = colorParams
-                )
-            ) return null
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboPresetThumbnail.fboId)
-            val pixels = ByteBuffer.allocateDirect(edge * edge * 4).order(ByteOrder.BIG_ENDIAN)
-            GLES30.glReadPixels(0, 0, edge, edge, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
-            if (drainGlErrors() != GLES30.GL_NO_ERROR) return null
-            val colors = IntArray(edge * edge) {
-                val rgba = pixels.getInt(it * 4)
-                (rgba ushr 8) or (rgba shl 24)
-            }
-            Bitmap.createBitmap(colors, edge, edge, Bitmap.Config.ARGB_8888)
-        } finally {
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-        }
-    }
-
     fun releaseGlResources() {
-        profilePrograms.values.forEach { GLES30.glDeleteProgram(it.first) }
-        profilePrograms.clear()
-        failedProfiles.clear()
         fboSourceWidth = 0
         fboSourceHeight = 0
         lastFisheyeKey = null
@@ -3075,7 +3029,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         lastCompositeUniformProgram = 0
         lastCompositeUniformKey = null
         lastCompositeLutUniformId = null
-        fboPresetThumbnail.release()
         fboFisheye.release()
         fboHalationA.release()
         fboHalationB.release()
@@ -3151,6 +3104,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glDeleteProgram(progStarburstStreak)
             progStarburstStreak = 0
         }
+        if (progComposite != 0) {
+            GLES30.glDeleteProgram(progComposite)
+            progComposite = 0
+        }
         uPassthrough = null
         uSolidMatte = null
         uFisheyeOptics = null
@@ -3159,6 +3116,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         uSeparableBlur = null
         uStarburstExtract = null
         uStarburstStreak = null
+        uComposite = null
     }
 
     private fun drainGlErrors(): Int {
