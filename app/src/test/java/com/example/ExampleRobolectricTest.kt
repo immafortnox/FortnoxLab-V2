@@ -61,19 +61,19 @@ class ExampleRobolectricTest {
         "reference_neon_snow" to ReferencePreset(71, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
         "reference_vermilion_canopy" to ReferencePreset(72, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
         "reference_cross_screen_avenue" to ReferencePreset(73, PresetCategory.CINE_FILM),
-        "porcelain_neon" to ReferencePreset(84, PresetCategory.SLIDE_COLOR),
-        "domestic_window_spectrum" to ReferencePreset(85, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "acid_lacquer_portrait" to ReferencePreset(86, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "ember_wings" to ReferencePreset(87, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
-        "fuchsia_filigree" to ReferencePreset(88, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
-        "amber_violet_city" to ReferencePreset(89, PresetCategory.CINE_FILM),
-        "garnet_herbarium" to ReferencePreset(90, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
-        "glacial_fern" to ReferencePreset(91, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
-        "indigo_peach_ink" to ReferencePreset(92, PresetCategory.EXPERIMENTAL, SpectrumSubTag.ART),
-        "jade_carmine_stage" to ReferencePreset(93, PresetCategory.EXPERIMENTAL, SpectrumSubTag.ART),
-        "copper_asphalt" to ReferencePreset(94, PresetCategory.CINE_FILM),
-        "honey_veil" to ReferencePreset(95, PresetCategory.SLIDE_COLOR),
-        "plum_sage_album" to ReferencePreset(96, PresetCategory.SLIDE_COLOR)
+        "porcelain_neon" to ReferencePreset(97, PresetCategory.SLIDE_COLOR),
+        "domestic_window_spectrum" to ReferencePreset(98, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
+        "acid_lacquer_portrait" to ReferencePreset(99, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
+        "ember_wings" to ReferencePreset(100, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
+        "fuchsia_filigree" to ReferencePreset(101, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
+        "amber_violet_city" to ReferencePreset(102, PresetCategory.CINE_FILM),
+        "garnet_herbarium" to ReferencePreset(103, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
+        "glacial_fern" to ReferencePreset(104, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
+        "indigo_peach_ink" to ReferencePreset(105, PresetCategory.EXPERIMENTAL, SpectrumSubTag.ART),
+        "jade_carmine_stage" to ReferencePreset(106, PresetCategory.EXPERIMENTAL, SpectrumSubTag.ART),
+        "copper_asphalt" to ReferencePreset(107, PresetCategory.CINE_FILM),
+        "honey_veil" to ReferencePreset(108, PresetCategory.SLIDE_COLOR),
+        "plum_sage_album" to ReferencePreset(109, PresetCategory.SLIDE_COLOR)
     )
 
     @get:Rule

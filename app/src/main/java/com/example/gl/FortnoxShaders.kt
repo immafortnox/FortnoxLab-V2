@@ -1032,6 +1032,139 @@ object FortnoxShaders {
         }
     """
 
+    private const val COMPOSITE_GRAIN_FRAG_PART_PRINT_DYES = """
+        // Project onto the display gamut along a constant-luma line, keeping the dye hue intact.
+        vec3 fitPrintDyes(vec3 rgb) {
+            float y = clamp(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+            vec3 dye = rgb - vec3(y);
+            float high = max(max(dye.r, dye.g), dye.b);
+            float low = -min(min(dye.r, dye.g), dye.b);
+            float room = min((1.0 - y) / max(high, 0.001), y / max(low, 0.001));
+            return clamp(vec3(y) + dye * min(1.0, room), vec3(0.0), vec3(1.0));
+        }
+
+        vec3 vividPrintColor(vec3 src, int profile) {
+            float y = dot(src, vec3(0.2126, 0.7152, 0.0722));
+            float chroma = max(src.r, max(src.g, src.b)) - min(src.r, min(src.g, src.b));
+            vec3 dye = src - vec3(y);
+            float warm = smoothstep(0.022, 0.20, src.r - src.b);
+            float red = smoothstep(0.020, 0.22, src.r - src.g) * warm;
+            float amber = warm * smoothstep(0.014, 0.19, src.g - src.b);
+            float leaf = smoothstep(-0.010, 0.125, src.g - src.r)
+                       * smoothstep(0.025, 0.18, src.g - src.b);
+            float cyan = smoothstep(0.016, 0.17, min(src.g, src.b) - src.r);
+            float blue = smoothstep(0.025, 0.21, src.b - src.r)
+                       * smoothstep(-0.033, 0.125, src.b - src.g);
+            float violet = smoothstep(0.018, 0.19, min(src.r, src.b) - src.g);
+            float toe = smoothstep(0.015, 0.14, y);
+            float body = toe * (1.0 - smoothstep(0.57, 0.89, y));
+            float paperWhite = smoothstep(0.82, 0.995, y) * (1.0 - smoothstep(0.035, 0.18, chroma));
+            float ink = mix(y, smoothstep(0.02, 0.98, y), 0.59);
+            vec3 look = src;
+
+            if (profile == 97) {
+                // Cold black velvet, blue steel and coral practical light; skin rolls into pearl.
+                look = curatedRamp(ink, .40, vec3(.006,.009,.027), vec3(.25,.38,.63), vec3(.99,1.0,1.0)) + dye * 1.05;
+                vec3 coral = curatedRamp(y, .40, vec3(.07,.014,.023), vec3(.90,.18,.24), vec3(1.0,.81,.71));
+                look = mix(look, coral + dye * .18, red * toe * .88);
+                float peach = smoothstep(0.014, 0.11, src.g - src.b)
+                            * (1.0 - smoothstep(0.24, 0.42, src.r - src.g));
+                float litSkin = max(amber, peach * .68) * smoothstep(.26,.58,y);
+                look = mix(look, fitPrintDyes(src + vec3(.091,.012,.015) * (1.0-y)), litSkin * .74);
+            } else if (profile == 98) {
+                // Deep ultramarine interiors, magenta spill and saturated yellow where the light lands.
+                look = curatedRamp(ink,.44,vec3(.011,.009,.042),vec3(.23,.18,.67),vec3(1.0,.94,.83)) + dye * .94;
+                vec3 sun = curatedRamp(y,.53,vec3(.08,.024,.022),vec3(.96,.61,.15),vec3(1.0,.94,.65));
+                look = mix(look, sun, amber * smoothstep(.23,.67,y) * .75);
+                look = mix(look, fitPrintDyes(src + vec3(-.07,.04,.27) * body), max(cyan,blue) * .60);
+                look += vec3(.20,-.035,.18) * violet * body;
+            } else if (profile == 99) {
+                // Acid stage portrait: electric blue, jam-red and acid lime.
+                look = curatedRamp(ink,.43,vec3(.029,.008,.080),vec3(.36,.25,.72),vec3(1.0,.94,.86)) + dye * .90;
+                vec3 acid = curatedRamp(y,.45,vec3(.024,.10,.007),vec3(.56,.82,.027),vec3(.97,1.0,.52));
+                vec3 lacquer = curatedRamp(y,.41,vec3(.089,.007,.034),vec3(.96,.073,.20),vec3(1.0,.69,.42));
+                vec3 cobalt = curatedRamp(y,.44,vec3(.015,.027,.15),vec3(.068,.29,.95),vec3(.73,.94,1.0));
+                look = mix(look, cobalt + dye*.24, max(blue,cyan*.56) * .92);
+                look = mix(look, lacquer, red * toe * .78);
+                look = mix(look, acid, leaf * toe * .86);
+                look += vec3(.11,.075,-.046) * amber * smoothstep(.28,.80,y);
+            } else if (profile == 100) {
+                // Vermilion, gold and petrol ink. Hue confidence leaves fine silhouette detail intact.
+                float openBlue = blue * smoothstep(.14,.42,y);
+                float highCyan = cyan * smoothstep(.37,.63,y);
+                openBlue = max(openBlue, highCyan * .78);
+                float hotRed = red * smoothstep(.13,.36,y) * (1.0 - .80 * amber);
+                float lightCloud = (1.0 - smoothstep(.055,.29,chroma)) * smoothstep(.40,.87,y);
+                float litGold = amber * smoothstep(.26,.67,y);
+                vec3 flame = curatedRamp(y,.55,vec3(.35,.013,.028),vec3(.98,.19,.071),vec3(1.0,.81,.37));
+                vec3 cloud = curatedRamp(y,.61,vec3(.28,.072,.014),vec3(1.0,.65,.16),vec3(1.0,.96,.65));
+                vec3 petrol = fitPrintDyes(src * vec3(.45,.91,1.16) + vec3(-.022,.017,.042)*toe);
+                look = mix(src, petrol, body * (1.0 - max(red,leaf) * .57) * .78);
+                look = mix(look, flame, max(openBlue, hotRed * .89) * .99);
+                look = mix(look, cloud, max(lightCloud * .94, litGold * .82));
+            } else if (profile == 101) {
+                // Xenon fluorescence on petals and web filaments, anchored in violet-black.
+                look = curatedRamp(ink,.37,vec3(.012,.008,.024),vec3(.36,.21,.51),vec3(1.0,.93,.98)) + dye*.88;
+                vec3 hot = curatedRamp(y,.39,vec3(.14,.005,.048),vec3(.97,.025,.50),vec3(1.0,.54,.78));
+                vec3 yellow = curatedRamp(y,.49,vec3(.16,.09,.009),vec3(.99,.76,.045),vec3(1.0,.99,.68));
+                look = mix(look, hot + dye*.20, max(red,violet)*toe*.96);
+                look = mix(look, yellow + dye*.14, max(amber,leaf*.83)*smoothstep(.10,.39,y)*.91);
+            } else if (profile == 102) {
+                // Saturated warm lamps above chromatic violet dusk, with a readable black point.
+                look = curatedRamp(y,.40,vec3(.020,.012,.035),vec3(.42,.31,.68),vec3(.99,.93,1.0)) + dye*.83;
+                vec3 light = curatedRamp(y,.50,vec3(.075,.025,.021),vec3(.94,.42,.12),vec3(1.0,.94,.56));
+                look = mix(look, light + dye*.19, max(red,amber) * smoothstep(.20,.61,y) * .97);
+                look += vec3(.13,.022,.20) * max(blue,violet) * body;
+            } else if (profile == 103) {
+                // Ruby foliage with black-plum depth and sharp yellow and cyan counterpoints.
+                look = curatedRamp(ink,.43,vec3(.016,.020,.034),vec3(.33,.46,.53),vec3(.98,.97,.88)) + dye*.94;
+                vec3 rubyLeaf = curatedRamp(y,.46,vec3(.088,.015,.051),vec3(.82,.095,.30),vec3(1.0,.63,.69));
+                look = mix(look, rubyLeaf + dye*.16, leaf * toe * .98);
+                look += vec3(.23,.15,-.13) * amber * (1.0-leaf*.77)*body;
+                look += vec3(-.055,.090,.19) * max(cyan,blue) * body;
+            } else if (profile == 104) {
+                // Cyan ice and cobalt shadows, with warm accents surviving as a separate layer.
+                look = curatedRamp(ink,.42,vec3(.005,.020,.062),vec3(.18,.47,.74),vec3(.93,1.0,.99)) + dye*.90;
+                vec3 ice = curatedRamp(y,.45,vec3(.009,.057,.094),vec3(.06,.71,.77),vec3(.70,1.0,.94));
+                look = mix(look, ice + dye*.20, max(cyan,leaf) * toe * .92);
+                float warmAccent = max(amber,red) * (1.0 - leaf * .93);
+                look = mix(look, src + vec3(.055,.025,-.035) * body, warmAccent * .84);
+            } else if (profile == 105) {
+                // Dense blue-black ink and a second apricot-red print plate over ivory stock.
+                float warmPlate = max(red,amber*.85);
+                vec3 deepInk = curatedRamp(ink,.48,vec3(.014,.016,.092),vec3(.24,.35,.72),vec3(1.0,.90,.72));
+                vec3 orangeInk = curatedRamp(y,.49,vec3(.11,.026,.070),vec3(.96,.37,.20),vec3(1.0,.83,.57));
+                look = mix(deepInk,orangeInk,warmPlate*toe*.85) + dye*.15;
+            } else if (profile == 106) {
+                // Green footlights and red stage gels with pale neutral spotlights.
+                look = curatedRamp(ink,.43,vec3(.010,.021,.020),vec3(.18,.53,.40),vec3(.95,1.0,.94)) + dye*.86;
+                vec3 carmine = curatedRamp(y,.45,vec3(.086,.011,.034),vec3(.91,.10,.22),vec3(1.0,.74,.72));
+                look = mix(look,carmine, max(red,violet*.72)*toe*.91);
+                look = mix(look, src + vec3(.032,.022,-.019)*body, amber*smoothstep(.44,.84,y)*.62);
+            } else if (profile == 107) {
+                // Near-black asphalt, petrol reflections and dense red-orange copper.
+                look = curatedRamp(ink,.44,vec3(.008,.018,.033),vec3(.16,.47,.53),vec3(1.0,.92,.69)) + dye*.94;
+                vec3 copper = curatedRamp(y,.48,vec3(.083,.024,.023),vec3(.90,.38,.105),vec3(1.0,.84,.51));
+                look = mix(look,copper + dye*.12, max(red,amber)*toe*.96);
+                look += vec3(-.054,.045,.17) * max(blue,cyan) * body;
+            } else if (profile == 108) {
+                // Honey-orange and sage through warm silk, with lilac-blue in shaded contours.
+                look = curatedRamp(ink,.45,vec3(.033,.022,.047),vec3(.65,.48,.29),vec3(1.0,.96,.82)) + dye*.90;
+                vec3 slate = curatedRamp(y,.43,vec3(.037,.034,.084),vec3(.37,.46,.61),vec3(.90,.96,.99));
+                look = mix(look, slate + dye*.60, max(blue,cyan)*.79);
+                look += vec3(.12,.040,-.060) * amber * body;
+            } else {
+                // Antique botanical print: dense olive, plum shadows and bright ochre paper.
+                look = curatedRamp(ink,.45,vec3(.044,.019,.052),vec3(.55,.42,.43),vec3(1.0,.98,.82)) + dye*.87;
+                vec3 sage = curatedRamp(y,.46,vec3(.055,.069,.029),vec3(.53,.59,.16),vec3(.96,.95,.63));
+                look = mix(look,sage + dye*.18,leaf*toe*.95);
+                look += vec3(.14,-.032,.064)*max(red,violet)*body;
+            }
+            if (profile != 100 && profile != 105) look = mix(look, src, paperWhite * .72);
+            return fitPrintDyes(look);
+        }
+    """
+
     private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
         void main() {
             vec2 frameUv = (uApplyCropViewport == 1)
@@ -3022,7 +3155,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated Calibrated Reference Spectral Profiles (Strictly gated: 0 = Off, zero impact on existing presets)
-            if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
+            if (uSpectralProfile >= 97 && uSpectralProfile <= 109) {
+                graded = vividPrintColor(graded, uSpectralProfile);
+            } else if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
                 graded = curatedColor(graded, uSpectralProfile);
             } else if (uSpectralProfile > 0) {
                 float spLum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
@@ -7492,7 +7627,23 @@ object FortnoxShaders {
                         prismSpec = mix(prismSpec, vec3(1.0, 0.73, 0.15), smoothstep(0.54, 0.93, band));
                     }
 
-                    vec3 prismLight = prismSpec * (causticMask * dcPrismAmt * 0.74);
+                    if (uSpectralProfile == 98) {
+                        // Broad diagonal window footprint and feathered divisions between individual panes.
+                        float footprint = smoothstep(-0.57, -0.39, across) * (1.0 - smoothstep(0.34, 0.47, across));
+                        float panes = smoothstep(0.23, 0.52, 0.5 + 0.5 * cos(across * 33.0));
+                        float throwLight = smoothstep(-0.64, -0.27, along + across * 0.24)
+                                         * (1.0 - smoothstep(0.39, 0.79, along));
+                        float surface = smoothstep(0.025, 0.23, dcLuma) * (1.0 - 0.63 * smoothstep(0.76, 1.0, dcLuma));
+                        causticMask = footprint * panes * throwLight * surface;
+                        float band = clamp(0.50 + across * 1.46 - along * 0.52, 0.0, 1.0);
+                        prismSpec = mix(vec3(0.10, 0.38, 1.0), vec3(0.10, 0.98, 0.73), smoothstep(0.06, 0.33, band));
+                        prismSpec = mix(prismSpec, vec3(0.99, 0.72, 0.08), smoothstep(0.28, 0.55, band));
+                        prismSpec = mix(prismSpec, vec3(1.0, 0.12, 0.51), smoothstep(0.55, 0.78, band));
+                        prismSpec = mix(prismSpec, vec3(0.38, 0.14, 1.0), smoothstep(0.77, 0.99, band));
+                    }
+
+                    float prismGain = uSpectralProfile == 98 ? 1.06 : 0.74;
+                    vec3 prismLight = prismSpec * (causticMask * dcPrismAmt * prismGain);
                     vec3 prismScreened = 1.0 - (1.0 - combined) * (1.0 - clamp(prismLight, vec3(0.0), vec3(0.84)));
                     combined = applySoftGamutProtection(mix(combined, prismScreened, clamp(0.55 + 0.42 * dcPrismAmt, 0.0, 0.95)));
                 }
@@ -7975,6 +8126,7 @@ object FortnoxShaders {
     val COMPOSITE_GRAIN_FRAG: String = listOf(
         COMPOSITE_GRAIN_FRAG_PART_1,
         COMPOSITE_GRAIN_FRAG_PART_1A,
+        COMPOSITE_GRAIN_FRAG_PART_PRINT_DYES,
         COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,
