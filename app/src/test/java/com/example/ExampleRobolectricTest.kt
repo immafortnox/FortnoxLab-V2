@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -49,6 +50,12 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
+
+    private fun openEffectTool(tag: String) {
+        composeTestRule.onNodeWithTag("effects_tools_strip").performClick()
+        composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag(tag))
+        composeTestRule.onNodeWithTag(tag).performClick()
+    }
 
     private data class ReferencePreset(
         val profile: Int,
@@ -167,11 +174,20 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         val expanded = photoHeight()
         assertTrue(expanded < compact)
-        composeTestRule.onNodeWithTag("workspace_tools").performClick()
-        composeTestRule.onNodeWithTag("workspace_tool_${EffectToolItem.GRAIN.label}").performClick()
+        openEffectTool("effect_tool_grain")
         assertEquals(EffectToolItem.GRAIN, model.uiState.value.selectedEffectTool)
         composeTestRule.onNodeWithTag("workspace_compare").performClick()
         composeTestRule.onNodeWithText("Оригинал").assertIsDisplayed()
+        openEffectTool("effect_tool_bloom")
+        composeTestRule.onNodeWithText("Оригинал").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("workspace_compare").performClick()
+        composeTestRule.onNodeWithText("Оригинал").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_fx_bloom_intensity").performScrollTo()
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.75f, center.y)) }
+        composeTestRule.waitForIdle()
+        assertTrue(model.uiState.value.params.bloomIntensity > 0f)
+        composeTestRule.onNodeWithText("Оригинал").assertDoesNotExist()
+        openEffectTool("effect_tool_grain")
         composeTestRule.onNodeWithTag("workspace_photo_only").performClick()
         assertTrue(photoHeight() > compact)
         composeTestRule.onNodeWithTag("workspace_restore").performClick()
@@ -186,12 +202,23 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("tab_light").performClick()
         val value = composeTestRule.onNodeWithTag("slider_light_exposure_value")
         value.performScrollTo().performClick()
+        composeTestRule.mainClock.advanceTimeBy(350)
         composeTestRule.onNodeWithTag("parameter_exact_input").performTextReplacement("-0,375")
         composeTestRule.onNodeWithText("Применить").performClick()
         assertEquals(-0.375f, model.uiState.value.params.exposure, 0.0001f)
         value.performClick()
+        composeTestRule.mainClock.advanceTimeBy(350)
         composeTestRule.onNodeWithText("Сбросить").performClick()
         assertEquals(FortnoxParams().exposure, model.uiState.value.params.exposure, 0.0001f)
+    }
+
+    @Test
+    fun unavailableGpu_exportRejectsAnUnprocessedReplacementForAnEditedPhoto() {
+        val photo = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val graded = FortnoxParams(spectralProfile = 72)
+        assertNull(FortnoxGlRenderer.renderFullResolutionExport(photo, graded))
+        assertNull(FortnoxGlRenderer.renderFullResolutionExport(photo, graded.copy(isSplitEnabled = true, splitPosition = 1f)))
+        assertNotNull(FortnoxGlRenderer.renderFullResolutionExport(photo, FortnoxParams()))
     }
 
     @Test
@@ -719,7 +746,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertTrue("Adjusting Halation radius from 0 intensity must auto-engage Halation", viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
         // Repeat tap on active selected HALATION pill toggles it off
-        composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
+        openEffectTool("effect_tool_halation")
         composeTestRule.waitForIdle()
         assertFalse("Repeat tap on active selected Halation pill must turn it off", viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
         // Re-engage Halation via slider/API for multi-effect layering
@@ -728,7 +755,7 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
 
         // Layer 2: Optical Bloom («Свет кадра» / NATIVE_LIGHT) layered with Halation
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("bloom_mode_native_light").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -736,7 +763,7 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.isEffectActive(EffectToolItem.BLOOM))
 
         // Layer 3: Reworked Needle Starburst layered on top (2 Anamorphic, 4, 6, 8 rays + Color + Length + Angle + Threshold)
-        composeTestRule.onNodeWithTag("effect_tool_starburst").performScrollTo().performClick()
+        openEffectTool("effect_tool_starburst")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("starburst_rays_2").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
@@ -768,7 +795,7 @@ class ExampleRobolectricTest {
         assertTrue("Halation must remain active when Starburst is layered", viewModel.uiState.value.params.isEffectActive(EffectToolItem.HALATION))
 
         // Layer 4: Vintage Optics (5 lens modes inside VINTAGE_OPTICS: Anamorphic, Helios, Chromatic, Radial, Shutter)
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("vintage_optic_chromatic").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -787,7 +814,7 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.isEffectActive(EffectToolItem.STARBURST))
 
         // Layer 5: Film Grain
-        composeTestRule.onNodeWithTag("effect_tool_grain").performScrollTo().performClick()
+        openEffectTool("effect_tool_grain")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_grain_amount").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_grain_size").performScrollTo().assertIsDisplayed()
@@ -897,7 +924,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("filter_mode_color_only").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Цвет + оптика").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Свои эффекты").assertCountEquals(0)
-        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Пуш-проявка").assertIsDisplayed()
         assertEquals(FilterApplyMode.WITH_EFFECTS, viewModel.uiState.value.filterApplyMode)
 
@@ -1586,7 +1613,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // 1. Test Bloom Spectral Bleed («Цветной туман») & Dual Gel Flood («Световой гель»)
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("bloom_mode_spectral_bleed").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -1606,7 +1633,7 @@ class ExampleRobolectricTest {
         assertEquals(110.0f, viewModel.uiState.value.params.gelFloodAngle, 1e-4f)
 
         // 2. Test Unified Lab Print («Печать» / LAB_PRINT — 7 curated textures: Растр, Ксерокс, Телекино, Корона, Ретро-пиксель, ЭЛТ / CRT, ЖК Y2K)
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectTool("effect_tool_lab_print")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("lab_print_sub_subtab_0").assertDoesNotExist()
         composeTestRule.onNodeWithTag("lab_print_sub_subtab_1").assertDoesNotExist()
@@ -2039,7 +2066,7 @@ class ExampleRobolectricTest {
         )
 
         // 4. Verify Grain "Вариант" button auto-enables grain when at 0% and changes seed
-        composeTestRule.onNodeWithTag("effect_tool_grain").performScrollTo().performClick()
+        openEffectTool("effect_tool_grain")
         composeTestRule.waitForIdle()
         val seedBefore = viewModel.uiState.value.params.grainSeed
         composeTestRule.onNodeWithTag("reseed_grain_button").performScrollTo().performClick()
@@ -2123,7 +2150,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("slider_fx_bloom_intensity").performScrollTo().assertIsDisplayed()
@@ -2613,7 +2640,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectTool("effect_tool_lab_print")
         composeTestRule.waitForIdle()
 
         // В единой плоской ленте «Печать» нет разделения «Тираж / Фотолаб» и нет старых 6 эффектов фотолаба
@@ -2634,8 +2661,8 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("vintage_optic_zine_copy").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("slider_analog_print_intensity").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("zine_color_mode_strip").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_analog_print_intensity").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("zine_color_mode_strip").performScrollTo().assertIsDisplayed()
 
         // Select Корона and tap «Призма» style pill (auto-primes intensity from 0 -> 50%)
         composeTestRule.onNodeWithTag("vintage_optic_edge_corona").performScrollTo().performClick()
@@ -2648,15 +2675,15 @@ class ExampleRobolectricTest {
         // Select Ретро-пиксель, ЭЛТ / CRT и ЖК Y2K
         composeTestRule.onNodeWithTag("vintage_optic_retro_pixel").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("slider_fx_retro_pixel_intensity").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_fx_retro_pixel_intensity").performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("vintage_optic_crt_monitor").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("slider_fx_crt_intensity").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_fx_crt_intensity").performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("vintage_optic_y2k_lcd").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("slider_fx_y2k_lcd_intensity").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_fx_y2k_lcd_intensity").performScrollTo().assertIsDisplayed()
 
         // 5. Verify Mechanical Lens-Ring Detent Evaluator (zero notch, 1° straighten click, 15° angle click, hard-stop)
         // Magnetic 0.0° detent on Straighten (-20°..+20°)
@@ -3366,7 +3393,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectTool("effect_tool_lab_print")
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("lab_print_sub_subtab_0").assertDoesNotExist()
@@ -3572,7 +3599,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
 
         // Verify intuitive 3-way grouping inside «Объектив»: Оптика / Призмы / Движение
@@ -3759,7 +3786,7 @@ class ExampleRobolectricTest {
         // 4. Test Tool 1: «Эффекты → Глянец» (Porcelain / Glossy Specular)
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_porcelain_gloss").performScrollTo().performClick()
+        openEffectTool("effect_tool_porcelain_gloss")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_fx_porcelain_gloss").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_fx_porcelain_tint").performScrollTo().assertIsDisplayed()
@@ -3777,7 +3804,7 @@ class ExampleRobolectricTest {
         assertEquals(0.88f, viewModel.uiState.value.params.porcelainTint, 1e-4f)
 
         // 5. Test Tool 2: «Эффекты → Лучи → Дифракция» (Cross-Screen Star Filter)
-        composeTestRule.onNodeWithTag("effect_tool_starburst").performScrollTo().performClick()
+        openEffectTool("effect_tool_starburst")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("starburst_mode_subtab_1").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -3966,7 +3993,7 @@ class ExampleRobolectricTest {
         // 5. Interactive UI: «Глянец → Голография»
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_porcelain_gloss").performScrollTo().performClick()
+        openEffectTool("effect_tool_porcelain_gloss")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("gloss_mode_subtab_1").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -3982,7 +4009,7 @@ class ExampleRobolectricTest {
 
         // 6. Interactive UI: «Засветка» (12-style Film Light Leak Gallery + 2 clean sliders)
         assertEquals(12, FilmLeakPalette.entries.size)
-        composeTestRule.onNodeWithTag("effect_tool_light_leak").performScrollTo().performClick()
+        openEffectTool("effect_tool_light_leak")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("film_leak_palette_ruby").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -4000,7 +4027,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_fx_film_leak_softness").assertDoesNotExist()
 
         // 7. Interactive UI: «Объектив → Оптика → Шёлк & Вспышка CCD»
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("vintage_optic_silk_net").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -4020,7 +4047,7 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.isVintageOpticActive(VintageOpticMode.CCD_FLASH))
 
         // 8. Interactive UI: «VHS» (Manual VHS & Betacam Deck)
-        composeTestRule.onNodeWithTag("effect_tool_vhs_tape").performScrollTo().performClick()
+        openEffectTool("effect_tool_vhs_tape")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("vhs_deck_betacam_sp").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -4235,7 +4262,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("lens_optics_group_subtab_1").performClick()
         composeTestRule.waitForIdle()
@@ -4307,7 +4334,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_porcelain_gloss").performScrollTo().performClick()
+        openEffectTool("effect_tool_porcelain_gloss")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("gloss_mode_subtab_1").performClick()
         composeTestRule.waitForIdle()
@@ -4411,7 +4438,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_glass").performScrollTo().performClick()
+        openEffectTool("effect_tool_glass")
         composeTestRule.waitForIdle()
 
         // Subtab 0: Матовое
@@ -4612,7 +4639,7 @@ class ExampleRobolectricTest {
         // 2c. Halation («Эффекты → Ореол»): «Эмульсия | Аура-гало» switch, 4 Full-Width Emulsion Sliders, Diagnostic Map Toggle
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
+        openEffectTool("effect_tool_halation")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("halation_fx_subtab_0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("halation_fx_subtab_1").assertIsDisplayed()
@@ -4817,7 +4844,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("vintage_optic_fisheye").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -5305,7 +5332,7 @@ class ExampleRobolectricTest {
         // Tool 1: Эффекты -> Ореол -> Аура-гало
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
+        openEffectTool("effect_tool_halation")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("halation_fx_subtab_1").performClick()
         composeTestRule.waitForIdle()
@@ -5318,7 +5345,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_aura_halo_softness").performScrollTo().assertIsDisplayed()
 
         // Tool 2: Эффекты -> Свечение -> Гель 2.0 (3-zone palette + 0..360° + softness + balance)
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("bloom_fx_subtab_2").performClick()
         composeTestRule.waitForIdle()
@@ -5335,7 +5362,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_fx_gel_balance").performScrollTo().assertIsDisplayed()
 
         // Tool 3: Эффекты -> Объектив -> Оптика (Кайма спектра & Вазелин)
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("lens_optics_group_subtab_0").performClick()
         composeTestRule.waitForIdle()
@@ -5435,17 +5462,17 @@ class ExampleRobolectricTest {
         // Open Effects -> GLASS: lands automatically on sub-tab 2 ("Жидкое") where liquidChrome is active
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_glass").performScrollTo().performClick()
+        openEffectTool("effect_tool_glass")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_fx_liquid_chrome_intensity").performScrollTo().assertIsDisplayed()
 
         // Switch to HALATION: lands automatically on sub-tab 1 ("Аура-гало")
-        composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
+        openEffectTool("effect_tool_halation")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_aura_halo_intensity").performScrollTo().assertIsDisplayed()
 
         // Switch to BLOOM: lands automatically on sub-tab 2 ("Гель") and hides unrelated bloom_mode chips
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_fx_gel_intensity").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("bloom_mode_pro_mist").assertDoesNotExist()
@@ -5618,7 +5645,7 @@ class ExampleRobolectricTest {
         // Walk through EVERY single EffectToolItem (all 11) and verify its inspector renders cleanly
         EffectToolItem.entries.forEach { tool ->
             val tag = "effect_tool_${tool.name.lowercase(java.util.Locale.US)}"
-            composeTestRule.onNodeWithTag(tag).performScrollTo().performClick()
+            openEffectTool(tag)
             composeTestRule.waitForIdle()
             assertEquals(tool, viewModel.uiState.value.selectedEffectTool)
             composeTestRule.onNodeWithTag("effect_inspector_${tool.name.lowercase(java.util.Locale.US)}")
@@ -5626,49 +5653,49 @@ class ExampleRobolectricTest {
         }
 
         // Exercise sub-tabs on multi-subtab effects
-        composeTestRule.onNodeWithTag("effect_tool_glass").performScrollTo().performClick()
+        openEffectTool("effect_tool_glass")
         composeTestRule.waitForIdle()
         listOf("glass_mode_subtab_0", "glass_mode_subtab_1", "glass_mode_subtab_2").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
             composeTestRule.waitForIdle()
         }
 
-        composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
+        openEffectTool("effect_tool_halation")
         composeTestRule.waitForIdle()
         listOf("halation_fx_subtab_0", "halation_fx_subtab_1").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
             composeTestRule.waitForIdle()
         }
 
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         listOf("bloom_fx_subtab_0", "bloom_fx_subtab_1", "bloom_fx_subtab_2").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
             composeTestRule.waitForIdle()
         }
 
-        composeTestRule.onNodeWithTag("effect_tool_porcelain_gloss").performScrollTo().performClick()
+        openEffectTool("effect_tool_porcelain_gloss")
         composeTestRule.waitForIdle()
         listOf("gloss_mode_subtab_0", "gloss_mode_subtab_1").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
             composeTestRule.waitForIdle()
         }
 
-        composeTestRule.onNodeWithTag("effect_tool_starburst").performScrollTo().performClick()
+        openEffectTool("effect_tool_starburst")
         composeTestRule.waitForIdle()
         listOf("starburst_mode_subtab_0", "starburst_mode_subtab_1").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
             composeTestRule.waitForIdle()
         }
 
-        composeTestRule.onNodeWithTag("effect_tool_grain").performScrollTo().performClick()
+        openEffectTool("effect_tool_grain")
         composeTestRule.waitForIdle()
         listOf("fx_grain_subtab_0", "fx_grain_subtab_1").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
             composeTestRule.waitForIdle()
         }
 
-        composeTestRule.onNodeWithTag("effect_tool_vhs_tape").performScrollTo().performClick()
+        openEffectTool("effect_tool_vhs_tape")
         composeTestRule.waitForIdle()
         listOf("vhs_mode_subtab_0", "vhs_mode_subtab_1").forEach {
             composeTestRule.onNodeWithTag(it).performClick()
@@ -5676,7 +5703,7 @@ class ExampleRobolectricTest {
         }
 
         // Exercise all LensOpticsGroup + all VintageOpticModes inside VINTAGE_OPTICS
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         LensOpticsGroup.entries.forEachIndexed { idx, group ->
             composeTestRule.onNodeWithTag("lens_optics_group_subtab_$idx").performClick()
@@ -5690,7 +5717,7 @@ class ExampleRobolectricTest {
         }
 
         // Exercise all unified print modes inside LAB_PRINT
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectTool("effect_tool_lab_print")
         composeTestRule.waitForIdle()
         VintageOpticMode.unifiedPrintModes.forEach { printMode ->
             composeTestRule.onNodeWithTag("vintage_optic_${printMode.name.lowercase(java.util.Locale.US)}")
@@ -6098,12 +6125,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
         // Grain -> Chroma Grain slider exists
-        composeTestRule.onNodeWithTag("effect_tool_grain").performScrollTo().performClick()
+        openEffectTool("effect_tool_grain")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_grain_chroma").assertExists()
 
         // Bloom -> Mist subtab -> Orton Spill slider & 3 tone chips
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("bloom_fx_subtab_1").performClick()
         composeTestRule.waitForIdle()
@@ -6286,7 +6313,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Glass -> Frosted subtab: select Fluted pattern and verify adaptive Scale & Angle sliders appear
-        composeTestRule.onNodeWithTag("effect_tool_glass").performScrollTo().performClick()
+        openEffectTool("effect_tool_glass")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("frosted_glass_pattern_strip").performScrollTo()
         composeTestRule.onNodeWithTag("frosted_glass_pattern_fluted").performScrollTo().performClick()
@@ -6296,7 +6323,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_frosted_glass_angle").performScrollTo().assertExists()
 
         // Starburst -> Diffraction subtab: select Airy Ring + Blue Streak tone + verify Dispersion & Softness sliders
-        composeTestRule.onNodeWithTag("effect_tool_starburst").performScrollTo().performClick()
+        openEffectTool("effect_tool_starburst")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("starburst_mode_subtab_1").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -6358,7 +6385,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_starburst").performScrollTo().performClick()
+        openEffectTool("effect_tool_starburst")
         composeTestRule.waitForIdle()
         // Starts on Classic subtab (slider_fx_starburst visible)
         composeTestRule.onNodeWithTag("slider_fx_starburst").performScrollTo().assertExists()
@@ -6373,7 +6400,7 @@ class ExampleRobolectricTest {
         // Applying a Hologram preset while Porcelain inspector is open auto-switches to Hologram subtab
         viewModel.resetAllParameters()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("effect_tool_porcelain_gloss").performScrollTo().performClick()
+        openEffectTool("effect_tool_porcelain_gloss")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("slider_fx_porcelain_gloss").performScrollTo().assertExists()
 
@@ -6422,7 +6449,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // 3. Bloom -> Base shows BloomGlowMode strip; Bloom -> Haze hides redundant BloomGlowMode strip & shows Orton spill strip
-        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        openEffectTool("effect_tool_bloom")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("bloom_mode_pro_mist").performScrollTo().assertExists()
         composeTestRule.onNodeWithTag("bloom_fx_subtab_1").performScrollTo().performClick()
@@ -6431,7 +6458,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("bloom_mode_pro_mist").assertDoesNotExist()
 
         // 4. Diffraction: Airy Ring hides irrelevant angle slider; 6-ray diffraction shows angle slider
-        composeTestRule.onNodeWithTag("effect_tool_starburst").performScrollTo().performClick()
+        openEffectTool("effect_tool_starburst")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("starburst_mode_subtab_1").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -6443,7 +6470,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_star_diff_angle").performScrollTo().assertExists()
 
         // 5. Optics -> Prisms -> Dreamcore Prism displays clean full-width stacked sliders
-        composeTestRule.onNodeWithTag("effect_tool_vintage_optics").performScrollTo().performClick()
+        openEffectTool("effect_tool_vintage_optics")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("lens_optics_group_subtab_1").performClick()
         composeTestRule.waitForIdle()
@@ -6484,7 +6511,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
         // Sliding segmented pills & directional sub-tab content in Glass + adaptive Frosted sliders
-        composeTestRule.onNodeWithTag("effect_tool_glass").performScrollTo().performClick()
+        openEffectTool("effect_tool_glass")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("frosted_glass_pattern_fluted").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -6494,7 +6521,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("rainy_glass_tone_strip").performScrollTo().assertExists()
 
         // Sliding segmented pills in Grain & VHS
-        composeTestRule.onNodeWithTag("effect_tool_grain").performScrollTo().performClick()
+        openEffectTool("effect_tool_grain")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("fx_grain_subtab_1").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -6723,7 +6750,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("tab_effects").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("quick_save_preset_button").assertExists()
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectTool("effect_tool_lab_print")
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("vintage_optic_retro_pixel").performScrollTo().performClick()

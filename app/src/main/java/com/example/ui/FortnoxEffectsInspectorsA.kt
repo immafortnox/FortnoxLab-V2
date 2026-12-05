@@ -906,6 +906,7 @@ internal fun PorcelainGlossEffectInspector(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PorcelainSubInspector(
     params: FortnoxParams,
@@ -930,7 +931,11 @@ private fun PorcelainSubInspector(
         )
     }
 
-    HorizontalGlassStrip {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         tintPresets.forEach { (preset, tagSuffix) ->
             val (label, targetTint, swatch) = preset
             LiquidGlassSwatchChip(

@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import android.app.Activity
 import android.graphics.Bitmap
+import android.util.LruCache
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -197,7 +198,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ColorSubGroup
-import com.example.EffectToolItem
 import com.example.CurveChannel
 import com.example.ExportQualityPreset
 import com.example.FilmPreset
@@ -244,6 +244,8 @@ import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -382,11 +384,15 @@ fun FortnoxScreen(
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var archiveSheetInitialTab by rememberSaveable { mutableStateOf(ArchiveSheetTab.HIDDEN) }
     var photoOnly by rememberSaveable { mutableStateOf(false) }
-    var compareOriginal by remember(uiState.bitmap) { mutableStateOf(false) }
+    var previewRevision by remember { mutableIntStateOf(0) }
+    var compareOriginal by remember(
+        uiState.bitmap, uiState.activeTab, uiState.selectedEffectTool, uiState.params
+    ) { mutableStateOf(false) }
     var deckFraction by rememberSaveable { mutableFloatStateOf(0f) }
     val expanded = deckFraction >= 0.5f
     val toggleWorkspaceSize = { deckFraction = if (expanded) 0f else 1f }
     val workspaceState = rememberSaveableStateHolder()
+    var toolbarHeightPx by remember { mutableIntStateOf(0) }
 
     // Защита от случайного выхода по системной кнопке «Назад»
     BackHandler(
@@ -506,12 +512,14 @@ fun FortnoxScreen(
             .background(CarbonVoid)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
+        var thumbnailView by remember { mutableStateOf<FortnoxGlTextureView?>(null) }
         val sideBySide = maxWidth >= 760.dp || (maxWidth >= 560.dp && maxWidth > maxHeight)
-        val floatWorkspace = maxHeight < 580.dp
-        val inspectorBudget = (maxHeight - studioNavigationHeight() - if (floatWorkspace) 56.dp else 104.dp)
+        val toolbarHeight = with(LocalDensity.current) {
+            toolbarHeightPx.takeIf { it > 0 }?.toDp() ?: 56.dp
+        }
+        val inspectorBudget = (maxHeight - studioNavigationHeight() - toolbarHeight - 48.dp - 76.dp)
             .coerceAtLeast(0.dp)
-        val compactHeight = (maxHeight * 0.41f).coerceIn(260.dp, 344.dp)
-            .coerceAtMost((inspectorBudget - if (floatWorkspace) 64.dp else 96.dp).coerceAtLeast(0.dp))
+        val compactHeight = (maxHeight * 0.40f).coerceIn(216.dp, 344.dp).coerceAtMost(inspectorBudget)
         val largeHeight = maxOf(compactHeight, (maxHeight * 0.56f).coerceAtMost(520.dp))
             .coerceAtMost(inspectorBudget)
         val deckRange = (largeHeight - compactHeight).coerceAtLeast(0.dp)
@@ -544,7 +552,7 @@ fun FortnoxScreen(
         val toolbar: @Composable () -> Unit = {
             StudioTopBar(
                 uiState = uiState,
-                modifier = Modifier.widthIn(max = 720.dp),
+                modifier = Modifier.widthIn(max = 720.dp).onSizeChanged { toolbarHeightPx = it.height },
                 onOpenPhotoPicker = openPhoto,
                 onOpenStudioMenu = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -561,44 +569,29 @@ fun FortnoxScreen(
             )
 
         }
-        val workspaceBar: @Composable () -> Unit = {
-            WorkspaceBar(
-                title = when (uiState.activeTab) {
-                    LabControlTab.LIGHT -> uiState.selectedLightSubGroup.label
-                    LabControlTab.COLOR -> uiState.selectedColorSubGroup.label
-                    LabControlTab.EFFECTS -> uiState.selectedEffectTool.label
-                    else -> uiState.activeTab.title
-                },
+        val photoCommands: @Composable () -> Unit = {
+            PhotoCommandRail(
+                uiState = uiState,
+                comparing = compareOriginal,
                 expanded = expanded,
-                canResize = !sideBySide,
                 onResize = {
                     FortnoxHaptics.apertureDetent(hostView)
                     toggleWorkspaceSize()
                 },
-                onDrag = { delta ->
+                onResizeDrag = if (sideBySide) null else ({ delta ->
                     deckFraction = (deckFraction - delta / deckRangePx).coerceIn(0f, 1f)
-                },
-                tools = when (uiState.activeTab) {
-                    LabControlTab.LIGHT -> LightSubGroup.entries.map { tool ->
-                        WorkspaceTool(tool.label, tool == uiState.selectedLightSubGroup) { viewModel.selectLightSubGroup(tool) }
-                    }
-                    LabControlTab.COLOR -> ColorSubGroup.entries.map { tool ->
-                        WorkspaceTool(tool.label, tool == uiState.selectedColorSubGroup) { viewModel.selectColorSubGroup(tool) }
-                    }
-                    LabControlTab.EFFECTS -> EffectToolItem.entries.map { tool ->
-                        WorkspaceTool(tool.label, tool == uiState.selectedEffectTool) { viewModel.selectEffectTool(tool) }
-                    }
-                    else -> emptyList()
-                },
-                comparing = compareOriginal,
-                onCompare = if (uiState.bitmap == null) null else ({
+                }),
+                onCompare = {
                     FortnoxHaptics.apertureDetent(hostView)
                     compareOriginal = !compareOriginal
-                }),
-                onPhotoOnly = if (uiState.bitmap == null) null else ({
+                },
+                onPhotoOnly = {
                     compareOriginal = false
                     photoOnly = true
-                })
+                },
+                onUndo = viewModel::undoLastAction,
+                onRedo = viewModel::redoLastAction,
+                onResetAll = viewModel::resetAllParameters
             )
         }
         val preview: @Composable (Modifier) -> Unit = { frame ->
@@ -608,15 +601,22 @@ fun FortnoxScreen(
                     .clip(RoundedCornerShape(if (photoOnly) 0.dp else 16.dp))
                     .background(CarbonVoid)
             ) {
-                OpenGlViewportCanvas(
-                    uiState = viewportState,
-                    hostView = hostView,
-                    onTransformGesture = viewModel::onTransformGesture,
-                    onResetZoom = viewModel::resetViewportTransform,
-                    onUpdateCropRect = viewModel::updateCropRect,
-                    onHoldOriginalChanged = viewModel::setHoldingOriginal,
-                    onSetSpotlightCenter = viewModel::setSpotlightCenterAtPoint
-                )
+                androidx.compose.runtime.key(previewRevision) {
+                    OpenGlViewportCanvas(
+                        uiState = viewportState,
+                        hostView = hostView,
+                        onTransformGesture = viewModel::onTransformGesture,
+                        onResetZoom = viewModel::resetViewportTransform,
+                        onUpdateCropRect = viewModel::updateCropRect,
+                        onHoldOriginalChanged = viewModel::setHoldingOriginal,
+                        onSetSpotlightCenter = viewModel::setSpotlightCenterAtPoint,
+                        onThumbnailViewChanged = { thumbnailView = it },
+                        onRetry = {
+                            thumbnailView = null
+                            previewRevision++
+                        }
+                    )
+                }
 
                 if (uiState.bitmap == null && !uiState.isLoadingImage) {
                     Box(
@@ -631,11 +631,6 @@ fun FortnoxScreen(
                     }
                 }
 
-                if (floatWorkspace && !photoOnly) {
-                    Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 500.dp).fillMaxWidth()) {
-                        workspaceBar()
-                    }
-                }
                 if (photoOnly) {
                     RestoreWorkspaceButton(
                         onClick = { photoOnly = false },
@@ -658,18 +653,7 @@ fun FortnoxScreen(
                         compareOriginal = false
                         viewModel.cycleDiagnosticMode()
                     },
-                    onUndo = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.undoLastAction()
-                    },
-                    onRedo = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.redoLastAction()
-                    },
-                    onResetAll = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        viewModel.resetAllParameters()
-                    }
+
                 )
             }
         }
@@ -681,6 +665,7 @@ fun FortnoxScreen(
                 hostView = hostView,
                 deckContentHeight = contentHeight,
                 isPresetsCatalogExpanded = expanded,
+                thumbnailView = if (expanded) thumbnailView else null,
                 onTogglePresetsCatalogExpanded = toggleWorkspaceSize,
                 onOpenArchive = {
                     archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
@@ -691,15 +676,15 @@ fun FortnoxScreen(
             )
         }
         if (sideBySide) {
-            val panelHeight = (maxHeight - studioNavigationHeight() - if (floatWorkspace) 1.dp else 50.dp).coerceAtLeast(0.dp)
+            val panelHeight = (maxHeight - studioNavigationHeight() - 1.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(if (expanded) 0.92f else 1.12f)) {
                     if (!photoOnly) toolbar()
                     preview(Modifier.weight(1f).fillMaxWidth())
+                    if (!photoOnly) photoCommands()
                 }
                 if (!photoOnly) {
                     Column(Modifier.weight(1f)) {
-                        if (!floatWorkspace) workspaceBar()
                         workspaceState.SaveableStateProvider("inspector") { controls(panelHeight) }
                     }
                 }
@@ -709,7 +694,7 @@ fun FortnoxScreen(
                 if (!photoOnly) toolbar()
                 preview(Modifier.weight(1f).widthIn(max = 860.dp).fillMaxWidth())
                 if (!photoOnly) {
-                    if (!floatWorkspace) workspaceBar()
+                    photoCommands()
                     workspaceState.SaveableStateProvider("inspector") { controls(portraitDeckHeight) }
                 }
             }
@@ -968,7 +953,9 @@ private fun OpenGlViewportCanvas(
     onResetZoom: () -> Unit,
     onUpdateCropRect: (Float, Float, Float, Float) -> Unit,
     onHoldOriginalChanged: (Boolean) -> Unit,
-    onSetSpotlightCenter: (Float, Float) -> Unit
+    onSetSpotlightCenter: (Float, Float) -> Unit,
+    onThumbnailViewChanged: (FortnoxGlTextureView?) -> Unit,
+    onRetry: () -> Unit
 ) {
     val renderer = remember { FortnoxGlRenderer() }
     val glViewRef = remember { arrayOfNulls<FortnoxGlTextureView>(1) }
@@ -1242,8 +1229,10 @@ private fun OpenGlViewportCanvas(
                         if (glHealthy) {
                             hasRenderedGlFrame = true
                             glInitFailed = false
+                            onThumbnailViewChanged(glViewRef[0])
                         } else {
                             glInitFailed = true
+                            onThumbnailViewChanged(null)
                         }
                     }
                 ).apply {
@@ -1257,8 +1246,20 @@ private fun OpenGlViewportCanvas(
                 // Dirty-checked GPU sync: skips redundant OpenGL renders on UI-only recompositions
                 view.syncRenderState(uiState.bitmap, uiState.params, uiState.customLut)
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (glInitFailed) 0f else 1f }
         )
+
+        if (glInitFailed && fallbackBmp != null && uiState.params.requiresCompositePipeline()) {
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter).padding(12.dp)
+                    .studioPane(RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("preview_render_error"),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Предпросмотр правок недоступен", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.TextButton(onClick = onRetry) { Text("Перезапустить предпросмотр") }
+            }
+        }
 
         if (uiState.params.isGeometryEditActive && currentImageW > 0 && currentImageH > 0) {
             CropAndPerspectiveOverlay(
@@ -1346,10 +1347,7 @@ private fun ViewportFloatingHud(
     onDismissBanner: () -> Unit,
     onUndoArchive: () -> Unit,
     onResetZoom: () -> Unit,
-    onCycleDiagnostic: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onResetAll: () -> Unit
+    onCycleDiagnostic: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // High-Contrast Frosted Top Floating Pills (Unified 32.dp height across Left & Right)
@@ -1375,7 +1373,7 @@ private fun ViewportFloatingHud(
                 uiState.params.isSplitEnabled -> "Оригинал"
                 uiState.params.diagnosticMode == 1 -> "Карта ореола"
                 uiState.params.diagnosticMode == 2 -> "Карта свечения"
-                else -> activeLook?.name ?: "Свои настройки"
+                else -> activeLook?.takeUnless { it.id == "bypass_raw" }?.name ?: "Свои настройки"
             }
             val passAccent = when {
                 uiState.params.isSplitEnabled -> StudioAccent
@@ -1547,147 +1545,7 @@ private fun ViewportFloatingHud(
                         }
                     }
 
-                    // Combined Compact Undo & Redo Icon Capsule (low-noise when idle so the frame breathes)
-                    val canUndo = uiState.canUndo
-                    val canRedo = uiState.canRedo
-                    val hasHistory = canUndo || canRedo
-                    val historyBg by animateColorAsState(
-                        targetValue = if (hasHistory) GlassHudPill else GlassHudPill.copy(alpha = 0.56f),
-                        animationSpec = tween(160),
-                        label = "history_bg"
-                    )
-                    val historyRim by animateColorAsState(
-                        targetValue = Color.White.copy(alpha = if (hasHistory) 0.14f else 0.07f),
-                        animationSpec = tween(160),
-                        label = "history_rim"
-                    )
-                    val undoTint by animateColorAsState(
-                        targetValue = if (canUndo) StudioAccent else TextSecondary.copy(alpha = 0.26f),
-                        animationSpec = tween(150),
-                        label = "undo_tint"
-                    )
-                    val redoTint by animateColorAsState(
-                        targetValue = if (canRedo) StudioAccent else TextSecondary.copy(alpha = 0.26f),
-                        animationSpec = tween(150),
-                        label = "redo_tint"
-                    )
-                    val undoInteraction = remember { MutableInteractionSource() }
-                    val redoInteraction = remember { MutableInteractionSource() }
-                    Row(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .clip(CircleShape)
-                            .background(historyBg)
-                            .border(
-                                width = 0.75.dp,
-                                color = historyRim,
-                                shape = CircleShape
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .tactileGlassPress(interactionSource = undoInteraction, enabled = canUndo, pressedScale = 0.88f)
-                                .size(width = 34.dp, height = 32.dp)
-                                .testTag("undo_button")
-                                .clickable(
-                                    interactionSource = undoInteraction,
-                                    indication = LocalIndication.current,
-                                    enabled = canUndo,
-                                    onClick = onUndo
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Undo,
-                                contentDescription = stringResource(R.string.cd_undo_step),
-                                tint = undoTint,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .width(0.75.dp)
-                                .height(14.dp)
-                                .background(GridHairline)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .tactileGlassPress(interactionSource = redoInteraction, enabled = canRedo, pressedScale = 0.88f)
-                                .size(width = 34.dp, height = 32.dp)
-                                .testTag("redo_button")
-                                .clickable(
-                                    interactionSource = redoInteraction,
-                                    indication = LocalIndication.current,
-                                    enabled = canRedo,
-                                    onClick = onRedo
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Redo,
-                                contentDescription = stringResource(R.string.cd_redo_step),
-                                tint = redoTint,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
 
-                    val hasEdits = uiState.params.hasAnyEffectOrEdit ||
-                        uiState.params.hasLightAdjustments ||
-                        abs(uiState.params.filterIntensity - 1.0f) > 0.01f ||
-                        uiState.activePresetId != "bypass_raw" ||
-                        uiState.activeFilterId != "bypass_raw" ||
-                        uiState.params.diagnosticMode != 0
-                    val resetAllInteraction = remember { MutableInteractionSource() }
-                    val resetAllBg by animateColorAsState(
-                        targetValue = if (hasEdits) GlassHudPill else GlassHudPill.copy(alpha = 0.56f),
-                        animationSpec = tween(160),
-                        label = "reset_all_bg"
-                    )
-                    val resetAllTintBg by animateColorAsState(
-                        targetValue = if (hasEdits) HalationRed.copy(alpha = 0.22f) else Color.Transparent,
-                        animationSpec = tween(160),
-                        label = "reset_all_tint_bg"
-                    )
-                    val resetAllRim by animateColorAsState(
-                        targetValue = if (hasEdits) HalationRed.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.07f),
-                        animationSpec = tween(160),
-                        label = "reset_all_rim"
-                    )
-                    val resetAllIconTint by animateColorAsState(
-                        targetValue = if (hasEdits) HalationRed else TextSecondary.copy(alpha = 0.26f),
-                        animationSpec = tween(150),
-                        label = "reset_all_icon"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .tactileGlassPress(interactionSource = resetAllInteraction, enabled = hasEdits, pressedScale = 0.90f)
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(resetAllBg)
-                            .background(resetAllTintBg)
-                            .border(
-                                width = 0.75.dp,
-                                color = resetAllRim,
-                                shape = CircleShape
-                            )
-                            .testTag("reset_parameters_button")
-                            .clickable(
-                                interactionSource = resetAllInteraction,
-                                indication = LocalIndication.current,
-                                enabled = hasEdits,
-                                onClick = onResetAll
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = stringResource(R.string.cd_reset_params),
-                            tint = resetAllIconTint,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
                 }
             }
         }
@@ -1796,6 +1654,7 @@ private fun StudioBottomSheetDeck(
     hostView: View,
     deckContentHeight: Dp = 264.dp,
     isPresetsCatalogExpanded: Boolean = false,
+    thumbnailView: FortnoxGlTextureView? = null,
     onTogglePresetsCatalogExpanded: () -> Unit = {},
     onOpenArchive: () -> Unit = {},
     onImportCubeLut: () -> Unit = {},
@@ -1966,6 +1825,7 @@ private fun StudioBottomSheetDeck(
                             viewModel = viewModel,
                             presets = presets,
                             presetStepCounter = presetStepCounter,
+                            thumbnailView = thumbnailView,
                             hostView = hostView,
                             onRenameRecipe = { recipe -> recipeToRename = recipe },
                             onLongPressPreset = { preset -> contextMenuPreset = preset },
@@ -2848,6 +2708,8 @@ private fun PresetsGridSection(
     presetStepCounter: Int,
     testTagPrefix: String,
     hostView: View,
+    thumbnailView: FortnoxGlTextureView?,
+    sourceBitmap: Bitmap?,
     onSelectItem: (FilmPreset) -> Unit,
     onLongPressItem: (FilmPreset) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -2859,6 +2721,7 @@ private fun PresetsGridSection(
 ) {
     val trimmedQuery = searchQuery.trim()
     val filtered = filteredPresets
+    val thumbnailCache = remember(sourceBitmap) { LruCache<String, Bitmap>(32) }
     val headerCount = (if (headerSliders != null) 1 else 0) + (if (headerSpectrumStrip != null) 1 else 0)
 
     val gridState = rememberLazyGridState()
@@ -3021,8 +2884,31 @@ private fun PresetsGridSection(
             ) { preset ->
                 val isSelected = activeItemId == preset.id
                 val isFavorite = favoritePresetIds.contains(preset.id)
+                var thumbnail by remember(sourceBitmap, preset.params, thumbnailView) {
+                    mutableStateOf(if (thumbnailView != null) thumbnailCache.get(preset.id) else null)
+                }
+                if (thumbnailView != null && sourceBitmap != null && !preset.isUserRecipe) {
+                    LaunchedEffect(thumbnailView, sourceBitmap, preset.params) {
+                        if (thumbnail == null) {
+                            // Let a rapid scroll settle before compiling or reading a preset thumbnail.
+                            delay(180)
+                            val result = suspendCancellableCoroutine<Bitmap?> { continuation ->
+                                val cancelRequest = thumbnailView.requestPresetThumbnail(sourceBitmap, preset.params) {
+                                    continuation.resume(it)
+                                }
+                                continuation.invokeOnCancellation { cancelRequest() }
+                            }
+                            if (result != null) {
+                                thumbnailCache.put(preset.id, result)
+                                thumbnail = result
+                            }
+                        }
+                    }
+                }
                 PresetGridCard(
                     preset = preset,
+                    thumbnail = thumbnail,
+                    showThumbnail = thumbnailView != null && sourceBitmap != null && !preset.isUserRecipe,
                     isSelected = isSelected,
                     isFavorite = isFavorite,
                     testTagPrefix = testTagPrefix,
@@ -3041,6 +2927,8 @@ private fun PresetsGridSection(
 @Composable
 private fun PresetGridCard(
     preset: FilmPreset,
+    thumbnail: Bitmap?,
+    showThumbnail: Boolean,
     isSelected: Boolean,
     isFavorite: Boolean,
     testTagPrefix: String,
@@ -3054,7 +2942,7 @@ private fun PresetGridCard(
     val cardShape = remember { RoundedCornerShape(10.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg = if (isSelected) DarkroomElevated else DarkroomPanel.copy(alpha = 0.48f)
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
@@ -3078,77 +2966,93 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .size(width = 3.dp, height = 20.dp)
-                .background(stockSwatch, CircleShape)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.5.dp)
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextPrimary
-            )
-            Text(
-                text = preset.subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextSecondary
-            )
-        }
-        if (preset.isUserRecipe) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .testTag("rename_recipe_${preset.id}")
-                    .clickable {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onRenameRecipe(preset)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Изменить пресет",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(13.dp)
-                )
+        if (showThumbnail) {
+            Box(Modifier.fillMaxWidth().height(56.dp).background(CarbonVoid)) {
+                if (thumbnail != null) {
+                    Image(
+                        bitmap = thumbnail.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
-        if (preset.id != "bypass_raw") {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .testTag("favorite_toggle_${preset.id}")
-                    .clickable {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onToggleFavorite(preset.id)
-                    },
-                contentAlignment = Alignment.Center
+                Modifier
+                    .size(width = 3.dp, height = 20.dp)
+                    .background(stockSwatch, CircleShape)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.5.dp)
             ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = stringResource(R.string.cd_toggle_favorite),
-                    tint = if (isFavorite) StudioAccent else TextMuted,
-                    modifier = Modifier.size(14.5.dp)
+                Text(
+                    text = preset.name,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    color = TextPrimary
                 )
+                Text(
+                    text = preset.subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    color = TextSecondary
+                )
+            }
+            if (preset.isUserRecipe) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .testTag("rename_recipe_${preset.id}")
+                        .clickable {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onRenameRecipe(preset)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Изменить пресет",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+            if (preset.id != "bypass_raw") {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .testTag("favorite_toggle_${preset.id}")
+                        .clickable {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onToggleFavorite(preset.id)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = stringResource(R.string.cd_toggle_favorite),
+                        tint = if (isFavorite) StudioAccent else TextMuted,
+                        modifier = Modifier.size(14.5.dp)
+                    )
+                }
             }
         }
     }
@@ -3162,6 +3066,7 @@ private fun FiltersControlSection(
     presets: List<FilmPreset>,
     presetStepCounter: Int,
     hostView: View,
+    thumbnailView: FortnoxGlTextureView?,
     onRenameRecipe: (FilmPreset) -> Unit,
     onLongPressPreset: (FilmPreset) -> Unit,
     modifier: Modifier = Modifier
@@ -3193,6 +3098,8 @@ private fun FiltersControlSection(
         presetStepCounter = presetStepCounter,
         testTagPrefix = "filter",
         hostView = hostView,
+        thumbnailView = thumbnailView,
+        sourceBitmap = uiState.bitmap,
         onSelectItem = viewModel::applyFilterOrPreset,
         onLongPressItem = onLongPressPreset,
         onToggleFavorite = { presetId ->
@@ -4734,6 +4641,7 @@ private fun GeometryControlSection(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun StudioParameterSlider(
     label: String,
@@ -4795,15 +4703,7 @@ internal fun StudioParameterSlider(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(testTag, label) {
-                detectTapGestures(
-                    onDoubleTap = { resetToDefault() }
-                )
-            }
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         val labelColor by animateColorAsState(
             targetValue = if (isModified) TextPrimary else TextSecondary.copy(alpha = 0.88f),
             animationSpec = tween(durationMillis = 150),
@@ -4848,7 +4748,11 @@ internal fun StudioParameterSlider(
                     .widthIn(min = (valueWidth * 0.70f).coerceAtLeast(48.dp))
                     .heightIn(min = 32.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClickLabel = "Ввести значение") { editValue = true }
+                    .combinedClickable(
+                        onClickLabel = "Ввести значение",
+                        onClick = { editValue = true },
+                        onDoubleClick = resetToDefault
+                    )
                     .testTag("${testTag}_value")
                     .padding(horizontal = 6.dp, vertical = 6.dp)
             )
@@ -4914,53 +4818,6 @@ internal fun StudioParameterSlider(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Custom Flush-Aligned Hairline Studio Track & Pearl Thumb Canvas
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp)
-                    .padding(horizontal = 6.dp)
-            ) {
-                val trackW = size.width.coerceAtLeast(1f)
-                val centerY = size.height * 0.5f
-                val trackStroke = 3.dp.toPx()
-
-                val valFraction = ((safeValue - valueRange.start) / span).coerceIn(0f, 1f)
-                val defaultFraction = ((safeDefault - valueRange.start) / span).coerceIn(0f, 1f)
-                val thumbX = valFraction * trackW
-                val defaultX = defaultFraction * trackW
-
-                // 1. Base Inactive Hairline Track
-                drawLine(
-                    color = TextMuted.copy(alpha = 0.32f),
-                    start = Offset(0f, centerY),
-                    end = Offset(trackW, centerY),
-                    strokeWidth = trackStroke,
-                    cap = StrokeCap.Round
-                )
-
-                // 3. Active Value Fill (From Center 0 for Bipolar Sliders; From Left for Unipolar)
-                val fillStartX = if (isBipolar) defaultX else 0f
-                if (abs(thumbX - fillStartX) > 0.5f) {
-                    drawLine(
-                        color = accentColor,
-                        start = Offset(fillStartX, centerY),
-                        end = Offset(thumbX, centerY),
-                        strokeWidth = trackStroke,
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                if (isBipolar && abs(thumbX - defaultX) > thumbRadius.toPx() + 2.dp.toPx()) {
-                    drawCircle(TextMuted, 1.5.dp.toPx(), Offset(defaultX, centerY))
-                }
-                val center = Offset(thumbX, centerY)
-                if (isSliderEngaged) drawCircle(accentColor.copy(alpha = 0.14f), 11.dp.toPx(), center)
-                drawCircle(GlassSheetTop, thumbRadius.toPx() + 1.dp.toPx(), center)
-                drawCircle(TextPrimary, thumbRadius.toPx(), center)
-            }
-
-            // Transparent Interactive Slider Layer (preserves native M3 drag, tap & accessibility semantics)
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 22.dp) {
                 Slider(
                     value = safeValue,
@@ -4987,14 +4844,23 @@ internal fun StudioParameterSlider(
                         currentOnValueChange(stepResult.snappedValue)
                     },
                     valueRange = valueRange,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.Transparent,
-                        activeTrackColor = Color.Transparent,
-                        inactiveTrackColor = Color.Transparent,
-                        disabledThumbColor = Color.Transparent,
-                        disabledActiveTrackColor = Color.Transparent,
-                        disabledInactiveTrackColor = Color.Transparent
-                    ),
+                    thumb = {
+                        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(thumbRadius * 2).background(TextPrimary, CircleShape))
+                        }
+                    },
+                    track = {
+                        Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                            val center = size.height / 2f
+                            val x = ((safeValue - valueRange.start) / span).coerceIn(0f, 1f) * size.width
+                            val home = ((safeDefault - valueRange.start) / span).coerceIn(0f, 1f) * size.width
+                            drawLine(TextMuted.copy(alpha = 0.32f), Offset(0f, center), Offset(size.width, center), 2.dp.toPx(), StrokeCap.Round)
+                            drawLine(accentColor, Offset(if (isBipolar) home else 0f, center), Offset(x, center), 2.dp.toPx(), StrokeCap.Round)
+                            if (isBipolar && abs(x - home) > 10.dp.toPx()) {
+                                drawCircle(TextMuted, 2.dp.toPx(), Offset(home, center))
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(40.dp)

@@ -37,6 +37,13 @@ class FortnoxGlTextureView(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Object()
     private val eventQueue = ConcurrentLinkedQueue<Runnable>()
+    private val thumbnailQueue = ArrayDeque<ThumbnailRequest>()
+
+    private class ThumbnailRequest(
+        val bitmap: Bitmap,
+        val params: FortnoxParams,
+        val onResult: (Bitmap?) -> Unit
+    )
 
     private var renderThread: RenderThread? = null
     private var pendingSurfaceTexture: SurfaceTexture? = null
@@ -153,10 +160,26 @@ class FortnoxGlTextureView(
         }
     }
 
+    internal fun requestPresetThumbnail(
+        bitmap: Bitmap,
+        params: FortnoxParams,
+        onResult: (Bitmap?) -> Unit
+    ): () -> Unit {
+        val request = ThumbnailRequest(bitmap, params, onResult)
+        synchronized(lock) {
+            if (!isShutDown) {
+                thumbnailQueue.addLast(request)
+                lock.notifyAll()
+            }
+        }
+        return { synchronized(lock) { thumbnailQueue.remove(request) } }
+    }
+
     fun shutdown() {
         val threadToJoin: RenderThread?
         synchronized(lock) {
             isShutDown = true
+            thumbnailQueue.clear()
             surfaceAvailable = false
             pendingSurfaceTexture = null
             threadToJoin = renderThread
@@ -243,6 +266,7 @@ class FortnoxGlTextureView(
                     var w = 1
                     var h = 1
                     var doSizeChanged = false
+                    var thumbnail: ThumbnailRequest? = null
 
                     synchronized(lock) {
                         while (true) {
@@ -272,13 +296,14 @@ class FortnoxGlTextureView(
                                 pendingSurfaceTexture != null &&
                                 surfaceWidth > 0 &&
                                 surfaceHeight > 0 &&
-                                (renderRequested || sizeChanged || !hasEglSurface)
+                                (renderRequested || sizeChanged || !hasEglSurface || thumbnailQueue.isNotEmpty())
 
                             if (readyToDraw) {
                                 currentSt = pendingSurfaceTexture
                                 w = surfaceWidth
                                 h = surfaceHeight
                                 doSizeChanged = sizeChanged || !hasEglSurface
+                                if (!renderRequested && !doSizeChanged) thumbnail = thumbnailQueue.removeFirstOrNull()
                                 renderRequested = false
                                 sizeChanged = false
                                 break
@@ -334,6 +359,18 @@ class FortnoxGlTextureView(
 
                     if (doSizeChanged) {
                         renderer.onSurfaceChanged(null, w, h)
+                    }
+
+                    val request = thumbnail
+                    if (request != null) {
+                        val result = try {
+                            renderer.renderPresetThumbnail(request.bitmap, request.params)
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Preset preview failed", error)
+                            null
+                        }
+                        mainHandler.post { request.onResult(result) }
+                        continue
                     }
 
                     renderer.onDrawFrame(null)
