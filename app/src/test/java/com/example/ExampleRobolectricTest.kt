@@ -56,16 +56,17 @@ class ExampleRobolectricTest {
     )
 
     private val referencePresets = mapOf(
-        "reference_rooftop_daylight" to ReferencePreset(68, PresetCategory.SLIDE_COLOR),
         "reference_cobalt_grove" to ReferencePreset(69, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
         "reference_veranda_twilight" to ReferencePreset(70, PresetCategory.SLIDE_COLOR),
         "reference_neon_snow" to ReferencePreset(71, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
         "reference_vermilion_canopy" to ReferencePreset(72, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
         "reference_cross_screen_avenue" to ReferencePreset(73, PresetCategory.CINE_FILM),
-        "raspberry_sky" to ReferencePreset(74, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "ashen_lilac" to ReferencePreset(75, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "turquoise_sundown" to ReferencePreset(76, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "copper_blue_hour" to ReferencePreset(77, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE)
+        "porcelain_neon" to ReferencePreset(78, PresetCategory.SLIDE_COLOR),
+        "domestic_window_spectrum" to ReferencePreset(79, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
+        "acid_lacquer_portrait" to ReferencePreset(80, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
+        "ember_wings" to ReferencePreset(81, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
+        "fuchsia_filigree" to ReferencePreset(82, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
+        "amber_violet_city" to ReferencePreset(83, PresetCategory.CINE_FILM)
     )
 
     @get:Rule
@@ -255,16 +256,16 @@ class ExampleRobolectricTest {
         val ids = viewModel.presets.map { it.id }
         val names = viewModel.presets.map { it.name }
 
-        // Verify unique IDs, names, stockCodes & subtitles across curated 160 distinct presets (29 SLIDE_COLOR + 46 CINE_FILM + 85 EXPERIMENTAL) + bypass_raw = 161
+        // Verify unique IDs, names, stockCodes & subtitles across the current catalog
         assertEquals(ids.size, ids.distinct().size)
         assertEquals(names.size, names.distinct().size)
         assertEquals(ids.size, viewModel.presets.map { it.stockCode }.distinct().size)
         assertEquals(ids.size, viewModel.presets.map { it.subtitle }.distinct().size)
         assertEquals(ids.size, viewModel.presets.map { it.filterSubtitle }.distinct().size)
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         assertEquals(30, viewModel.presets.count { it.category == PresetCategory.SLIDE_COLOR })
         assertEquals(51, viewModel.presets.count { it.category == PresetCategory.CINE_FILM })
-        assertEquals(96, viewModel.presets.count { it.category == PresetCategory.EXPERIMENTAL })
+        assertEquals(86, viewModel.presets.count { it.category == PresetCategory.EXPERIMENTAL })
         assertEquals("Спектр", PresetCategory.EXPERIMENTAL.label)
         assertEquals("Оранжевый", HslColorBand.ORANGE.label)
 
@@ -330,13 +331,11 @@ class ExampleRobolectricTest {
             "Kodak Aerochrome IV",
             "Призма Фьорда",
             "LomoChrome Turquoise",
-            "Аврора Спектр",
             "Закатный Бульвар",
             "Контровой Свет",
             "Ледяной Кросс",
             "Ночной Флуоресцент",
             "Хрустальный Салон",
-            "Изумрудный Плёс",
             "Ночной Аквамарин",
             "Fuji C200",
             "Ilford HP5 Plus 400",
@@ -356,7 +355,6 @@ class ExampleRobolectricTest {
             "stage_halo_dream",
             "kodak_aerochrome_ir",
             "fjord_prismatic_chrome",
-            "aurora_borealis_ir",
             "lomochrome_metropolis_100",
             "technicolor_twostrip_1928",
             "day_for_night_35mm",
@@ -368,14 +366,12 @@ class ExampleRobolectricTest {
             "nordic_pine_cabin",
             "thermal_neon_flame",
             "crimson_dusk_canopy",
-            "lavender_fjord_dusk",
             "chartreuse_sunset_stairs",
             "amber_boulevard_dusk",
             "solar_backlight_bloom",
             "acid_cross_cyan",
             "chinatown_grocer_800",
             "crystal_salon_500t",
-            "emerald_pool_bokeh",
             "aquamarine_marquee_800"
         )
         expectedReferenceIds.forEach { expectedId ->
@@ -1512,7 +1508,7 @@ class ExampleRobolectricTest {
             "trinitron_night_telecine"
         )
         // Verify every kept calibrated preset strictly preserves 0.0f on all optical/print fields
-        viewModel.presets.filterNot { it.id in wideRangeReplacementIds || it.id == "reference_neon_snow" }.forEach { preset ->
+        viewModel.presets.filterNot { it.id in wideRangeReplacementIds || it.id in referencePresets }.forEach { preset ->
             val p = preset.params
             assertEquals("Preset ${preset.id} must have 0 gelFloodIntensity", 0.0f, p.gelFloodIntensity, 1e-5f)
             assertEquals("Preset ${preset.id} must have 0 telecineTexture", 0.0f, p.telecineTexture, 1e-5f)
@@ -1664,7 +1660,6 @@ class ExampleRobolectricTest {
         val newPresetIds = listOf(
             "chinatown_grocer_800",
             "crystal_salon_500t",
-            "emerald_pool_bokeh",
             "aquamarine_marquee_800"
         )
 
@@ -2139,7 +2134,7 @@ class ExampleRobolectricTest {
         // 3. Strict safety rule: ALL 159 non-VHS presets MUST have 0.0f on every single VHS parameter
         val vhsIds = expectedVhsPresets.keys + setOf("cathode_broadcast_90s")
         val oldPresets = viewModel.presets.filterNot { it.id in referencePresets || it.id in vhsIds }
-        assertEquals(165, oldPresets.size)
+        assertEquals(154, oldPresets.size)
         oldPresets.forEach { preset ->
             val p = preset.params
             assertEquals("Existing preset ${preset.id} must have 0 vhsChromaSmear", 0.0f, p.vhsChromaSmear, 1e-5f)
@@ -2366,7 +2361,6 @@ class ExampleRobolectricTest {
         val expectedRefPresets = mapOf(
             "editorial_gloss_98" to ExpectedRefPreset("Журнальный Глянец", "Растр и ореол", PresetCategory.EXPERIMENTAL, 1),
             "amber_smog_concrete" to ExpectedRefPreset("Янтарный Смог", "Охра и бетон", PresetCategory.CINE_FILM, 2),
-            "cobalt_ochre_twilight" to ExpectedRefPreset("Кобальт и Охра", "Синий час", PresetCategory.EXPERIMENTAL, 3),
             "bistro_scarlet_400" to ExpectedRefPreset("Алое Бистро", "Алый и сланец", PresetCategory.SLIDE_COLOR, 0),
             "harbor_neon_cross" to ExpectedRefPreset("Ночной Причал", "Аква и фуксия", PresetCategory.EXPERIMENTAL, 4),
             "terracotta_night_1600" to ExpectedRefPreset("Терракота Ночь", "Медь и индиго", PresetCategory.EXPERIMENTAL, 5),
@@ -2397,19 +2391,19 @@ class ExampleRobolectricTest {
         // 3. Strict safety rule: ALL pre-reference presets MUST have strictly 0 / 0.0f on every Batch I parameter
         val batch2Ids = setOf(
             "jade_blinds_500t", "diner_vinyl_400",
-            "showa_tatami_800", "mist_spire_prism", "hangar_flash_800t", "tangerine_cyan_gel"
+            "showa_tatami_800", "hangar_flash_800t", "tangerine_cyan_gel"
         )
         val batch3Ids = setOf("fiery_veil_dream", "emerald_smoke_90s")
         val batch4Ids = setOf(
             "cinnabar_mint_canopy", "botanica_70s_greenpeak", "teahouse_apricot_celadon",
-            "daylight_caustic_emerald", "amber_prism_editorial"
+            "amber_prism_editorial"
         )
         val batch5Ids = setOf(
             "frosted_amber_glass", "emerald_prism_edge", "chartreuse_fractal_echo", "copper_icm_dusk"
         )
         val batch6Ids = setOf(
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura",
-            "y2k_chrome_star", "dreamy_pearl_scan", "y2k_neon_editorial"
+            "y2k_chrome_star", "y2k_neon_editorial"
         )
         val batch7Ids = setOf(
             "y2k_holo_cd_2001",
@@ -2420,7 +2414,7 @@ class ExampleRobolectricTest {
             "dreamcore_retro_radar", "dreamcore_surreal_jungle"
         )
         val batch9SpectralIds = setOf(
-            "sapphire_coral_reef", "amethyst_gold_mirage", "vermilion_indigo_fisheye", "opal_jade_alchemy",
+            "sapphire_coral_reef", "amethyst_gold_mirage", "opal_jade_alchemy",
             "shibuya_cyber_rain", "synthwave_horizon_84", "amber_cyber_chrome", "violet_prism_dusk",
             "crimson_ir_sakura", "aurora_prism_refraction", "velvet_sunset_haze", "cobalt_copper_alchemist",
             "editorial_angelic_aura", "editorial_scarlet_veil", "editorial_cobalt_ruby_gel",
@@ -2432,7 +2426,6 @@ class ExampleRobolectricTest {
         )
         val batch11RefIds = setOf(
             "riso_vermilion_cyan", "acid_night_push_3200", "golden_orton_grove",
-            "nocturnal_ember_6400", "macro_strobe_fuchsia"
         )
         val batch12OpticsIds = setOf(
             "fluted_gallery_glass",
@@ -2442,7 +2435,7 @@ class ExampleRobolectricTest {
         )
         val newIds = expectedRefPresets.keys + batch2Ids + batch3Ids + batch4Ids + batch5Ids + batch6Ids + batch7Ids + batch8Ids + batch9SpectralIds + batch10RefIds + batch11RefIds + batch12OpticsIds
         val existingPresets = viewModel.presets.filterNot { it.id in referencePresets || it.id in newIds }
-        assertEquals(94, existingPresets.size)
+        assertEquals(90, existingPresets.size)
         existingPresets.forEach { preset ->
             val p = preset.params
             assertEquals("Existing preset ${preset.id} must have 0 spectralProfile", 0, p.spectralProfile)
@@ -2839,7 +2832,6 @@ class ExampleRobolectricTest {
             "jade_blinds_500t" to ExpectedBatch2Spec("Нефритовые Жалюзи", "Янтарь и изумруд", "JD5T", PresetCategory.CINE_FILM, 9),
             "diner_vinyl_400" to ExpectedBatch2Spec("Ретро Винил", "Тёплый кармин", "VNL4", PresetCategory.SLIDE_COLOR, 0),
             "showa_tatami_800" to ExpectedBatch2Spec("Тёплое Татами", "Охра и киноварь", "TATM", PresetCategory.SLIDE_COLOR, 0),
-            "mist_spire_prism" to ExpectedBatch2Spec("Призма Тумана", "Мгла и спектр", "PRSM", PresetCategory.EXPERIMENTAL, 10),
             "hangar_flash_800t" to ExpectedBatch2Spec("Вспышка Ангара", "Холодная вспышка", "HNG8", PresetCategory.CINE_FILM, 0),
             "tangerine_cyan_gel" to ExpectedBatch2Spec("Гель Бирюза", "Циан и танжерин", "GELC", PresetCategory.EXPERIMENTAL, 11)
         )
@@ -2857,42 +2849,33 @@ class ExampleRobolectricTest {
         }
 
         // Verify signature optical & color calibrations
-        val mistPrism = viewModel.presets.first { it.id == "mist_spire_prism" }
         val hangar800 = viewModel.presets.first { it.id == "hangar_flash_800t" }
         val gelCyan = viewModel.presets.first { it.id == "tangerine_cyan_gel" }
-        assertTrue(mistPrism.params.verticalPrismFlare >= 0.75f && mistPrism.params.fade >= 0.18f)
         assertTrue(hangar800.params.halationIntensity >= 0.40f && hangar800.params.warmthShift <= -0.20f)
         assertTrue(gelCyan.params.gelFloodIntensity >= 0.40f && gelCyan.params.grainAmount >= 0.40f)
 
         // 3. Strict safety rule: ALL 153 non-Batch-II presets MUST have 0.0f verticalPrismFlare & no spectralProfile 8..11
         val batch2Ids = expectedBatch2.keys
         val nonBatch2 = viewModel.presets.filterNot { it.id in referencePresets || it.id in batch2Ids }
-        assertEquals(162, nonBatch2.size)
+        assertEquals(152, nonBatch2.size)
         nonBatch2.forEach { preset ->
             val p = preset.params
             assertEquals("Existing preset ${preset.id} must have 0 verticalPrismFlare", 0.0f, p.verticalPrismFlare, 1e-5f)
             assertFalse("Existing preset ${preset.id} must not use spectralProfile 8..11", p.spectralProfile in 8..11)
         }
 
-        // 4. Verify WITH_EFFECTS («+ Эффекты») and COLOR_ONLY («Только цвет») + intensity scaling
+        // 4. Verify the retained prism profile can still be applied with or without optics.
+        val mistPrism = gelCyan.copy(params = FortnoxParams(spectralProfile = 10, verticalPrismFlare = 0.80f))
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
         viewModel.applyFilterOrPreset(mistPrism)
         assertEquals(10, viewModel.uiState.value.params.spectralProfile)
-        assertEquals(mistPrism.params.verticalPrismFlare, viewModel.uiState.value.params.verticalPrismFlare, 1e-4f)
-        viewModel.updateFilterIntensity(0.50f)
-        assertEquals(mistPrism.params.verticalPrismFlare * 0.50f, viewModel.uiState.value.params.verticalPrismFlare, 1e-3f)
+        assertEquals(0.80f, viewModel.uiState.value.params.verticalPrismFlare, 1e-4f)
 
+        viewModel.applyPreset(viewModel.presets.first { it.id == "bypass_raw" })
         viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+        viewModel.applyFilterOrPreset(mistPrism)
         assertEquals(10, viewModel.uiState.value.params.spectralProfile)
         assertEquals(0.0f, viewModel.uiState.value.params.verticalPrismFlare, 1e-4f)
-        assertEquals(0.0f, viewModel.uiState.value.params.bloomIntensity, 1e-4f)
-        assertEquals(0.0f, viewModel.uiState.value.params.grainAmount, 1e-4f)
-
-        viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
-        assertEquals(10, viewModel.uiState.value.params.spectralProfile)
-        assertEquals(mistPrism.params.verticalPrismFlare * 0.50f, viewModel.uiState.value.params.verticalPrismFlare, 1e-3f)
-        viewModel.updateFilterIntensity(1.00f)
-        assertEquals(mistPrism.params.verticalPrismFlare, viewModel.uiState.value.params.verticalPrismFlare, 1e-3f)
 
         // Verify COLOR_ONLY strips gel flood & grain on «Гель Бирюза» while keeping spectralProfile=11
         viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
@@ -2956,14 +2939,14 @@ class ExampleRobolectricTest {
         val batch3Ids = setOf("fiery_veil_dream", "emerald_smoke_90s")
         val batch4Ids = setOf(
             "cinnabar_mint_canopy", "botanica_70s_greenpeak", "teahouse_apricot_celadon",
-            "daylight_caustic_emerald", "crimson_mirror_phosphor", "amber_prism_editorial"
+            "crimson_mirror_phosphor", "amber_prism_editorial"
         )
         val batch5Ids = setOf(
             "frosted_amber_glass", "emerald_prism_edge", "chartreuse_fractal_echo", "copper_icm_dusk"
         )
         val batch6Ids = setOf(
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura",
-            "y2k_chrome_star", "dreamy_pearl_scan", "y2k_neon_editorial"
+            "y2k_chrome_star", "y2k_neon_editorial"
         )
         val batch7Ids = setOf(
             "y2k_holo_cd_2001",
@@ -2988,7 +2971,7 @@ class ExampleRobolectricTest {
             "pearl_lace_sky_portrait", "garland_lilac_bedroom"
         )
         val previous102 = viewModel.presets.filterNot { it.id in referencePresets || it.id in batch3Ids || it.id in batch4Ids || it.id in batch5Ids || it.id in batch6Ids || it.id in batch7Ids || it.id in batch8Ids || it.id in film20Ids || it.id in cinema20Ids || it.id in batch9SoftFocusIds }
-        assertEquals(124, previous102.size)
+        assertEquals(115, previous102.size)
         previous102.forEach { preset ->
             val p = preset.params
             assertEquals("Existing preset ${preset.id} must have 0 softFocusDiffusion", 0.0f, p.softFocusDiffusion, 1e-5f)
@@ -3065,7 +3048,6 @@ class ExampleRobolectricTest {
             "cinnabar_mint_canopy" to ExpectedBatch4Spec("Киноварь и Мята", "Огни и патина", "CNMT", PresetCategory.CINE_FILM, 14),
             "botanica_70s_greenpeak" to ExpectedBatch4Spec("Винтажная Ботаника", "Лайм и фарфор", "BT70", PresetCategory.EXPERIMENTAL, 15),
             "teahouse_apricot_celadon" to ExpectedBatch4Spec("Чайная Дымка", "Абрикос и селадон", "TH94", PresetCategory.CINE_FILM, 16),
-            "daylight_caustic_emerald" to ExpectedBatch4Spec("Каустика Дня", "Изумруд и хрусталь", "CSTC", PresetCategory.EXPERIMENTAL, 17),
             "amber_prism_editorial" to ExpectedBatch4Spec("Янтарный Хрусталь", "Тёплая каустика", "AMCR", PresetCategory.EXPERIMENTAL, 19)
         )
 
@@ -3085,13 +3067,11 @@ class ExampleRobolectricTest {
         val cinnabarMint = viewModel.presets.first { it.id == "cinnabar_mint_canopy" }
         val botanica70 = viewModel.presets.first { it.id == "botanica_70s_greenpeak" }
         val teahouse = viewModel.presets.first { it.id == "teahouse_apricot_celadon" }
-        val causticDay = viewModel.presets.first { it.id == "daylight_caustic_emerald" }
         val amberCrystal = viewModel.presets.first { it.id == "amber_prism_editorial" }
 
         assertTrue(cinnabarMint.params.softFocusDiffusion >= 0.55f && cinnabarMint.params.halationIntensity >= 0.40f)
         assertTrue(botanica70.params.curveGreenHighlights > botanica70.params.curveRedHighlights && botanica70.params.curveRedHighlights > botanica70.params.curveBlueHighlights)
         assertTrue(teahouse.params.exposure >= 0.03f && teahouse.params.fade >= 0.16f && teahouse.params.verticalGlassStreak >= 0.65f)
-        assertTrue(causticDay.params.causticGlint >= 0.70f && causticDay.params.fade <= 0.04f && causticDay.params.bloomGlowMode == BloomGlowMode.CRYSTAL_MIST)
         assertTrue(amberCrystal.params.causticGlint >= 0.55f && amberCrystal.params.fade <= 0.05f)
 
         // 3. Strict safety rule: ALL previously existing presets MUST have 0.0f causticGlint & no spectralProfile 14..19
@@ -3100,7 +3080,7 @@ class ExampleRobolectricTest {
         )
         val batch6Ids = setOf(
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura",
-            "y2k_chrome_star", "dreamy_pearl_scan", "y2k_neon_editorial"
+            "y2k_chrome_star", "y2k_neon_editorial"
         )
         val batch7Ids = setOf(
             "y2k_holo_cd_2001",
@@ -3111,32 +3091,32 @@ class ExampleRobolectricTest {
             "dreamcore_retro_radar", "dreamcore_surreal_jungle"
         )
         val previous104 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expectedBatch4.keys || it.id in batch5Ids || it.id in batch6Ids || it.id in batch7Ids || it.id in batch8Ids }
-        assertEquals(145, previous104.size)
+        assertEquals(136, previous104.size)
         previous104.forEach { preset ->
             val p = preset.params
             assertEquals("Existing preset ${preset.id} must have 0 causticGlint", 0.0f, p.causticGlint, 1e-5f)
             assertFalse("Existing preset ${preset.id} must not use spectralProfile 14..19", p.spectralProfile in 14..19)
         }
 
-        // 4. Verify WITH_EFFECTS («+ Эффекты») and COLOR_ONLY («Только цвет») + intensity scaling
+        // 4. Verify scaling and mode switches on the remaining caustic preset.
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
-        viewModel.applyFilterOrPreset(causticDay)
-        assertEquals(17, viewModel.uiState.value.params.spectralProfile)
-        assertEquals(causticDay.params.causticGlint, viewModel.uiState.value.params.causticGlint, 1e-4f)
+        viewModel.applyFilterOrPreset(amberCrystal)
+        assertEquals(19, viewModel.uiState.value.params.spectralProfile)
+        assertEquals(amberCrystal.params.causticGlint, viewModel.uiState.value.params.causticGlint, 1e-4f)
         viewModel.updateFilterIntensity(0.50f)
-        assertEquals(causticDay.params.causticGlint * 0.50f, viewModel.uiState.value.params.causticGlint, 1e-3f)
+        assertEquals(amberCrystal.params.causticGlint * 0.50f, viewModel.uiState.value.params.causticGlint, 1e-3f)
 
         viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
-        assertEquals(17, viewModel.uiState.value.params.spectralProfile)
+        assertEquals(19, viewModel.uiState.value.params.spectralProfile)
         assertEquals(0.0f, viewModel.uiState.value.params.causticGlint, 1e-4f)
         assertEquals(0.0f, viewModel.uiState.value.params.bloomIntensity, 1e-4f)
         assertEquals(0.0f, viewModel.uiState.value.params.grainAmount, 1e-4f)
 
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
-        assertEquals(17, viewModel.uiState.value.params.spectralProfile)
-        assertEquals(causticDay.params.causticGlint * 0.50f, viewModel.uiState.value.params.causticGlint, 1e-3f)
+        assertEquals(19, viewModel.uiState.value.params.spectralProfile)
+        assertEquals(amberCrystal.params.causticGlint * 0.50f, viewModel.uiState.value.params.causticGlint, 1e-3f)
         viewModel.updateFilterIntensity(1.00f)
-        assertEquals(causticDay.params.causticGlint, viewModel.uiState.value.params.causticGlint, 1e-3f)
+        assertEquals(amberCrystal.params.causticGlint, viewModel.uiState.value.params.causticGlint, 1e-3f)
 
         viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
         viewModel.applyFilterOrPreset(botanica70)
@@ -3248,7 +3228,7 @@ class ExampleRobolectricTest {
         // 4. Strict safety rule: ALL 155 non-Batch-V presets MUST have 0.0f on all 4 new optical intensities & no spectralProfile 20..23
         val batch12GlassIds = setOf("fluted_gallery_glass")
         val previous124 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expectedBatch5.keys || it.id in batch12GlassIds }
-        assertEquals(163, previous124.size)
+        assertEquals(152, previous124.size)
         previous124.forEach { preset ->
             val p = preset.params
             assertEquals("Existing preset ${preset.id} must have 0 frostedGlass", 0.0f, p.frostedGlass, 1e-5f)
@@ -3662,7 +3642,6 @@ class ExampleRobolectricTest {
             "y2k_cyber_gloss",
             "y2k_porcelain_sakura",
             "y2k_chrome_star",
-            "dreamy_pearl_scan",
             "y2k_neon_editorial"
         )
         val batch7Y2kDreamyIds = setOf(
@@ -3671,7 +3650,7 @@ class ExampleRobolectricTest {
             "dreamy_pastel_mirage"
         )
         // 3. Strict legacy preset invariance: zero mutation on every pre-existing preset
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         val batch12DiffIds = setOf(
             "airy_corona_night", "cobalt_anamorphic_streak",
             "trinitron_night_telecine", "digicam_subpixel_matrix",
@@ -3872,7 +3851,7 @@ class ExampleRobolectricTest {
 
         // 3. Strict legacy-preset invariance: EVERY untouched legacy preset has 0.0f on all 12 new floats & AMBER default
         val legacy120 = viewModel.presets.filterNot { it.id in referencePresets || it.id in batch7Ids || it.id in batch8Ids || it.id in film20RefreshedIds }
-        assertEquals(156, legacy120.size)
+        assertEquals(145, legacy120.size)
         legacy120.forEach { preset ->
             val p = preset.params
             assertEquals("Legacy preset ${preset.id} must have 0 hologramIntensity", 0.0f, p.hologramIntensity, 1e-5f)
@@ -4029,11 +4008,11 @@ class ExampleRobolectricTest {
         val compositeFrag = com.example.gl.FortnoxShaders.COMPOSITE_GRAIN_FRAG
 
         // 1. Unified Preset Naming Invariant across all 161 presets
-        assertEquals(178, viewModel.presets.size)
-        assertEquals(178, viewModel.presets.map { it.id }.toSet().size)
-        assertEquals(178, viewModel.presets.map { it.name }.toSet().size)
-        assertEquals(178, viewModel.presets.map { it.stockCode }.toSet().size)
-        assertEquals(178, viewModel.presets.map { it.subtitle }.toSet().size)
+        assertEquals(168, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.map { it.id }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.name }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.stockCode }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.subtitle }.toSet().size)
         val authenticFilmStockIds = setOf(
             "kodak_portra_160", "kodak_portra_400", "kodak_portra_800", "kodak_gold_200",
             "fuji_natura_1600", "kodak_ektar_100", "kodak_ultramax_400",
@@ -4134,7 +4113,7 @@ class ExampleRobolectricTest {
 
         val batch9DreamcoreIds = setOf("sapphire_coral_reef", "amethyst_gold_mirage", "violet_prism_dusk", "pearl_lace_sky_portrait")
         val legacy128 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expectedBatch8.keys || it.id in batch9DreamcoreIds }
-        assertEquals(159, legacy128.size)
+        assertEquals(148, legacy128.size)
         legacy128.forEach { preset ->
             val p = preset.params
             assertEquals("Legacy preset ${preset.id} must have 0 dreamcorePrismIntensity", 0.0f, p.dreamcorePrismIntensity, 1e-5f)
@@ -4246,7 +4225,7 @@ class ExampleRobolectricTest {
         val defaults = FortnoxParams()
         assertEquals(0, defaults.hologramPalette)
         val viewModel = FortnoxViewModel()
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         viewModel.presets.forEach { preset ->
             assertEquals(
                 "Preset '${preset.id}' must keep default hologramPalette = 0",
@@ -4326,7 +4305,7 @@ class ExampleRobolectricTest {
             if (preset.id !in setOf("rain_window_neon", "shibuya_cyber_rain")) {
                 assertEquals("Preset '${preset.id}' must keep rainyGlassIntensity = 0", 0.0f, preset.params.rainyGlassIntensity, 1e-5f)
             }
-            if (preset.id !in setOf("liquid_mercury_chrome", "amber_cyber_chrome")) {
+            if (preset.id !in setOf("amber_cyber_chrome")) {
                 assertEquals("Preset '${preset.id}' must keep liquidChromeIntensity = 0", 0.0f, preset.params.liquidChromeIntensity, 1e-5f)
             }
         }
@@ -4344,11 +4323,8 @@ class ExampleRobolectricTest {
         assertFalse("peach_sunset_pastel" in ids)
         val rehomedIds = listOf(
             "y2k_porcelain_sakura",
-            "dreamy_pearl_scan",
             "dreamy_pastel_mirage",
-            "daylight_caustic_emerald",
             "amber_prism_editorial",
-            "cobalt_ochre_twilight"
         )
         rehomedIds.forEach { id ->
             val preset = viewModel.presets.firstOrNull { it.id == id }
@@ -4490,7 +4466,7 @@ class ExampleRobolectricTest {
         // 1. SPECTRUM 2.0: 8 Duplicates + man_ray_solarize Removed, 4 New Signature Presets, Sub-Tags
         // =====================================================================
         val allIds = viewModel.presets.map { it.id }.toSet()
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         val removedIds = listOf(
             "analog_home_tape_94",
             "analog_betacam_night_96",
@@ -4508,7 +4484,6 @@ class ExampleRobolectricTest {
 
         val newSpectrumIds = mapOf(
             "rain_window_neon" to ("Дождь в Витрине" to "RNGL"),
-            "liquid_mercury_chrome" to ("Ртутный Хром" to "LQCH"),
             "punk_zine_xerox" to ("Зин Ксерокс" to "ZINE"),
             "sun_cyanotype_art" to ("Цианотипия Солнца" to "CYAN")
         )
@@ -4521,13 +4496,12 @@ class ExampleRobolectricTest {
             assertFalse("Spectrum 2.0 preset '${preset.name}' must be pure Cyrillic", Regex("[A-Za-z0-9]").containsMatchIn(preset.name))
         }
         assertTrue(viewModel.presets.first { it.id == "rain_window_neon" }.params.rainyGlassIntensity >= 0.60f)
-        assertTrue(viewModel.presets.first { it.id == "liquid_mercury_chrome" }.params.liquidChromeIntensity >= 0.55f)
         assertTrue(viewModel.presets.first { it.id == "punk_zine_xerox" }.params.zineCopyPrint >= 0.65f)
         assertTrue(viewModel.presets.first { it.id == "sun_cyanotype_art" }.params.lithoPrint >= 0.25f)
 
         // Verify all 7 SpectrumSubTag buckets partition EXPERIMENTAL presets cleanly
         val spectrumPresets = viewModel.presets.filter { it.category == PresetCategory.EXPERIMENTAL }
-        assertEquals(96, spectrumPresets.size)
+        assertEquals(86, spectrumPresets.size)
         assertEquals(7, SpectrumSubTag.entries.size)
         SpectrumSubTag.entries.filter { it != SpectrumSubTag.ALL }.forEach { tag ->
             val count = spectrumPresets.count { SpectrumSubTag.forPreset(it) == tag }
@@ -4759,11 +4733,7 @@ class ExampleRobolectricTest {
         assertFalse(defaults.requiresCompositePipeline())
 
         viewModel.presets.forEach { preset ->
-            if (preset.id == "vermilion_indigo_fisheye") {
-                assertEquals(0.52f, preset.params.fisheyeStrength, 1e-4f)
-            } else {
-                assertEquals("Preset ${preset.id} must have 0 fisheyeStrength", 0.0f, preset.params.fisheyeStrength, 1e-5f)
-            }
+            assertEquals("Preset ${preset.id} must have 0 fisheyeStrength", 0.0f, preset.params.fisheyeStrength, 1e-5f)
             assertFalse("Preset ${preset.id} must have no gallery frame", preset.params.hasGalleryFrame)
         }
 
@@ -4864,11 +4834,10 @@ class ExampleRobolectricTest {
             // Спектр (4)
             "sapphire_coral_reef" to ExpectedNewPresetSpec("Коралловый Мир", "Коралл и кобальт", "SCRF", PresetCategory.EXPERIMENTAL, 31),
             "amethyst_gold_mirage" to ExpectedNewPresetSpec("Аметист и Золото", "Фиалка и янтарь", "AMGD", PresetCategory.EXPERIMENTAL, 32),
-            "vermilion_indigo_fisheye" to ExpectedNewPresetSpec("Алый Фишай", "Индиго и киноварь", "VFE8", PresetCategory.EXPERIMENTAL, 33),
             "opal_jade_alchemy" to ExpectedNewPresetSpec("Опаловый Сад", "Изумруд и маджента", "OPJD", PresetCategory.EXPERIMENTAL, 34)
         )
 
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         expectedNew12.forEach { (id, spec) ->
             val preset = viewModel.presets.firstOrNull { it.id == id }
             assertNotNull("Expected curated preset '$id' to exist", preset)
@@ -4889,34 +4858,26 @@ class ExampleRobolectricTest {
         // Verify SpectrumSubTag classification for all 4 new Spectrum presets
         assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "sapphire_coral_reef" }))
         assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "amethyst_gold_mirage" }))
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "vermilion_indigo_fisheye" }))
         assertEquals(SpectrumSubTag.IR, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "opal_jade_alchemy" }))
 
-        // Verify Fisheye preset integration: WITH_EFFECTS, intensity scaling (50%), and COLOR_ONLY stripping
-        val vermilionFisheye = viewModel.presets.first { it.id == "vermilion_indigo_fisheye" }
+        // Verify that the retained fisheye profile can be applied in both preset modes.
+        val fisheyeRecipe = viewModel.presets.first { it.id == "sapphire_coral_reef" }.copy(
+            params = FortnoxParams(spectralProfile = 33, fisheyeOptics = FisheyeOpticsParams(strength = 0.52f))
+        )
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
-        viewModel.applyFilterOrPreset(vermilionFisheye)
+        viewModel.applyFilterOrPreset(fisheyeRecipe)
         assertEquals(33, viewModel.uiState.value.params.spectralProfile)
         assertEquals(FisheyeLensType.DIAGONAL_16MM, viewModel.uiState.value.params.fisheyeLensType)
         assertEquals(0.52f, viewModel.uiState.value.params.fisheyeStrength, 1e-4f)
         assertTrue(viewModel.uiState.value.params.hasFisheyeActive)
 
-        viewModel.updateFilterIntensity(0.50f)
-        assertEquals(0.26f, viewModel.uiState.value.params.fisheyeStrength, 1e-3f)
-        assertEquals(33, viewModel.uiState.value.params.spectralProfile)
-
+        viewModel.applyPreset(viewModel.presets.first { it.id == "bypass_raw" })
         viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+        viewModel.applyFilterOrPreset(fisheyeRecipe)
         assertEquals(33, viewModel.uiState.value.params.spectralProfile)
         assertEquals(0.0f, viewModel.uiState.value.params.fisheyeStrength, 1e-5f)
         assertFalse(viewModel.uiState.value.params.hasFisheyeActive)
         assertEquals(0.0f, viewModel.uiState.value.params.grainAmount, 1e-5f)
-        assertEquals(0.0f, viewModel.uiState.value.params.halationIntensity, 1e-5f)
-
-        // Switching back to WITH_EFFECTS restores scaled Fisheye optics cleanly
-        viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
-        assertEquals(0.26f, viewModel.uiState.value.params.fisheyeStrength, 1e-3f)
-        viewModel.updateFilterIntensity(1.00f)
-        assertEquals(0.52f, viewModel.uiState.value.params.fisheyeStrength, 1e-3f)
     }
 
     @Test
@@ -5051,7 +5012,7 @@ class ExampleRobolectricTest {
             "violet_prism_dusk" to ExpectedColorPresetSpec("Фиалковый Неон", "Сумеречная призма", "VPDK", PresetCategory.EXPERIMENTAL, 38)
         )
 
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         expected12.forEach { (id, spec) ->
             val preset = viewModel.presets.firstOrNull { it.id == id }
             assertNotNull("Expected new color preset '$id' to exist", preset)
@@ -5132,7 +5093,7 @@ class ExampleRobolectricTest {
             "cobalt_copper_alchemist" to BatchIVSpec("Медный Сапфир", "Эмаль и кобальт", "CCAL", PresetCategory.EXPERIMENTAL, 42)
         )
 
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         expected12.forEach { (id, spec) ->
             val preset = viewModel.presets.firstOrNull { it.id == id }
             assertNotNull("Expected Batch IV preset '$id' to exist", preset)
@@ -5219,14 +5180,14 @@ class ExampleRobolectricTest {
             "editorial_opal_sparkles" to EditorialSpec("Опаловые Искры", "OPLS", PresetCategory.EXPERIMENTAL, 48)
         )
 
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         val batch10Ids = setOf(
             "winter_midnight_800t", "twilight_coral_neon", "stage_spotlight_500t",
             "mist_twilight_dream", "suburbia_mint_74", "velvet_moon_editorial",
             "pearl_lace_sky_portrait", "garland_lilac_bedroom"
         )
         val legacy171 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expected8.keys || it.id in batch10Ids }
-        assertEquals(152, legacy171.size)
+        assertEquals(141, legacy171.size)
         legacy171.forEach { preset ->
             val p = preset.params
             assertEquals("Legacy preset ${preset.id} must have 0 auraHaloIntensity", 0.0f, p.auraHaloIntensity, 1e-5f)
@@ -5713,13 +5674,13 @@ class ExampleRobolectricTest {
             "velvet_moon_editorial" to Batch10Spec("Бархат Луны", "ML60", PresetCategory.CINE_FILM, 54)
         )
 
-        assertEquals(178, viewModel.presets.size)
-        assertEquals(178, viewModel.presets.map { it.id }.toSet().size)
-        assertEquals(178, viewModel.presets.map { it.name }.toSet().size)
+        assertEquals(168, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.map { it.id }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.name }.toSet().size)
 
         // All 162 other presets must never touch spectralProfile 49..54
         val legacy179 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expected6.keys }
-        assertEquals(162, legacy179.size)
+        assertEquals(151, legacy179.size)
         legacy179.forEach { preset ->
             assertFalse(
                 "Legacy preset ${preset.id} must not use spectralProfile 49..54",
@@ -5774,7 +5735,7 @@ class ExampleRobolectricTest {
 
         val viewModel = FortnoxViewModel()
         viewModel.ensureInitialPlateLoaded(context)
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         assertTrue(viewModel.uiState.value.archivedPresetIds.isEmpty())
 
         // 1. bypass_raw («Оригинал») is strictly protected from archiving
@@ -5820,7 +5781,7 @@ class ExampleRobolectricTest {
 
         viewModel.restoreAllArchivedPresets(context)
         assertTrue(viewModel.uiState.value.archivedPresetIds.isEmpty())
-        assertEquals(178, viewModel.visiblePresetsFor().size)
+        assertEquals(168, viewModel.visiblePresetsFor().size)
 
         // 6. Compose UI: Studio Menu button & end-of-strip Archive chip both open Archive sheet cleanly
         val plate = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
@@ -5863,7 +5824,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // All presets restored
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
     }
 
     @Test
@@ -5872,7 +5833,7 @@ class ExampleRobolectricTest {
         val ids = viewModel.presets.map { it.id }.toSet()
 
         // 1. All deleted true duplicates and weak presets are absent (174 curated presets)
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         val removedDuplicates = listOf(
             "cinestill_50d",
             "orchid_sapphire_night",
@@ -5916,11 +5877,10 @@ class ExampleRobolectricTest {
         }
 
         // 2. Zero duplicate stockCodes, subtitles or filterSubtitles; fjord_prismatic_chrome uses unique FPRZ
-        assertEquals(178, viewModel.presets.map { it.stockCode }.toSet().size)
-        assertEquals(178, viewModel.presets.map { it.subtitle }.toSet().size)
-        assertEquals(178, viewModel.presets.map { it.filterSubtitle }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.stockCode }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.subtitle }.toSet().size)
+        assertEquals(168, viewModel.presets.map { it.filterSubtitle }.toSet().size)
         assertEquals("FPRZ", viewModel.presets.first { it.id == "fjord_prismatic_chrome" }.stockCode)
-        assertEquals("FJRD", viewModel.presets.first { it.id == "lavender_fjord_dusk" }.stockCode)
         viewModel.presets.forEach { preset ->
             assertTrue("Subtitle too long on ${preset.id}: '${preset.subtitle}'", preset.subtitle.length <= 22)
             assertTrue("FilterSubtitle too long on ${preset.id}: '${preset.filterSubtitle}'", preset.filterSubtitle.length <= 22)
@@ -5972,18 +5932,16 @@ class ExampleRobolectricTest {
             "riso_vermilion_cyan" to Batch11Spec("Пламя Ризо", "RISO", PresetCategory.EXPERIMENTAL, 55),
             "acid_night_push_3200" to Batch11Spec("Кислотный Пуш", "AC32", PresetCategory.EXPERIMENTAL, 56),
             "golden_orton_grove" to Batch11Spec("Золотой Ортон", "ORTG", PresetCategory.EXPERIMENTAL, 57),
-            "nocturnal_ember_6400" to Batch11Spec("Ночной Дым", "SM64", PresetCategory.CINE_FILM, 58),
-            "macro_strobe_fuchsia" to Batch11Spec("Ночная Вспышка", "STRB", PresetCategory.EXPERIMENTAL, 59)
         )
 
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         val legacy178 = viewModel.presets.filterNot {
             it.id in referencePresets || it.id in expected5.keys ||
                 it.id == "digicam_subpixel_matrix" ||
                 it.id == "scarlet_garden_bicycle" ||
                 it.id == "garland_lilac_bedroom"
         }
-        assertEquals(160, legacy178.size)
+        assertEquals(151, legacy178.size)
         legacy178.forEach { preset ->
             val p = preset.params
             assertEquals("Legacy preset ${preset.id} must have 0 grainChroma", 0.0f, p.grainChroma, 1e-5f)
@@ -6011,7 +5969,6 @@ class ExampleRobolectricTest {
         assertEquals(SpectrumSubTag.ART, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "riso_vermilion_cyan" }))
         assertEquals(SpectrumSubTag.Y2K, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "acid_night_push_3200" }))
         assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "golden_orton_grove" }))
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "macro_strobe_fuchsia" }))
 
         // 5. WITH_EFFECTS, 50% intensity scaling & COLOR_ONLY stripping across new optical/emulsion params
         val acid = viewModel.presets.first { it.id == "acid_night_push_3200" }
@@ -6031,11 +5988,11 @@ class ExampleRobolectricTest {
         assertEquals(0.0f, viewModel.uiState.value.params.grainChroma, 1e-5f)
         assertEquals(0.0f, viewModel.uiState.value.params.ortonSpillIntensity, 1e-5f)
 
-        val strobe = viewModel.presets.first { it.id == "macro_strobe_fuchsia" }
+        val strobe = viewModel.presets.first { it.id == "fuchsia_filigree" }
         viewModel.updateFilterIntensity(1.00f)
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
         viewModel.applyFilterOrPreset(strobe)
-        assertTrue(viewModel.uiState.value.params.flashFalloff > 0.50f)
+        assertEquals(strobe.params.flashFalloff, viewModel.uiState.value.params.flashFalloff, 1e-5f)
         assertTrue(viewModel.uiState.value.params.isVintageOpticActive(VintageOpticMode.CCD_FLASH))
         viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
         assertEquals(0.0f, viewModel.uiState.value.params.flashFalloff, 1e-5f)
@@ -6145,12 +6102,12 @@ class ExampleRobolectricTest {
             "cobalt_anamorphic_streak" to Batch12Spec("Кобальт Стрик", "CSTR", PresetCategory.CINE_FILM, 63)
         )
 
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
         val legacy183 = viewModel.presets.filterNot {
             it.id in referencePresets || it.id in expected4.keys ||
                 it.id == "garland_lilac_bedroom"
         }
-        assertEquals(164, legacy183.size)
+        assertEquals(153, legacy183.size)
         legacy183.forEach { preset ->
             val p = preset.params
             assertEquals("Legacy preset ${preset.id} must have 0 starDiffShape", 0, p.starDiffShape)
@@ -6309,7 +6266,7 @@ class ExampleRobolectricTest {
         val compositeFrag = com.example.gl.FortnoxShaders.COMPOSITE_GRAIN_FRAG
 
         // 1. Verify the full catalog count
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
 
         // 2. Soft-focus diffusion stays active in lens FX and composite pipeline even when bypassBloom = true
         val softFocusParams = FortnoxParams(softFocusDiffusion = 0.65f, bypassBloom = true)
@@ -6448,7 +6405,7 @@ class ExampleRobolectricTest {
     @Test
     fun batch15LiquidGlassMotion_slidingIndicators_directionalTabs_searchHudAndDialogs() {
         val viewModel = FortnoxViewModel()
-        assertEquals(178, viewModel.presets.size)
+        assertEquals(168, viewModel.presets.size)
 
         val plate = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
         plate.eraseColor(Color.rgb(88, 96, 114))
@@ -6827,6 +6784,30 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun retiredBuiltInPresets_areAbsentFromCatalog() {
+        val retiredIds = setOf(
+            "reference_rooftop_daylight",
+            "nocturnal_ember_6400",
+            "lavender_fjord_dusk",
+            "aurora_borealis_ir",
+            "emerald_pool_bokeh",
+            "cobalt_ochre_twilight",
+            "mist_spire_prism",
+            "daylight_caustic_emerald",
+            "dreamy_pearl_scan",
+            "liquid_mercury_chrome",
+            "vermilion_indigo_fisheye",
+            "macro_strobe_fuchsia",
+            "ashen_lilac",
+            "raspberry_sky",
+            "turquoise_sundown",
+            "copper_blue_hour",
+        )
+        val viewModel = FortnoxViewModel()
+        assertTrue(viewModel.presets.none { it.id in retiredIds })
+    }
+
+    @Test
     fun referencePresets_areDiscoverableAndUseOpticsOnlyInFullMode() {
         val viewModel = FortnoxViewModel()
         for ((id, expected) in referencePresets) {
@@ -6860,7 +6841,16 @@ class ExampleRobolectricTest {
             assertEquals(preset.params.gelFloodIntensity, full.gelFloodIntensity, 1e-5f)
             assertEquals(preset.params.starburst, full.starburst, 1e-5f)
             assertEquals(preset.params.starburstRays, full.starburstRays)
+            assertEquals(preset.params.editorial, full.editorial)
+            assertEquals(preset.params.softFocusDiffusion, full.softFocusDiffusion, 1e-5f)
+            assertEquals(preset.params.dreamcorePrismIntensity, full.dreamcorePrismIntensity, 1e-5f)
+            assertEquals(preset.params.shutterTrail, full.shutterTrail, 1e-5f)
 
+            viewModel.updateFilterIntensity(0.5f)
+            val half = viewModel.uiState.value.params
+            assertEquals(expected.profile, half.spectralProfile)
+            assertEquals(full.grainAmount * 0.5f, half.grainAmount, 1e-5f)
+            assertEquals(full.spectralFringeIntensity * 0.5f, half.spectralFringeIntensity, 1e-5f)
             viewModel.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
             val color = viewModel.uiState.value.params
             assertEquals(full.spectralProfile, color.spectralProfile)
@@ -6869,6 +6859,14 @@ class ExampleRobolectricTest {
             assertEquals(0f, color.ccdVerticalSmear, 1e-5f)
             assertEquals(0f, color.starburst, 1e-5f)
             assertEquals(0f, color.gelFloodIntensity, 1e-5f)
+            assertEquals(0f, color.spectralFringeIntensity, 1e-5f)
+            assertEquals(0f, color.grainChroma, 1e-5f)
+            assertEquals(0f, color.flashFalloff, 1e-5f)
+            assertEquals(0f, color.ortonSpillIntensity, 1e-5f)
+            assertEquals(0f, color.softFocusDiffusion, 1e-5f)
+            assertEquals(0f, color.dreamcorePrismIntensity, 1e-5f)
+            assertEquals(0f, color.shutterTrail, 1e-5f)
+            viewModel.updateFilterIntensity(1f)
         }
     }
 

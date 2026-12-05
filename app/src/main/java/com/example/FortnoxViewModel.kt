@@ -1656,10 +1656,10 @@ enum class SpectrumSubTag(val label: String) {
     companion object {
         private val IR_IDS = setOf(
             "kodak_aerochrome_ir", "lomochrome_turquoise", "lomochrome_purple", "redscale_xr_50",
-            "infrared_gold_720nm", "ultraviolet_moon_ir", "aurora_borealis_ir", "thermal_neon_flame",
+            "infrared_gold_720nm", "ultraviolet_moon_ir", "thermal_neon_flame",
             "crimson_cyan_garden", "crimson_dusk_canopy", "chartreuse_sunset_stairs",
             "solaris_copper_teal", "acid_cross_cyan", "opal_jade_alchemy", "crimson_ir_sakura",
-            "scarlet_garden_bicycle", "reference_vermilion_canopy"
+            "scarlet_garden_bicycle", "reference_vermilion_canopy", "ember_wings"
         )
         private val Y2K_IDS = setOf(
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
@@ -1673,7 +1673,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val DREAMCORE_IDS = setOf(
             "dreamcore_ghost_veil", "dreamcore_liminal_portal", "dreamcore_domestic_prism",
-            "dreamcore_retro_radar", "dreamcore_surreal_jungle", "dreamy_pearl_scan",
+            "dreamcore_retro_radar", "dreamcore_surreal_jungle",
             "dreamy_silk_portrait_88", "dreamy_pastel_mirage",
             "fairy_stained_glass", "stage_halo_dream",
             "sapphire_coral_reef", "amethyst_gold_mirage", "violet_prism_dusk",
@@ -1681,23 +1681,23 @@ enum class SpectrumSubTag(val label: String) {
             "editorial_angelic_aura", "editorial_scarlet_veil", "editorial_rainbow_haze",
             "mist_twilight_dream", "golden_orton_grove",
             "pearl_lace_sky_portrait",
-            "raspberry_sky", "ashen_lilac", "turquoise_sundown", "copper_blue_hour"
+            "domestic_window_spectrum", "acid_lacquer_portrait"
         )
         private val OPTICS_IDS = setOf(
-            "rain_window_neon", "liquid_mercury_chrome", "frosted_amber_glass",
-            "helios_dream_swirl", "emerald_pool_bokeh", "mist_spire_prism",
+            "rain_window_neon", "frosted_amber_glass",
+            "helios_dream_swirl",
             "amber_prism_editorial", "emerald_prism_edge", "chartreuse_fractal_echo",
-            "copper_icm_dusk", "daylight_caustic_emerald", "fjord_prismatic_chrome",
-            "vermilion_indigo_fisheye", "amber_cyber_chrome", "aurora_prism_refraction",
-            "editorial_acid_chrome", "editorial_opal_sparkles", "macro_strobe_fuchsia",
+            "copper_icm_dusk", "fjord_prismatic_chrome",
+            "amber_cyber_chrome", "aurora_prism_refraction",
+            "editorial_acid_chrome", "editorial_opal_sparkles",
             "fluted_gallery_glass", "airy_corona_night",
-            "reference_cobalt_grove", "reference_neon_snow"
+            "reference_cobalt_grove", "reference_neon_snow", "fuchsia_filigree"
         )
         private val ART_IDS = setOf(
             "punk_zine_xerox", "sun_cyanotype_art", "editorial_gloss_98",
-            "cross_process_e6", "nordic_pine_cabin", "lavender_fjord_dusk", "cobalt_lime_nocturne",
+            "cross_process_e6", "nordic_pine_cabin", "cobalt_lime_nocturne",
             "aquamarine_marquee_800",
-            "cobalt_ochre_twilight", "harbor_neon_cross", "terracotta_night_1600",
+            "harbor_neon_cross", "terracotta_night_1600",
             "iridescent_pearl_xr", "botanica_70s_greenpeak", "synthwave_horizon_84",
             "cobalt_copper_alchemist", "editorial_cobalt_ruby_gel",
             "twilight_coral_neon", "riso_vermilion_cyan", "retro_bayer_console"
@@ -2042,16 +2042,14 @@ class FortnoxViewModel : ViewModel() {
             try {
                 val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val savedFavs = prefs.getStringSet(KEY_FAVORITE_PRESETS, emptySet())?.toSet() ?: emptySet()
-                val savedArchived = prefs.getStringSet(KEY_ARCHIVED_PRESETS, emptySet())
-                    ?.toSet()
-                    ?.minus("bypass_raw")
-                    ?: emptySet()
+                val savedArchived = prefs.getStringSet(KEY_ARCHIVED_PRESETS, emptySet())?.toSet() ?: emptySet()
                 val savedRecipesJson = prefs.getString(KEY_USER_RECIPES_JSON, null)
                 val loadedRecipes = parseUserRecipesJson(savedRecipesJson)
+                val availableIds = (presets + loadedRecipes).mapTo(mutableSetOf()) { it.id } - "bypass_raw"
                 _uiState.update {
                     it.copy(
-                        favoritePresetIds = savedFavs,
-                        archivedPresetIds = savedArchived,
+                        favoritePresetIds = savedFavs.intersect(availableIds),
+                        archivedPresetIds = savedArchived.intersect(availableIds),
                         userRecipes = loadedRecipes
                     )
                 }

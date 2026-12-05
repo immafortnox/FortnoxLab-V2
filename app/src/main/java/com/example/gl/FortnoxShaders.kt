@@ -4860,6 +4860,86 @@ object FortnoxShaders {
                     vec3 copper = mix(vec3(0.22, 0.060, 0.076), vec3(0.93, 0.51, 0.28),
                                       smoothstep(0.035, 0.52, spLum));
                     spOut = mix(graded, copper, indigo);
+                } else if (uSpectralProfile == 78) {
+                    // Icy silver highlights, navy shadows and strong coral practicals.
+                    float coral = smoothstep(0.05, 0.34, graded.r - graded.g)
+                                * smoothstep(0.08, 0.37, graded.r - graded.b);
+                    float silver = smoothstep(0.43, 0.89, spLum)
+                                 * (1.0 - smoothstep(0.09, 0.35, spChroma));
+                    float slate = smoothstep(0.025, 0.13, spMax)
+                                * (1.0 - smoothstep(0.25, 0.54, spLum)) * (1.0 - coral);
+                    spOut += vec3(-0.055, 0.039, 0.108) * slate;
+                    spOut += vec3(0.015, 0.055, 0.088) * silver;
+                    spOut += vec3(0.18, -0.020, -0.023) * coral * (1.0 - spHi);
+                } else if (uSpectralProfile == 79) {
+                    // Indigo ambient light, pink-violet transitions and yellow sunlight.
+                    float blue = smoothstep(0.025, 0.22, graded.b - graded.r)
+                               * smoothstep(0.012, 0.21, graded.b - graded.g);
+                    float purple = smoothstep(0.025, 0.24, min(graded.r, graded.b) - graded.g);
+                    float warm = smoothstep(0.055, 0.29, graded.g - graded.b)
+                               * smoothstep(-0.02, 0.16, graded.r - graded.g)
+                               * smoothstep(0.20, 0.65, spLum);
+                    float ambient = smoothstep(0.026, 0.14, spLum)
+                                  * (1.0 - smoothstep(0.24, 0.56, spLum))
+                                  * (1.0 - smoothstep(0.12, 0.38, spChroma));
+                    spOut += vec3(-0.031, -0.015, 0.22) * blue * (1.0 - spHi);
+                    spOut += vec3(0.10, -0.053, 0.12) * purple * (1.0 - spHi);
+                    spOut += vec3(0.15, 0.065, -0.093) * warm;
+                    spOut += vec3(0.004, -0.032, 0.13) * ambient;
+                } else if (uSpectralProfile == 80) {
+                    // Saturated primary accents stay distinct from warm, softly lit skin.
+                    float cobalt = smoothstep(0.04, 0.29, graded.b - graded.r)
+                                 * smoothstep(0.018, 0.20, graded.b - graded.g);
+                    float lime = smoothstep(0.025, 0.23, graded.g - graded.r)
+                               * smoothstep(0.04, 0.29, graded.g - graded.b);
+                    float ruby = smoothstep(0.09, 0.36, graded.r - graded.g)
+                               * smoothstep(0.045, 0.22, graded.r - graded.b);
+                    float warmLight = smoothstep(0.31, 0.77, spLum)
+                                    * smoothstep(0.034, 0.25, graded.r - graded.b)
+                                    * (1.0 - max(ruby, lime));
+                    float lowSatShadow = spSh * smoothstep(0.02, 0.12, spLum)
+                                       * (1.0 - smoothstep(0.09, 0.34, spChroma));
+                    spOut += vec3(-0.067, -0.081, 0.22) * cobalt;
+                    spOut += vec3(0.11, 0.20, -0.10) * lime;
+                    spOut += vec3(0.19, -0.058, 0.025) * ruby;
+                    spOut += vec3(0.053, 0.051, -0.019) * warmLight;
+                    spOut += vec3(0.022, -0.040, 0.14) * lowSatShadow;
+                } else if (uSpectralProfile == 81) {
+                    // Luma separates ember-colored blues and gold cloud highlights from cyan-edged blacks.
+                    float blue = clearBlueWeight(graded, spLum);
+                    float cloud = smoothstep(0.54, 0.87, spLum)
+                                * (1.0 - smoothstep(0.13, 0.30, spChroma));
+                    float edge = smoothstep(0.018, 0.07, spLum)
+                               * (1.0 - smoothstep(0.20, 0.40, spLum)) * (1.0 - blue);
+                    vec3 ember = mix(vec3(0.61, 0.072, 0.085), vec3(1.0, 0.33, 0.11),
+                                     smoothstep(0.16, 0.71, spLum));
+                    vec3 gold = mix(vec3(0.99, 0.61, 0.19), vec3(1.0, 0.94, 0.58),
+                                    smoothstep(0.53, 1.0, spLum));
+                    spOut += vec3(-0.046, 0.025, 0.037) * edge;
+                    spOut = mix(spOut, ember, blue);
+                    spOut = mix(spOut, gold, cloud * 0.73);
+                } else if (uSpectralProfile == 82) {
+                    // Red and magenta petals, golden margins and lavender detail in low-chroma shade.
+                    float petal = smoothstep(0.063, 0.31, graded.r - graded.g)
+                                * smoothstep(0.016, 0.19, graded.r - graded.b * 0.88);
+                    float gold = smoothstep(0.062, 0.36, min(graded.r, graded.g) - graded.b)
+                               * smoothstep(0.28, 0.71, spLum);
+                    float violet = smoothstep(0.038, 0.20, spMax)
+                                 * (1.0 - smoothstep(0.24, 0.48, spLum))
+                                 * (1.0 - max(petal, gold));
+                    spOut += vec3(0.19, -0.12, 0.11) * petal * (1.0 - 0.40 * spHi);
+                    spOut += vec3(0.10, 0.080, -0.096) * gold;
+                    spOut += vec3(0.036, 0.002, 0.105) * violet;
+                } else if (uSpectralProfile == 83) {
+                    // Night-city split: cobalt/lavender ambience with soft amber-lit stone and traffic.
+                    float warm = smoothstep(0.040, 0.31, graded.r - graded.b)
+                               * smoothstep(-0.025, 0.16, graded.r - graded.g)
+                               * smoothstep(0.25, 0.67, spMax);
+                    float haze = smoothstep(0.035, 0.23, spLum)
+                               * (1.0 - smoothstep(0.55, 0.92, spLum)) * (1.0 - warm);
+                    float cool = smoothstep(0.020, 0.24, graded.b - graded.r);
+                    spOut += mix(vec3(0.057, 0.018, 0.11), vec3(0.12, 0.026, 0.18), cool) * haze;
+                    spOut += vec3(0.21, 0.075, -0.045) * warm * (1.0 - 0.58 * spHi);
                 }
 
                 bool isPosterRampProfile = (uSpectralProfile == 25 || uSpectralProfile == 29 || uSpectralProfile == 30 ||
@@ -4867,7 +4947,7 @@ object FortnoxShaders {
                     uSpectralProfile == 39 || uSpectralProfile == 43 || uSpectralProfile == 45 || uSpectralProfile == 46 ||
                     uSpectralProfile == 64 || uSpectralProfile == 66 || uSpectralProfile == 67 ||
                     uSpectralProfile == 69 || uSpectralProfile == 72 ||
-                    uSpectralProfile == 74 || uSpectralProfile == 76 || uSpectralProfile == 77);
+                    uSpectralProfile == 74 || uSpectralProfile == 76 || uSpectralProfile == 77 || uSpectralProfile == 81);
                 float spPreserve = isPosterRampProfile
                     ? 0.12
                     : ((uSpectralProfile == 4 || uSpectralProfile == 5 || uSpectralProfile == 7 || uSpectralProfile == 65)
