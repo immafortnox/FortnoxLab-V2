@@ -904,6 +904,135 @@ object FortnoxShaders {
             return clamp(col, vec3(0.0), vec3(1.0));
         }
 
+    """
+
+    private const val COMPOSITE_GRAIN_FRAG_PART_1A = """
+        vec3 curatedRamp(float value, float pivot, vec3 toe, vec3 mid, vec3 shoulder) {
+            vec3 lower = mix(toe, mid, clamp(value / pivot, 0.0, 1.0));
+            return mix(lower, shoulder, clamp((value - pivot) / (1.0 - pivot), 0.0, 1.0));
+        }
+
+        vec3 curatedColor(vec3 source, int profile) {
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            float y = dot(source, luma);
+            float peak = max(source.r, max(source.g, source.b));
+            float chroma = peak - min(source.r, min(source.g, source.b));
+            float red = smoothstep(0.035, 0.27, source.r - source.g)
+                      * smoothstep(0.025, 0.18, source.r - source.b * 0.92);
+            float green = smoothstep(0.025, 0.18, source.g - source.r)
+                        * smoothstep(0.02, 0.16, source.g - source.b);
+            float gold = smoothstep(0.025, 0.26, min(source.r, source.g) - source.b)
+                       * smoothstep(-0.045, 0.04, source.r - source.g);
+            float blue = smoothstep(0.023, 0.19, max(source.g, source.b) - source.r)
+                       * smoothstep(-0.042, 0.11, source.b - source.g);
+            float pink = smoothstep(0.02, 0.24, min(source.b, source.r) - source.g);
+            float shadows = smoothstep(0.02, 0.10, y) * (1.0 - smoothstep(0.36, 0.62, y));
+            float bright = smoothstep(0.30, 0.88, y);
+            float nearWhite = smoothstep(0.86, 1.0, y) * (1.0 - smoothstep(0.06, 0.22, chroma));
+            vec3 colors = source - vec3(y);
+            vec3 result = source;
+
+            if (profile == 84) {
+                // Gloss portrait: cold silver print base with a warm coral dye layer.
+                result = curatedRamp(y, 0.41, vec3(.013,.018,.032), vec3(.35,.42,.57), vec3(.98,.99,1.0))
+                       + colors * mix(.72, 1.12, bright);
+                vec3 coral = curatedRamp(y, .44, vec3(.12,.026,.035), vec3(.86,.30,.31), vec3(1.0,.87,.76));
+                result = mix(result, coral, red * (1.0 - bright * .48) * .78);
+                result = mix(result, source + vec3(.085,.042,.022) * (1.0 - nearWhite),
+                             gold * smoothstep(.33,.73,y) * .72);
+            } else if (profile == 85) {
+                // A blue room with violet transitions and a warm sunlit highlight shoulder.
+                result = curatedRamp(y, .42, vec3(.013,.009,.037), vec3(.27,.24,.60), vec3(1.0,.91,.76))
+                       + colors * .83;
+                vec3 spectrum = source + vec3(y) * .12;
+                result = mix(result, spectrum, max(gold, max(blue, pink)) * .52);
+                result += vec3(.12,-.04,.19) * pink * (1.0 - nearWhite);
+            } else if (profile == 86) {
+                // Cobalt and violet in low-key areas, warm porcelain and separate acid accents.
+                result = curatedRamp(y, .42, vec3(.035,.008,.07), vec3(.31,.27,.64), vec3(1.0,.96,.83))
+                       + colors * .86;
+                result = mix(result, source + vec3(.15,.15,-.065) * bright, gold * .82);
+                result = mix(result, curatedRamp(y,.51,vec3(.04,.12,.01),vec3(.46,.76,.07),vec3(.93,1.0,.50)), green * .81);
+                result = mix(result, curatedRamp(y,.43,vec3(.12,.02,.08),vec3(.85,.10,.20),vec3(1.0,.65,.34)), red * .64);
+                result = mix(result, vec3(.09,.22,.88) * (.22 + 1.1 * y) + source * .30, blue * .66);
+            } else if (profile == 87) {
+                // Vermilion sky and yellow cloud shoulders with ink/cyan silhouette detail.
+                float luminous = smoothstep(.09,.42,y);
+                float sky = blue * luminous;
+                float warmSky = red * smoothstep(.09,.33,y)
+                              * (1.0 - smoothstep(.10,.31, source.g - source.b));
+                float warmCloud = gold * smoothstep(.20,.63,y);
+                float whiteCloud = (1.0 - smoothstep(.09,.30,chroma)) * smoothstep(.50,.85,y);
+                vec3 ember = curatedRamp(y, .52, vec3(.46,.048,.056), vec3(.97,.20,.065), vec3(1.0,.89,.48));
+                vec3 cloud = curatedRamp(y, .58, vec3(.36,.08,.045), vec3(.98,.64,.19), vec3(1.0,.96,.67));
+                result = mix(source, source * vec3(.48,.98,1.12) + vec3(-.018,.035,.041) * shadows, shadows * .83);
+                result = mix(result, ember, max(sky, warmSky * .80) * .96);
+                result = mix(result, cloud, max(warmCloud * (1.0 - warmSky * .76) * .67, whiteCloud * .83));
+            } else if (profile == 88) {
+                // Flash macro: purple-black background, hot fuchsia and clean yellow-green margins.
+                result = curatedRamp(y,.38,vec3(.013,.011,.026),vec3(.38,.27,.52),vec3(1.0,.91,.98))
+                       + colors * .83;
+                vec3 hot = curatedRamp(y,.46,vec3(.14,.008,.046),vec3(.94,.09,.46),vec3(1.0,.68,.82));
+                vec3 rim = curatedRamp(y,.52,vec3(.16,.09,.015),vec3(.89,.70,.085),vec3(1.0,.98,.67));
+                result = mix(result, hot, max(red,pink) * smoothstep(.08,.36,y) * .85);
+                result = mix(result, rim, max(gold, green * .71) * smoothstep(.16,.41,y) * .89);
+            } else if (profile == 89) {
+                // Tungsten highlights against soft violet air. Keep the black point on unlit objects.
+                result = curatedRamp(y,.42,vec3(.018,.012,.028),vec3(.39,.33,.59),vec3(.98,.94,1.0))
+                       + colors * .73;
+                vec3 tungsten = curatedRamp(y,.52,vec3(.12,.045,.033),vec3(.90,.44,.22),vec3(1.0,.93,.64));
+                result = mix(result, tungsten, max(gold,red*.83) * smoothstep(.14,.60,y) * .91);
+                result = mix(result, source * .79 + vec3(.11,.055,.18) * bright, blue * .49);
+            } else if (profile == 90) {
+                // Nightshade garden: garnet greens, lime-yellow petals and slate-blue neutrals.
+                result = curatedRamp(y,.46,vec3(.018,.022,.044),vec3(.37,.44,.55),vec3(.95,.95,.92)) + colors * .82;
+                vec3 garnet = curatedRamp(y,.48,vec3(.105,.022,.057),vec3(.63,.16,.30),vec3(1.0,.69,.80));
+                float leaf = smoothstep(-.025,.075, source.g - source.r)
+                           * smoothstep(.045,.19, source.g - source.b) * (1.0 - .68 * bright);
+                result = mix(result, garnet, max(green, leaf) * .92);
+                result += vec3(.11,.13,-.095) * gold * bright;
+            } else if (profile == 91) {
+                // Glacial silver: late-afternoon greens to turquoise, with blue-violet recesses.
+                result = curatedRamp(y,.47,vec3(.014,.023,.061),vec3(.30,.52,.71),vec3(.90,.99,.98)) + colors * .72;
+                vec3 frost = curatedRamp(y,.46,vec3(.012,.095,.10),vec3(.16,.66,.63),vec3(.78,1.0,.85));
+                result = mix(result, frost, max(blue * .54,green * .90));
+                result = mix(result, source, gold * bright * .74);
+            } else if (profile == 92) {
+                // Indigo ink on peach paper. Stretch the middle density without flattening texture.
+                float ink = y * y * (3.0 - 2.0 * y);
+                result = curatedRamp(ink,.54,vec3(.029,.021,.081),vec3(.40,.46,.71),vec3(1.0,.88,.71)) + colors * .23;
+                result += vec3(.17,.022,-.085) * max(red,gold) * (1.0 - nearWhite);
+            } else if (profile == 93) {
+                // Graphite/green stage shadows and carmine accents with a silver shoulder.
+                result = curatedRamp(y,.43,vec3(.012,.032,.03),vec3(.23,.49,.43),vec3(.95,1.0,.95)) + colors * .70;
+                vec3 carmine = curatedRamp(y,.48,vec3(.13,.017,.043),vec3(.83,.13,.24),vec3(1.0,.81,.76));
+                result = mix(result, carmine, max(red,.64*pink) * .83);
+                result = mix(result, source, gold * bright * .70);
+            } else if (profile == 94) {
+                // Petrol midtones, copper highlights and dark blue-black edges.
+                result = curatedRamp(y,.43,vec3(.009,.028,.040),vec3(.19,.49,.47),vec3(1.0,.90,.74)) + colors * .77;
+                vec3 copper = curatedRamp(y,.47,vec3(.10,.035,.028),vec3(.77,.36,.18),vec3(1.0,.80,.48));
+                result = mix(result, copper, max(red,gold) * .87);
+                result += vec3(-.055,.045,.12) * blue * (1.0 - nearWhite);
+            } else if (profile == 95) {
+                // Blonde honey and chalk, lifted warm blacks and muted slate for blues.
+                result = curatedRamp(y,.43,vec3(.051,.039,.047),vec3(.54,.44,.37),vec3(1.0,.96,.85)) + colors * .68;
+                result = mix(result, source * .78 + vec3(.12,.11,.12), blue * .55);
+                result += vec3(.10,.023,-.042) * gold * bright;
+            } else {
+                // Dried herbarium: sage leaves, plum shadows and ivory paper-like whites.
+                result = curatedRamp(y,.44,vec3(.052,.032,.052),vec3(.47,.43,.44),vec3(1.0,.97,.82)) + colors * .61;
+                vec3 sage = curatedRamp(y,.46,vec3(.052,.086,.064),vec3(.47,.54,.25),vec3(.92,.94,.64));
+                result = mix(result, sage, max(green,gold * .39) * .84);
+                result += vec3(.065,-.017,.039) * red * (1.0 - nearWhite);
+            }
+            // Keep specular whites on photographic looks. The two ink treatments use tinted paper.
+            if (profile != 87 && profile != 92) result = mix(result, source, nearWhite * .68);
+            return clamp(result, vec3(0.0), vec3(1.0));
+        }
+    """
+
+    private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
         void main() {
             vec2 frameUv = (uApplyCropViewport == 1)
                 ? mix(uCropRect.xy, uCropRect.zw, vTexCoord)
@@ -2893,7 +3022,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated Calibrated Reference Spectral Profiles (Strictly gated: 0 = Off, zero impact on existing presets)
-            if (uSpectralProfile > 0) {
+            if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
+                graded = curatedColor(graded, uSpectralProfile);
+            } else if (uSpectralProfile > 0) {
                 float spLum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
                 float spMax = max(graded.r, max(graded.g, graded.b));
                 float spMin = min(graded.r, min(graded.g, graded.b));
@@ -7349,6 +7480,18 @@ object FortnoxShaders {
                     float pLum = dot(prismSpec, vec3(0.2126, 0.7152, 0.0722));
                     prismSpec = clamp(mix(vec3(pLum), prismSpec, 1.24), vec3(0.08), vec3(1.0));
 
+                    if (uSpectralProfile == 85) {
+                        // A single diagonal fan broken into soft window-light slats.
+                        float span = smoothstep(-0.53, -0.28, across) * (1.0 - smoothstep(0.27, 0.48, across));
+                        float slats = smoothstep(0.22, 0.76, 0.5 + 0.5 * cos(across * 44.0));
+                        float spread = smoothstep(-0.45, 0.32, along + across * 0.21);
+                        float surface = smoothstep(0.035, 0.27, dcLuma) * (1.0 - 0.50 * smoothstep(0.73, 0.99, dcLuma));
+                        causticMask = span * slats * spread * surface;
+                        float band = clamp(0.52 + across * 1.25 - along * 0.36, 0.0, 1.0);
+                        prismSpec = mix(vec3(0.13, 0.58, 1.0), vec3(0.92, 0.15, 0.73), smoothstep(0.15, 0.56, band));
+                        prismSpec = mix(prismSpec, vec3(1.0, 0.73, 0.15), smoothstep(0.54, 0.93, band));
+                    }
+
                     vec3 prismLight = prismSpec * (causticMask * dcPrismAmt * 0.74);
                     vec3 prismScreened = 1.0 - (1.0 - combined) * (1.0 - clamp(prismLight, vec3(0.0), vec3(0.84)));
                     combined = applySoftGamutProtection(mix(combined, prismScreened, clamp(0.55 + 0.42 * dcPrismAmt, 0.0, 0.95)));
@@ -7831,6 +7974,8 @@ object FortnoxShaders {
 
     val COMPOSITE_GRAIN_FRAG: String = listOf(
         COMPOSITE_GRAIN_FRAG_PART_1,
+        COMPOSITE_GRAIN_FRAG_PART_1A,
+        COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,
         COMPOSITE_GRAIN_FRAG_PART_2B,

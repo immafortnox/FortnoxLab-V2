@@ -1659,7 +1659,7 @@ enum class SpectrumSubTag(val label: String) {
             "infrared_gold_720nm", "ultraviolet_moon_ir", "thermal_neon_flame",
             "crimson_cyan_garden", "crimson_dusk_canopy", "chartreuse_sunset_stairs",
             "solaris_copper_teal", "acid_cross_cyan", "opal_jade_alchemy", "crimson_ir_sakura",
-            "scarlet_garden_bicycle", "reference_vermilion_canopy", "ember_wings"
+            "scarlet_garden_bicycle", "reference_vermilion_canopy", "ember_wings", "garnet_herbarium"
         )
         private val Y2K_IDS = setOf(
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
@@ -1691,7 +1691,7 @@ enum class SpectrumSubTag(val label: String) {
             "amber_cyber_chrome", "aurora_prism_refraction",
             "editorial_acid_chrome", "editorial_opal_sparkles",
             "fluted_gallery_glass", "airy_corona_night",
-            "reference_cobalt_grove", "reference_neon_snow", "fuchsia_filigree"
+            "reference_cobalt_grove", "reference_neon_snow", "fuchsia_filigree", "glacial_fern"
         )
         private val ART_IDS = setOf(
             "punk_zine_xerox", "sun_cyanotype_art", "editorial_gloss_98",
@@ -1700,7 +1700,8 @@ enum class SpectrumSubTag(val label: String) {
             "harbor_neon_cross", "terracotta_night_1600",
             "iridescent_pearl_xr", "botanica_70s_greenpeak", "synthwave_horizon_84",
             "cobalt_copper_alchemist", "editorial_cobalt_ruby_gel",
-            "twilight_coral_neon", "riso_vermilion_cyan", "retro_bayer_console"
+            "twilight_coral_neon", "riso_vermilion_cyan", "retro_bayer_console",
+            "indigo_peach_ink", "jade_carmine_stage"
         )
 
         fun forPreset(preset: FilmPreset): SpectrumSubTag = when {
