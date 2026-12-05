@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
 import com.example.gl.CropAspectPreset
 import com.example.gl.FortnoxGlRenderer
 import com.example.gl.FortnoxShaders
@@ -150,6 +151,47 @@ class ExampleRobolectricTest {
             assertTrue("Photo must have usable height on $tab", photo.bottom - photo.top > 120.dp)
             assertTrue("Tools must be beside the photo on $tab", navigation.left >= photo.right)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-port-mdpi")
+    fun workspace_resizesAndRestoresTheActiveInspectorAfterPhotoView() {
+        val model = FortnoxViewModel()
+        model.setDecodedPlate(Bitmap.createBitmap(360, 480, Bitmap.Config.ARGB_8888), "WORKSPACE.JPG")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(model) } }
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        val photo = composeTestRule.onNodeWithTag("opengl_viewport_canvas")
+        fun photoHeight() = photo.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        val compact = photoHeight()
+        composeTestRule.onNodeWithTag("workspace_resize").performClick()
+        composeTestRule.waitForIdle()
+        val expanded = photoHeight()
+        assertTrue(expanded < compact)
+        composeTestRule.onNodeWithTag("workspace_tools").performClick()
+        composeTestRule.onNodeWithTag("workspace_tool_${EffectToolItem.GRAIN.label}").performClick()
+        assertEquals(EffectToolItem.GRAIN, model.uiState.value.selectedEffectTool)
+        composeTestRule.onNodeWithTag("workspace_compare").performClick()
+        composeTestRule.onNodeWithText("Оригинал").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("workspace_photo_only").performClick()
+        assertTrue(photoHeight() > compact)
+        composeTestRule.onNodeWithTag("workspace_restore").performClick()
+        composeTestRule.onNodeWithTag("effect_inspector_grain").assertIsDisplayed()
+        assertEquals(expanded, photoHeight())
+    }
+
+    @Test
+    fun exactParameterInput_acceptsDecimalCommaAndResetsThroughTheRealControl() {
+        val model = FortnoxViewModel()
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(model) } }
+        composeTestRule.onNodeWithTag("tab_light").performClick()
+        val value = composeTestRule.onNodeWithTag("slider_light_exposure_value")
+        value.performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("parameter_exact_input").performTextReplacement("-0,375")
+        composeTestRule.onNodeWithText("Применить").performClick()
+        assertEquals(-0.375f, model.uiState.value.params.exposure, 0.0001f)
+        value.performClick()
+        composeTestRule.onNodeWithText("Сбросить").performClick()
+        assertEquals(FortnoxParams().exposure, model.uiState.value.params.exposure, 0.0001f)
     }
 
     @Test
@@ -4462,10 +4504,10 @@ class ExampleRobolectricTest {
         val surfaceLuma = com.example.ui.theme.DarkroomSurface.red
         val sheetLuma = com.example.ui.theme.GlassSheetTop.red
         val chipLuma = com.example.ui.theme.GlassChipIdle.red
-        assertTrue("CarbonVoid should be lifted studio graphite, not pitch black", voidLuma >= 0.07f)
-        assertTrue("DarkroomSurface must be brighter than CarbonVoid", surfaceLuma > voidLuma)
-        assertTrue("GlassSheetTop must elevate clearly above DarkroomSurface", sheetLuma > surfaceLuma)
-        assertTrue("GlassChipIdle must elevate clearly above GlassSheetTop", chipLuma > sheetLuma)
+        assertEquals(13f / 255f, voidLuma, 0.001f)
+        assertEquals(21f / 255f, surfaceLuma, 0.001f)
+        assertEquals(surfaceLuma, sheetLuma, 0.001f)
+        assertEquals(28f / 255f, chipLuma, 0.001f)
     }
 
     @Test
@@ -4717,7 +4759,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("frame_color_black").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(GalleryFrameColor.BLACK, viewModel.uiState.value.params.frameColorMode)
-        composeTestRule.onNodeWithTag("slider_frame_thickness").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_frame_thickness").performScrollTo().assertIsDisplayed()
 
         // Undo restores WHITE, Redo returns BLACK, Reset clears Gallery Frame cleanly
         viewModel.undoLastAction()

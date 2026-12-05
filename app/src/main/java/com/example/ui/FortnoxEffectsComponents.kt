@@ -161,7 +161,7 @@ fun EffectsStudioSection(
                 .fillMaxWidth()
                 .padding(top = 2.dp)
                 .height(1.dp)
-                .background(GridHairline.copy(alpha = 0.35f))
+                .background(GridHairline)
         )
 
         // Уровень 2: Чистая открытая рабочая зона выбранного эффекта с быстрым GPU-переходом Liquid Glass

@@ -83,11 +83,6 @@ internal fun Lut3dStudioSection(
                     .tactileGlassPress(interactionSource = importInteraction, pressedScale = 0.975f)
                     .clip(shape)
                     .background(GlassChipIdle)
-                    .border(
-                        width = 0.75.dp,
-                        color = Color.White.copy(alpha = 0.09f),
-                        shape = shape
-                    )
                     .testTag("lut3d_import_button")
                     .clickable(
                         interactionSource = importInteraction,
@@ -122,19 +117,8 @@ internal fun Lut3dStudioSection(
                 )
             }
         } else {
-            val cardShape = RoundedCornerShape(16.dp)
-            val rimBrush = remember {
-                Brush.verticalGradient(
-                    listOf(GlassRimAccent, GlassRimAccent.copy(alpha = 0.25f))
-                )
-            }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(StudioAccent.copy(alpha = 0.14f))
-                    .border(0.75.dp, rimBrush, cardShape)
-                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -223,6 +207,7 @@ internal fun Lut3dStudioSection(
                         defaultValue = 1.0f,
                         valueRange = 0.0f..1.0f,
                         formattedValue = "${(intensity * 100f).roundToInt()}%",
+                        inputAsPercent = true,
                         accentColor = StudioAccent,
                         testTag = "slider_custom_lut_intensity",
                         hostView = hostView,
@@ -243,11 +228,6 @@ internal fun Lut3dStudioSection(
                 .tactileGlassPress(interactionSource = exportInteraction, pressedScale = 0.975f)
                 .clip(exportShape)
                 .background(GlassChipIdle)
-                .border(
-                    width = 0.75.dp,
-                    color = Color.White.copy(alpha = 0.08f),
-                    shape = exportShape
-                )
                 .testTag("lut3d_export_button")
                 .clickable(
                     enabled = !isExportingLut,

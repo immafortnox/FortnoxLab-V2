@@ -71,10 +71,6 @@ internal fun ColumnScope.VintageOpticsEffectInspector(
         scrollResetKey = selectedGroup,
         onSelect = viewModel::selectVintageOpticMode
     )
-    val opticScroll = rememberScrollState()
-    LaunchedEffect(selectedOptic) {
-        if (opticScroll.value != 0) opticScroll.scrollTo(0)
-    }
     DirectionalGlassSubpanelTransition(
         targetKey = selectedOptic,
         ordinalOf = { it.ordinal },
@@ -82,6 +78,7 @@ internal fun ColumnScope.VintageOpticsEffectInspector(
             .fillMaxWidth()
             .weight(1f)
     ) { optic ->
+        val opticScroll = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,10 +117,6 @@ internal fun ColumnScope.LabPrintEffectInspector(
         stripTestTag = "analog_print_style_strip",
         onSelect = viewModel::selectVintageOpticMode
     )
-    val printScroll = rememberScrollState()
-    LaunchedEffect(selectedPrint) {
-        if (printScroll.value != 0) printScroll.scrollTo(0)
-    }
     DirectionalGlassSubpanelTransition(
         targetKey = selectedPrint,
         ordinalOf = { it.ordinal },
@@ -131,6 +124,10 @@ internal fun ColumnScope.LabPrintEffectInspector(
             .fillMaxWidth()
             .weight(1f)
     ) { printMode ->
+        val printScroll = rememberScrollState()
+        LaunchedEffect(params.activeAnalogPrintStyle == null) {
+            if (params.activeAnalogPrintStyle == null) printScroll.scrollTo(0)
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -257,6 +254,7 @@ private fun LensCoreOpticSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.fisheyeStrength * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_fisheye_strength",
                     hostView = hostView,
@@ -279,6 +277,7 @@ private fun LensCoreOpticSliders(
                     defaultValue = 0.35f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.fisheyeChroma * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_fisheye_chroma",
                     hostView = hostView,
@@ -290,6 +289,7 @@ private fun LensCoreOpticSliders(
                     defaultValue = 0.40f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.fisheyeVignette * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_fisheye_vignette",
                     hostView = hostView,
@@ -304,6 +304,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.anamorphicStreak * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_anamorphic",
                 hostView = hostView,
@@ -317,6 +318,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.chromaticAberration * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_chromatic",
                 hostView = hostView,
@@ -333,6 +335,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.spectralFringeIntensity * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_spectral_fringe_intensity",
                 hostView = hostView,
@@ -356,6 +359,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.45f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.spectralFringeSpread * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_spectral_fringe_spread",
                 hostView = hostView,
@@ -372,6 +376,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.softFocusDiffusion * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_vaseline_softness",
                 hostView = hostView,
@@ -383,6 +388,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.vaselineVeil * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_vaseline_veil",
                 hostView = hostView,
@@ -396,6 +402,7 @@ private fun LensCoreOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.shutterTrail * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_shutter_trail",
                 hostView = hostView,
@@ -434,6 +441,7 @@ private fun LensCreativeOpticSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.silkNetIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_silk_net_intensity",
                     hostView = hostView,
@@ -445,6 +453,7 @@ private fun LensCreativeOpticSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.silkNetGrid * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_silk_net_grid",
                     hostView = hostView,
@@ -479,6 +488,7 @@ private fun LensCreativeOpticSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.ccdFlashIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_ccd_flash_intensity",
                     hostView = hostView,
@@ -490,6 +500,7 @@ private fun LensCreativeOpticSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.ccdVerticalSmear * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_ccd_vertical_smear",
                     hostView = hostView,
@@ -512,6 +523,7 @@ private fun LensCreativeOpticSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.flashFalloff * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_flash_falloff",
                     hostView = hostView,
@@ -529,6 +541,7 @@ private fun LensCreativeOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.icmShutterBlur * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_icm_shutter",
                 hostView = hostView,
@@ -554,6 +567,7 @@ private fun LensCreativeOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.lomoAstigmatism * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_lomo_astigmatism",
                 hostView = hostView,
@@ -567,6 +581,7 @@ private fun LensCreativeOpticSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.heliosSwirl * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_helios",
                 hostView = hostView,
@@ -608,6 +623,7 @@ private fun PrismOpticModeSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.prismEdgeSmear * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_prism_edge",
                     hostView = hostView,
@@ -631,6 +647,7 @@ private fun PrismOpticModeSliders(
                     defaultValue = 0.42f,
                     valueRange = 0.15f..0.75f,
                     formattedValue = "${(params.prismEdgeWidth * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_prism_edge_width",
                     hostView = hostView,
@@ -648,6 +665,7 @@ private fun PrismOpticModeSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.fractalEcho * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_fractal_echo",
                 hostView = hostView,
@@ -659,6 +677,7 @@ private fun PrismOpticModeSliders(
                 defaultValue = 0.50f,
                 valueRange = 0.15f..1.00f,
                 formattedValue = "${(params.fractalEchoSpread * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_fractal_echo_spread",
                 hostView = hostView,
@@ -675,6 +694,7 @@ private fun PrismOpticModeSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.splitPrism * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_split_prism",
                 hostView = hostView,
@@ -703,6 +723,7 @@ private fun PrismOpticModeSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.haloPrism * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_halo_prism",
                 hostView = hostView,
@@ -714,6 +735,7 @@ private fun PrismOpticModeSliders(
                 defaultValue = 0.46f,
                 valueRange = 0.20f..0.85f,
                 formattedValue = "${(params.haloPrismCenter * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_halo_prism_center",
                 hostView = hostView,
@@ -730,6 +752,7 @@ private fun PrismOpticModeSliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.spectralPrism * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_spectral_prism",
                 hostView = hostView,
@@ -777,6 +800,7 @@ private fun PrismOpticModeSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.dreamcorePrismIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_dreamcore_prism",
                     hostView = hostView,
@@ -800,6 +824,7 @@ private fun PrismOpticModeSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.dreamcoreAuraIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_dreamcore_aura",
                     hostView = hostView,
@@ -833,6 +858,7 @@ private fun LabPrintPrimarySliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.offsetPrintScreen * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_analog_print_intensity",
                 hostView = hostView,
@@ -844,6 +870,7 @@ private fun LabPrintPrimarySliders(
                 defaultValue = 0.50f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.printScale * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_analog_print_scale",
                 hostView = hostView,
@@ -855,6 +882,7 @@ private fun LabPrintPrimarySliders(
                 defaultValue = 0.50f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.printShiftContrast * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_analog_print_shift",
                 hostView = hostView,
@@ -866,6 +894,7 @@ private fun LabPrintPrimarySliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.risoMisregistration * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_riso_misregistration",
                 hostView = hostView,
@@ -900,6 +929,7 @@ private fun LabPrintPrimarySliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.zineCopyPrint * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_analog_print_intensity",
                     hostView = hostView,
@@ -911,6 +941,7 @@ private fun LabPrintPrimarySliders(
                     defaultValue = 0.50f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.printScale * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_analog_print_scale",
                     hostView = hostView,
@@ -922,6 +953,7 @@ private fun LabPrintPrimarySliders(
                     defaultValue = 0.50f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.printShiftContrast * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_analog_print_shift",
                     hostView = hostView,
@@ -936,6 +968,7 @@ private fun LabPrintPrimarySliders(
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
                 formattedValue = "${(params.telecineTexture * 100).roundToInt()}%",
+                inputAsPercent = true,
                 accentColor = StudioAccent,
                 testTag = "slider_fx_telecine",
                 hostView = hostView,
@@ -971,6 +1004,7 @@ private fun LabPrintPrimarySliders(
                         defaultValue = 0.0f,
                         valueRange = 0.00f..1.00f,
                         formattedValue = "${(params.edgeGlowIntensity * 100).roundToInt()}%",
+                        inputAsPercent = true,
                         accentColor = StudioAccent,
                         testTag = "slider_fx_edge_corona",
                         hostView = hostView,
@@ -1024,6 +1058,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.retroPixelIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_retro_pixel_intensity",
                     hostView = hostView,
@@ -1035,6 +1070,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.50f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.retroPixelScale * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_retro_pixel_scale",
                     hostView = hostView,
@@ -1046,6 +1082,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.55f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.retroPixelDither * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_retro_pixel_dither",
                     hostView = hostView,
@@ -1082,6 +1119,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.crtIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_crt_intensity",
                     hostView = hostView,
@@ -1093,6 +1131,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.50f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.crtPitch * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_crt_pitch",
                     hostView = hostView,
@@ -1104,6 +1143,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.50f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.crtGlow * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_crt_glow",
                     hostView = hostView,
@@ -1140,6 +1180,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.0f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.y2kLcdIntensity * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_y2k_lcd_intensity",
                     hostView = hostView,
@@ -1151,6 +1192,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.50f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.y2kLcdScale * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_y2k_lcd_scale",
                     hostView = hostView,
@@ -1162,6 +1204,7 @@ private fun LabPrintProcessSliders(
                     defaultValue = 0.45f,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.y2kLcdGlare * 100).roundToInt()}%",
+                    inputAsPercent = true,
                     accentColor = StudioAccent,
                     testTag = "slider_fx_y2k_lcd_glare",
                     hostView = hostView,

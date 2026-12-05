@@ -8,59 +8,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val ManropeFamily = FontFamily(
-    Font(R.font.manrope, FontWeight.Normal)
-)
-
-val InterFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal)
-)
-
-// Keep aliases for backward compatibility while mapping to proportional Cyrillic-native fonts
+val InterFamily = FontFamily(Font(R.font.inter))
+val ManropeFamily = InterFamily
 val JetBrainsMonoFamily = InterFamily
-val SpaceGroteskFamily = ManropeFamily
+val SpaceGroteskFamily = InterFamily
+
+private fun studioText(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = InterFamily,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp
+)
 
 val Typography = Typography(
-    headlineSmall = TextStyle(
-        fontFamily = ManropeFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = ManropeFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = (-0.1).sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = InterFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = ManropeFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = (-0.05).sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = ManropeFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
-        letterSpacing = (-0.05).sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = InterFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.5.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.sp
-    )
+    headlineSmall = studioText(22, 28, FontWeight.Medium),
+    titleLarge = studioText(20, 26, FontWeight.Medium),
+    titleMedium = studioText(15, 21, FontWeight.Medium),
+    titleSmall = studioText(14, 20, FontWeight.Medium),
+    bodyLarge = studioText(16, 23),
+    bodyMedium = studioText(14, 20),
+    bodySmall = studioText(12, 17),
+    labelLarge = studioText(14, 19, FontWeight.Medium),
+    labelMedium = studioText(13, 17, FontWeight.Medium),
+    labelSmall = studioText(11, 15)
 )
