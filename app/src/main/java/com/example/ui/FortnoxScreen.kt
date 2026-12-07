@@ -108,7 +108,6 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.CropRotate
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
@@ -169,10 +168,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -565,6 +566,17 @@ fun FortnoxScreen(
                 }
             )
         }
+        val isCompactViewport = maxHeight < 600.dp
+        val emptyTopClearance = when {
+            sideBySide -> 56.dp
+            isCompactViewport -> 54.dp
+            else -> 68.dp
+        }
+        val emptyBottomClearance = when {
+            sideBySide -> 8.dp
+            panelDetent == LiquidPanelDetent.COLLAPSED -> if (isCompactViewport) 114.dp else 136.dp
+            else -> portraitDeckHeight + (if (isCompactViewport) 118.dp else 168.dp)
+        }
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
                 modifier = frame.background(CarbonVoid)
@@ -585,12 +597,14 @@ fun FortnoxScreen(
                             .fillMaxSize()
                             .background(
                                 Brush.radialGradient(listOf(DarkroomElevated, DarkroomSurface, CarbonVoid))
-                            ),
+                            )
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(top = emptyTopClearance, bottom = emptyBottomClearance),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
                             modifier = Modifier
-                                .padding(bottom = if (sideBySide || panelDetent == LiquidPanelDetent.COLLAPSED) 0.dp else 180.dp)
                                 .minimumInteractiveComponentSize()
                                 .height(48.dp)
                                 .liquidGlassSurface(shape = CircleShape, isElevated = true)
@@ -725,8 +739,6 @@ fun FortnoxScreen(
         } else {
             // 1. Edge-to-edge photograph viewport (pinned across all tab & search changes)
             preview(Modifier.fillMaxSize())
-
-            val isCompactViewport = maxHeight < 600.dp
 
             // 2. Top Floating Capsules + Contextual HUD strip
             Column(
@@ -2098,11 +2110,11 @@ private fun StudioFloatingLiquidSheet(
             )
         }
 
-        // Section Header matching approved Liquid Glass reference (Title + ••• studio menu orb)
+        // Section Header matching approved Liquid Glass reference (Title + unified utility orbs + •••)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -2134,17 +2146,110 @@ private fun StudioFloatingLiquidSheet(
                     )
                 }
             }
-            LiquidGlassOrbButton(
-                icon = Icons.Rounded.MoreHoriz,
-                contentDescription = stringResource(R.string.cd_studio_menu),
-                onClick = onOpenStudioMenu,
-                size = if (compactSheet) 32.dp else 36.dp,
-                enforceMinTouchTarget = !compactSheet,
-                isSelected = uiState.archivedPresetIds.isNotEmpty(),
-                showStatusDot = uiState.archivedPresetIds.isNotEmpty(),
-                statusDotColor = StudioAccent,
-                testTag = "studio_menu_button"
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compactSheet) 6.dp else 8.dp)
+            ) {
+                when (uiState.activeTab) {
+                    LabControlTab.LIGHT -> {
+                        val hasLightEdits = uiState.params.hasPureLightTabAdjustments
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.BookmarkAdd,
+                            contentDescription = stringResource(R.string.action_save_preset),
+                            isActive = hasLightEdits || !uiState.params.isIdentity,
+                            testTag = "quick_save_preset_button",
+                            onClick = {
+                                FortnoxHaptics.shutterConfirm(hostView)
+                                viewModel.quickSaveCurrentAsUserPreset(localContext)
+                            }
+                        )
+                        LiquidGlassResetButton(
+                            label = "Сброс",
+                            isActive = hasLightEdits,
+                            compact = true,
+                            testTag = "reset_light_button",
+                            contentDescription = "Сбросить настройки света",
+                            onClick = {
+                                FortnoxHaptics.heavyReset(hostView)
+                                viewModel.resetLightParameters()
+                            }
+                        )
+                    }
+                    LabControlTab.COLOR -> {
+                        val hasColorEdits = uiState.params.hasPureColorTabAdjustments
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.BookmarkAdd,
+                            contentDescription = stringResource(R.string.action_save_preset),
+                            isActive = hasColorEdits || !uiState.params.isIdentity,
+                            testTag = "quick_save_preset_button",
+                            onClick = {
+                                FortnoxHaptics.shutterConfirm(hostView)
+                                viewModel.quickSaveCurrentAsUserPreset(localContext)
+                            }
+                        )
+                        LiquidGlassResetButton(
+                            label = "Сброс",
+                            isActive = hasColorEdits,
+                            compact = true,
+                            testTag = "reset_color_button",
+                            contentDescription = "Сбросить настройки цвета",
+                            onClick = {
+                                FortnoxHaptics.heavyReset(hostView)
+                                viewModel.resetColorParameters()
+                            }
+                        )
+                    }
+                    LabControlTab.EFFECTS -> {
+                        val activeEffects = uiState.params.activeEffectsCount
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.BookmarkAdd,
+                            contentDescription = stringResource(R.string.action_save_preset),
+                            isActive = activeEffects > 0 || !uiState.params.isIdentity,
+                            testTag = "quick_save_preset_button",
+                            onClick = {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                viewModel.quickSaveCurrentAsUserPreset(localContext)
+                            }
+                        )
+                        LiquidGlassResetButton(
+                            label = "Сброс",
+                            isActive = activeEffects > 0,
+                            compact = true,
+                            testTag = "reset_active_tab_button",
+                            contentDescription = stringResource(R.string.cd_reset_tab),
+                            onClick = {
+                                FortnoxHaptics.heavyReset(hostView)
+                                viewModel.resetActiveTab()
+                            }
+                        )
+                    }
+                    LabControlTab.GEOMETRY -> {
+                        LiquidGlassResetButton(
+                            label = "Сброс",
+                            isActive = uiState.params.hasGeometryAdjustments,
+                            compact = true,
+                            testTag = "reset_geometry_button",
+                            contentDescription = "Сбросить геометрию",
+                            onClick = {
+                                FortnoxHaptics.heavyReset(hostView)
+                                viewModel.resetGeometry()
+                            }
+                        )
+                    }
+                    LabControlTab.FILTERS -> Unit
+                }
+                LiquidGlassOrbButton(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = stringResource(R.string.cd_studio_menu),
+                    onClick = onOpenStudioMenu,
+                    size = FortnoxGlassMetrics.IconButtonSize,
+                    enforceMinTouchTarget = false,
+                    isSelected = uiState.archivedPresetIds.isNotEmpty(),
+                    showStatusDot = uiState.archivedPresetIds.isNotEmpty(),
+                    statusDotColor = StudioAccent,
+                    testTag = "studio_menu_button"
+                )
+            }
         }
 
         DirectionalGlassSubpanelTransition(
@@ -2153,7 +2258,7 @@ private fun StudioFloatingLiquidSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(deckContentHeight)
-                .padding(top = if (FortnoxGlassMetrics.compactHeight) 2.dp else 6.dp)
+                .padding(top = if (compactSheet) 2.dp else 6.dp)
         ) { tab ->
             if (tab == LabControlTab.EFFECTS) {
                 EffectsStudioSection(
@@ -2202,16 +2307,12 @@ private fun StudioFloatingLiquidSheet(
                             uiState = uiState,
                             hostView = hostView,
                             onSelectSubGroup = viewModel::selectLightSubGroup,
-                            onAutoBalance = viewModel::autoBalanceLight,
-                            onQuickSavePreset = { viewModel.quickSaveCurrentAsUserPreset(localContext) },
-                            onResetLight = viewModel::resetLightParameters
+                            onAutoBalance = viewModel::autoBalanceLight
                         )
                         LabControlTab.COLOR -> ColorQuickModeStrip(
                             uiState = uiState,
                             hostView = hostView,
-                            onSelectSubGroup = viewModel::selectColorSubGroup,
-                            onQuickSavePreset = { viewModel.quickSaveCurrentAsUserPreset(localContext) },
-                            onResetColor = viewModel::resetColorParameters
+                            onSelectSubGroup = viewModel::selectColorSubGroup
                         )
                         LabControlTab.GEOMETRY -> GeometrySubToolbar(
                             params = uiState.params,
@@ -2221,8 +2322,7 @@ private fun StudioFloatingLiquidSheet(
                             onFlipVertical = viewModel::toggleFlipVertical,
                             onToggleCropOrientation = viewModel::toggleCropAspectOrientation,
                             onConfirmCrop = viewModel::confirmGeometryCrop,
-                            onEnableCropEdit = viewModel::enableGeometryCropEdit,
-                            onResetGeometry = viewModel::resetGeometry
+                            onEnableCropEdit = viewModel::enableGeometryCropEdit
                         )
                         LabControlTab.EFFECTS -> Unit
                     }
@@ -2396,7 +2496,7 @@ private fun StudioLiquidDock(
                         LabControlTab.GEOMETRY -> uiState.params.hasGeometryAdjustments
                     }
                     val tabIcon = when (tab) {
-                        LabControlTab.FILTERS -> Icons.Rounded.FilterVintage
+                        LabControlTab.FILTERS -> FiltersTriRingIcon
                         LabControlTab.LIGHT -> Icons.Rounded.WbSunny
                         LabControlTab.COLOR -> Icons.Rounded.WaterDrop
                         LabControlTab.EFFECTS -> Icons.Rounded.AutoAwesome
@@ -2836,11 +2936,8 @@ private fun LightQuickModeStrip(
     uiState: FortnoxUiState,
     hostView: View,
     onSelectSubGroup: (LightSubGroup) -> Unit,
-    onAutoBalance: () -> Unit,
-    onQuickSavePreset: () -> Unit,
-    onResetLight: () -> Unit
+    onAutoBalance: () -> Unit
 ) {
-    val hasLightEdits = uiState.params.hasPureLightTabAdjustments
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2852,7 +2949,8 @@ private fun LightQuickModeStrip(
             modifier = Modifier
                 .weight(1f)
                 .height(FortnoxGlassMetrics.StripHeight),
-            scrollState = lightScrollState
+            scrollState = lightScrollState,
+            alwaysFadeRight = false
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -2860,7 +2958,7 @@ private fun LightQuickModeStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(lightScrollState)
-                    .padding(start = FortnoxGlassMetrics.StripHorizontalPadding, end = 22.dp)
+                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 12.dp)
             ) {
                 LightSubGroup.entries.forEach { group ->
                     val selected = uiState.selectedLightSubGroup == group
@@ -2879,50 +2977,22 @@ private fun LightQuickModeStrip(
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
-        Row(
-            modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            LiquidGlassIconButton(
-                icon = Icons.Rounded.BookmarkAdd,
-                contentDescription = stringResource(R.string.action_save_preset),
-                isActive = hasLightEdits || !uiState.params.isIdentity,
-                testTag = "quick_save_preset_button",
-                onClick = {
-                    FortnoxHaptics.shutterConfirm(hostView)
-                    onQuickSavePreset()
-                }
-            )
-
-            LiquidGlassChip(
-                label = "Авто",
-                isSelected = false,
-                isActive = true,
-                showActiveDot = false,
-                icon = Icons.Rounded.AutoFixHigh,
-                horizontalPadding = 9.dp,
-                testTag = "auto_light_button",
-                onClick = {
-                    FortnoxHaptics.shutterConfirm(hostView)
-                    onAutoBalance()
-                }
-            )
-
-            LiquidGlassResetButton(
-                label = "Сброс",
-                isActive = hasLightEdits,
-                compact = true,
-                testTag = "reset_light_button",
-                contentDescription = "Сбросить настройки света",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    onResetLight()
-                }
-            )
-        }
+        LiquidGlassChip(
+            label = "Авто",
+            isSelected = false,
+            isActive = true,
+            showActiveDot = false,
+            icon = Icons.Rounded.AutoFixHigh,
+            horizontalPadding = 10.dp,
+            testTag = "auto_light_button",
+            modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
+            onClick = {
+                FortnoxHaptics.shutterConfirm(hostView)
+                onAutoBalance()
+            }
+        )
     }
 }
 
@@ -2930,76 +3000,40 @@ private fun LightQuickModeStrip(
 private fun ColorQuickModeStrip(
     uiState: FortnoxUiState,
     hostView: View,
-    onSelectSubGroup: (ColorSubGroup) -> Unit,
-    onQuickSavePreset: () -> Unit,
-    onResetColor: () -> Unit
+    onSelectSubGroup: (ColorSubGroup) -> Unit
 ) {
-    val hasColorEdits = uiState.params.hasPureColorTabAdjustments
-    Row(
+    val colorScrollState = rememberScrollState()
+    EdgeFadedStripContainer(
         modifier = Modifier
             .fillMaxWidth()
             .height(FortnoxGlassMetrics.StripHeight),
-        verticalAlignment = Alignment.CenterVertically
+        scrollState = colorScrollState,
+        alwaysFadeRight = false
     ) {
-        val colorScrollState = rememberScrollState()
-        EdgeFadedStripContainer(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
             modifier = Modifier
-                .weight(1f)
-                .height(FortnoxGlassMetrics.StripHeight),
-            scrollState = colorScrollState
+                .fillMaxWidth()
+                .horizontalScroll(colorScrollState)
+                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(colorScrollState)
-                    .padding(start = FortnoxGlassMetrics.StripHorizontalPadding, end = 22.dp)
-            ) {
-                ColorSubGroup.entries.forEach { group ->
-                    val selected = uiState.selectedColorSubGroup == group
-                    val isActive = uiState.params.isColorSubGroupActive(group)
-                    LiquidGlassChip(
-                        label = group.label,
-                        isSelected = selected,
-                        isActive = isActive,
-                        testTag = "color_group_${group.name.lowercase(Locale.US)}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectSubGroup(group)
-                        }
-                    )
-                }
+            ColorSubGroup.entries.forEach { group ->
+                val selected = uiState.selectedColorSubGroup == group
+                val isActive = uiState.params.isColorSubGroupActive(group)
+                LiquidGlassChip(
+                    label = group.label,
+                    isSelected = selected,
+                    isActive = isActive,
+                    horizontalPadding = 10.dp,
+                    testTag = "color_group_${group.name.lowercase(Locale.US)}",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectSubGroup(group)
+                    }
+                )
             }
         }
-
-        Spacer(modifier = Modifier.width(4.dp))
-
-        LiquidGlassIconButton(
-            icon = Icons.Rounded.BookmarkAdd,
-            contentDescription = stringResource(R.string.action_save_preset),
-            isActive = hasColorEdits || !uiState.params.isIdentity,
-            testTag = "quick_save_preset_button",
-            onClick = {
-                FortnoxHaptics.shutterConfirm(hostView)
-                onQuickSavePreset()
-            }
-        )
-
-        Spacer(modifier = Modifier.width(5.dp))
-
-        LiquidGlassResetButton(
-            label = "Сброс",
-            isActive = hasColorEdits,
-            compact = true,
-            testTag = "reset_color_button",
-            contentDescription = "Сбросить настройки цвета",
-            modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
-            onClick = {
-                hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                onResetColor()
-            }
-        )
     }
 }
 
@@ -5173,10 +5207,8 @@ private fun GeometrySubToolbar(
     onFlipVertical: () -> Unit,
     onToggleCropOrientation: () -> Unit,
     onConfirmCrop: () -> Unit,
-    onEnableCropEdit: () -> Unit,
-    onResetGeometry: () -> Unit
+    onEnableCropEdit: () -> Unit
 ) {
-    val hasGeomEdits = params.hasGeometryAdjustments
     val isOrientationHighlighted = params.isCropAspectInverted
     val orientationIconRotation by animateFloatAsState(
         targetValue = if (isOrientationHighlighted) 90f else 0f,
@@ -5189,120 +5221,114 @@ private fun GeometrySubToolbar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(FortnoxGlassMetrics.StripHeight)
-            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .height(FortnoxGlassMetrics.StripHeight),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Слева: компактные иконки быстрых трансформаций без громоздких текстовых плашек
-        Row(
-            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        val geomScrollState = rememberScrollState()
+        EdgeFadedStripContainer(
+            modifier = Modifier
+                .weight(1f)
+                .height(FortnoxGlassMetrics.StripHeight),
+            scrollState = geomScrollState,
+            alwaysFadeRight = false
         ) {
-            LiquidGlassIconButton(
-                icon = Icons.Rounded.Rotate90DegreesCw,
-                contentDescription = "Поворот 90°",
-                isActive = params.quarterTurns != 0,
-                testTag = "rotate_90_button",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onRotate90()
-                }
-            )
-            LiquidGlassIconButton(
-                icon = Icons.Rounded.Flip,
-                contentDescription = "Отразить по горизонтали",
-                isActive = params.flipHorizontal,
-                testTag = "flip_h_button",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onFlipHorizontal()
-                }
-            )
-            LiquidGlassIconButton(
-                icon = Icons.Rounded.Flip,
-                contentDescription = "Отразить по вертикали",
-                isActive = params.flipVertical,
-                iconRotation = 90f,
-                testTag = "flip_v_button",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onFlipVertical()
-                }
-            )
-            LiquidGlassIconButton(
-                icon = Icons.Rounded.CropRotate,
-                contentDescription = stringResource(R.string.cd_flip_crop_orientation),
-                isActive = isOrientationHighlighted,
-                iconRotation = orientationIconRotation,
-                testTag = "flip_crop_orientation_button",
-                onClick = {
-                    FortnoxHaptics.shutterConfirm(hostView)
-                    onToggleCropOrientation()
-                }
-            )
-        }
-
-        // Справа: подтверждение рамки и компактный сброс кадра
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            val isEditingFrame = params.isGeometryEditActive
             Row(
                 modifier = Modifier
-                    .height(FortnoxGlassMetrics.ChipHeight)
-                    .clip(CircleShape)
-                    .background(if (isEditingFrame) StudioAccent else GlassChipIdle)
-                    .testTag("confirm_crop_button")
-                    .clickable {
-                        FortnoxHaptics.shutterConfirm(hostView)
-                        if (isEditingFrame) {
-                            onConfirmCrop()
-                        } else {
-                            onEnableCropEdit()
-                        }
-                    }
-                    .padding(horizontal = 10.dp),
+                    .fillMaxWidth()
+                    .horizontalScroll(geomScrollState)
+                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = if (isEditingFrame) Icons.Rounded.Check else Icons.Rounded.Crop,
-                    contentDescription = null,
-                    tint = if (isEditingFrame) CarbonVoid else StudioAccent,
-                    modifier = Modifier.size(13.5.dp)
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Rotate90DegreesCw,
+                    contentDescription = "Поворот 90°",
+                    isActive = params.quarterTurns != 0,
+                    testTag = "rotate_90_button",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onRotate90()
+                    }
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (isEditingFrame) {
-                        stringResource(R.string.action_confirm_crop)
-                    } else {
-                        stringResource(R.string.action_edit_crop)
-                    },
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = if (isEditingFrame) CarbonVoid else TextPrimary,
-                    maxLines = 1,
-                    softWrap = false
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Flip,
+                    contentDescription = "Отразить по горизонтали",
+                    isActive = params.flipHorizontal,
+                    testTag = "flip_h_button",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onFlipHorizontal()
+                    }
+                )
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Flip,
+                    contentDescription = "Отразить по вертикали",
+                    isActive = params.flipVertical,
+                    iconRotation = 90f,
+                    testTag = "flip_v_button",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onFlipVertical()
+                    }
+                )
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.CropRotate,
+                    contentDescription = stringResource(R.string.cd_flip_crop_orientation),
+                    isActive = isOrientationHighlighted,
+                    iconRotation = orientationIconRotation,
+                    testTag = "flip_crop_orientation_button",
+                    onClick = {
+                        FortnoxHaptics.shutterConfirm(hostView)
+                        onToggleCropOrientation()
+                    }
                 )
             }
+        }
 
-            LiquidGlassResetButton(
-                label = "Сброс",
-                isActive = hasGeomEdits,
-                compact = true,
-                testTag = "reset_geometry_button",
-                contentDescription = "Сбросить геометрию",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    onResetGeometry()
+        Spacer(modifier = Modifier.width(6.dp))
+
+        val isEditingFrame = params.isGeometryEditActive
+        Row(
+            modifier = Modifier
+                .padding(end = FortnoxGlassMetrics.ContentHorizontalPadding)
+                .height(FortnoxGlassMetrics.ChipHeight)
+                .clip(CircleShape)
+                .background(if (isEditingFrame) StudioAccent else GlassChipIdle)
+                .testTag("confirm_crop_button")
+                .clickable {
+                    FortnoxHaptics.shutterConfirm(hostView)
+                    if (isEditingFrame) {
+                        onConfirmCrop()
+                    } else {
+                        onEnableCropEdit()
+                    }
                 }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = if (isEditingFrame) Icons.Rounded.Check else Icons.Rounded.Crop,
+                contentDescription = null,
+                tint = if (isEditingFrame) CarbonVoid else StudioAccent,
+                modifier = Modifier.size(13.5.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = if (isEditingFrame) {
+                    stringResource(R.string.action_confirm_crop)
+                } else {
+                    stringResource(R.string.action_edit_crop)
+                },
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                color = if (isEditingFrame) CarbonVoid else TextPrimary,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -6104,6 +6130,35 @@ private fun RenameRecipeLiquidGlassDialog(
             }
         }
     }
+}
+
+private val FiltersTriRingIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "FiltersTriRing",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        val stroke = SolidColor(Color.Black)
+        fun ring(cx: Float, cy: Float, r: Float) {
+            path(
+                fill = null,
+                stroke = stroke,
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(cx + r, cy)
+                arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = false, cx - r, cy)
+                arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = false, cx + r, cy)
+                close()
+            }
+        }
+        ring(12f, 8.6f, 4.5f)
+        ring(8.5f, 14.7f, 4.5f)
+        ring(15.5f, 14.7f, 4.5f)
+    }.build()
 }
 
 

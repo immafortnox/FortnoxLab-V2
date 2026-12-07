@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Camera
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Flare
@@ -51,10 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,8 +58,6 @@ import androidx.compose.ui.unit.sp
 import com.example.EffectToolItem
 import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
-import com.example.R
-import com.example.ui.theme.GridHairline
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -87,8 +80,6 @@ fun EffectsStudioSection(
     val params = uiState.params
     val selectedTool = uiState.selectedEffectTool
     val activeCluster = remember(selectedTool) { EffectCluster.clusterFor(selectedTool) }
-    val activeCount = params.activeEffectsCount
-    val localContext = LocalContext.current
 
     val toolsScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
@@ -101,87 +92,49 @@ fun EffectsStudioSection(
         verticalArrangement = Arrangement.spacedBy(if (isCompactH) 3.dp else 6.dp)
     ) {
         if (!isCompactH) {
-            // Уровень 1: Кластеры (выровнены ровно от 16.dp) + быстрое сохранение/сброс
-            Row(
+            // Уровень 1: Кластеры во всю ширину панели без тесноты и обрезания
+            val clusterScrollState = rememberScrollState()
+            EdgeFadedStripContainer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(FortnoxGlassMetrics.StripHeight),
-                verticalAlignment = Alignment.CenterVertically
+                scrollState = clusterScrollState,
+                alwaysFadeRight = false
             ) {
-                val clusterScrollState = rememberScrollState()
-                EdgeFadedStripContainer(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(FortnoxGlassMetrics.StripHeight),
-                    scrollState = clusterScrollState,
-                    alwaysFadeRight = false
+                        .fillMaxWidth()
+                        .horizontalScroll(clusterScrollState)
+                        .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(clusterScrollState)
-                            .padding(
-                                start = FortnoxGlassMetrics.StripHorizontalPadding,
-                                end = 12.dp
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        EffectCluster.entries.forEach { cluster ->
-                            val isClusterSelected = cluster == activeCluster
-                            val hasClusterActive = cluster.tools.any { params.isEffectActive(it) }
-                            LiquidGlassChip(
-                                label = cluster.title,
-                                isSelected = isClusterSelected,
-                                isActive = hasClusterActive,
-                                horizontalPadding = 11.dp,
-                                testTag = "effect_cluster_${cluster.name.lowercase(Locale.US)}",
-                                onClick = {
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    val targetTool = if (selectedTool in cluster.tools) {
-                                        selectedTool
-                                    } else {
-                                        cluster.tools.first()
-                                    }
-                                    viewModel.selectEffectTool(targetTool)
-                                    val targetIdx = EffectToolItem.entries.indexOf(targetTool).coerceAtLeast(0)
-                                    val approxPx = with(density) { (targetIdx * 68).dp.roundToPx() }
-                                    coroutineScope.launch {
-                                        toolsScrollState.animateScrollTo(approxPx.coerceIn(0, toolsScrollState.maxValue))
-                                    }
+                    EffectCluster.entries.forEach { cluster ->
+                        val isClusterSelected = cluster == activeCluster
+                        val hasClusterActive = cluster.tools.any { params.isEffectActive(it) }
+                        LiquidGlassChip(
+                            label = cluster.title,
+                            isSelected = isClusterSelected,
+                            isActive = hasClusterActive,
+                            horizontalPadding = 10.dp,
+                            testTag = "effect_cluster_${cluster.name.lowercase(Locale.US)}",
+                            onClick = {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                val targetTool = if (selectedTool in cluster.tools) {
+                                    selectedTool
+                                } else {
+                                    cluster.tools.first()
                                 }
-                            )
-                        }
+                                viewModel.selectEffectTool(targetTool)
+                                val targetIdx = EffectToolItem.entries.indexOf(targetTool).coerceAtLeast(0)
+                                val approxPx = with(density) { (targetIdx * 68).dp.roundToPx() }
+                                coroutineScope.launch {
+                                    toolsScrollState.animateScrollTo(approxPx.coerceIn(0, toolsScrollState.maxValue))
+                                }
+                            }
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                LiquidGlassIconButton(
-                    icon = Icons.Rounded.BookmarkAdd,
-                    contentDescription = stringResource(R.string.action_save_preset),
-                    isActive = activeCount > 0 || !params.isIdentity,
-                    testTag = "quick_save_preset_button",
-                    onClick = {
-                        FortnoxHaptics.apertureDetent(hostView)
-                        viewModel.quickSaveCurrentAsUserPreset(localContext)
-                    }
-                )
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                LiquidGlassResetButton(
-                    label = "Сброс",
-                    isActive = activeCount > 0,
-                    compact = true,
-                    testTag = "reset_active_tab_button",
-                    contentDescription = stringResource(R.string.cd_reset_tab),
-                    modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
-                    onClick = {
-                        FortnoxHaptics.heavyReset(hostView)
-                        viewModel.resetActiveTab()
-                    }
-                )
             }
         }
 
@@ -191,75 +144,33 @@ fun EffectsStudioSection(
                 .weight(1f),
             verticalArrangement = Arrangement.spacedBy(if (isCompactH) 2.dp else 6.dp)
         ) {
-            // Уровень 2: Горизонтальная лента всех 11 карточек эффектов
-            Row(
+            // Уровень 2: Горизонтальная лента всех 11 карточек эффектов без обрезанных вертикальных разделителей
+            EdgeFadedStripContainer(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                scrollState = toolsScrollState,
+                alwaysFadeRight = false
             ) {
-                EdgeFadedStripContainer(
-                    modifier = Modifier.weight(1f),
-                    scrollState = toolsScrollState
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(toolsScrollState)
+                        .padding(
+                            horizontal = FortnoxGlassMetrics.ContentHorizontalPadding,
+                            vertical = 2.dp
+                        )
+                        .testTag("effects_tools_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(toolsScrollState)
-                            .padding(
-                                start = FortnoxGlassMetrics.StripHorizontalPadding,
-                                end = 22.dp,
-                                top = 2.dp,
-                                bottom = 2.dp
-                            )
-                            .testTag("effects_tools_strip"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val tools = EffectToolItem.entries
-                        tools.forEachIndexed { idx, tool ->
-                            if (idx > 0 && tool.clusterIndex != tools[idx - 1].clusterIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(horizontal = 2.dp)
-                                        .width(1.dp)
-                                        .height(if (isCompactH) 24.dp else 34.dp)
-                                        .background(GridHairline.copy(alpha = 0.65f))
-                                )
-                            }
-                            LiquidEffectToolCard(
-                                tool = tool,
-                                isSelected = selectedTool == tool,
-                                isActive = params.isEffectActive(tool),
-                                hostView = hostView,
-                                onClick = { viewModel.selectEffectTool(tool) }
-                            )
-                        }
+                    EffectToolItem.entries.forEach { tool ->
+                        LiquidEffectToolCard(
+                            tool = tool,
+                            isSelected = selectedTool == tool,
+                            isActive = params.isEffectActive(tool),
+                            hostView = hostView,
+                            onClick = { viewModel.selectEffectTool(tool) }
+                        )
                     }
-                }
-                if (isCompactH) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    LiquidGlassIconButton(
-                        icon = Icons.Rounded.BookmarkAdd,
-                        contentDescription = stringResource(R.string.action_save_preset),
-                        isActive = activeCount > 0 || !params.isIdentity,
-                        testTag = "quick_save_preset_button",
-                        onClick = {
-                            FortnoxHaptics.apertureDetent(hostView)
-                            viewModel.quickSaveCurrentAsUserPreset(localContext)
-                        }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    LiquidGlassResetButton(
-                        label = "Сброс",
-                        isActive = activeCount > 0,
-                        compact = true,
-                        testTag = "reset_active_tab_button",
-                        contentDescription = stringResource(R.string.cd_reset_tab),
-                        modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
-                        onClick = {
-                            FortnoxHaptics.heavyReset(hostView)
-                            viewModel.resetActiveTab()
-                        }
-                    )
                 }
             }
 
@@ -277,7 +188,7 @@ fun EffectsStudioSection(
                             .fillMaxSize()
                             .padding(top = if (isCompactH) 2.dp else 4.dp)
                             .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 8.dp)
                     ) {
                         if (!isCompactH) {
                             Text(
@@ -304,9 +215,9 @@ fun EffectsStudioSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(inspectorScroll)
-                            .padding(top = if (isCompactH) 4.dp else 6.dp, bottom = 8.dp)
+                            .padding(top = if (isCompactH) 2.dp else 4.dp, bottom = 8.dp)
                             .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 8.dp)
                     ) {
                         if (!isCompactH) {
                             Text(
