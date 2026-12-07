@@ -12,7 +12,7 @@ private val StudioColorScheme = darkColorScheme(
     onPrimary = CarbonVoid,
     primaryContainer = StudioAccentDim,
     onPrimaryContainer = TextPrimary,
-    secondary = StudioAccentBright,
+    secondary = TextSecondary,
     onSecondary = CarbonVoid,
     secondaryContainer = DarkroomElevated,
     onSecondaryContainer = TextPrimary,
@@ -20,16 +20,16 @@ private val StudioColorScheme = darkColorScheme(
     onTertiary = CarbonVoid,
     background = CarbonVoid,
     onBackground = TextPrimary,
-    surface = DarkroomSurface,
+    surface = DarkroomPanel,
     onSurface = TextPrimary,
     surfaceContainerLowest = CarbonVoid,
     surfaceContainerLow = DarkroomSurface,
-    surfaceContainer = GlassSheetTop,
-    surfaceContainerHigh = DarkroomPanel,
+    surfaceContainer = DarkroomPanel,
+    surfaceContainerHigh = DarkroomElevated,
     surfaceContainerHighest = DarkroomElevated,
-    surfaceVariant = DarkroomPanel,
+    surfaceVariant = DarkroomElevated,
     onSurfaceVariant = TextSecondary,
-    outline = TextMuted,
+    outline = GlassRimTop,
     outlineVariant = GridHairline
 )
 
@@ -37,7 +37,7 @@ val StudioShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 

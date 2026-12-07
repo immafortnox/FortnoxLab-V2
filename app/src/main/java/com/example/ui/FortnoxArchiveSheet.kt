@@ -31,19 +31,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -114,12 +114,12 @@ internal fun StudioMenuSheetDialog(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                .studioPane(RoundedCornerShape(24.dp))
-                .verticalScroll(rememberScrollState())
-                .testTag("studio_menu_dialog")
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                    .testTag("studio_menu_dialog")
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -154,7 +154,7 @@ internal fun StudioMenuSheetDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.action_cancel),
                             tint = TextSecondary,
                             modifier = Modifier.size(16.dp)
@@ -164,7 +164,7 @@ internal fun StudioMenuSheetDialog(
             }
 
             StudioMenuActionCard(
-                icon = Icons.Default.Inventory2,
+                icon = Icons.Rounded.Inventory2,
                 title = stringResource(R.string.archive_title),
                 subtitle = if (archivedCount > 0) {
                     stringResource(R.string.archive_hidden_count, archivedCount)
@@ -180,7 +180,7 @@ internal fun StudioMenuSheetDialog(
             )
 
             StudioMenuActionCard(
-                icon = Icons.Default.Tune,
+                icon = Icons.Rounded.Tune,
                 title = stringResource(R.string.archive_manage_title),
                 subtitle = stringResource(R.string.archive_visible_count, activeCount, totalArchivableCount),
                 accentColor = TextPrimary,
@@ -194,7 +194,7 @@ internal fun StudioMenuSheetDialog(
             androidx.compose.material3.HorizontalDivider(color = GlassRimTop)
 
             StudioMenuActionCard(
-                icon = Icons.Default.FileUpload,
+                icon = Icons.Rounded.FileUpload,
                 title = stringResource(R.string.lut3d_import_title),
                 subtitle = activeLutTitle,
                 accentColor = StudioAccent,
@@ -206,7 +206,7 @@ internal fun StudioMenuSheetDialog(
             )
 
             StudioMenuActionCard(
-                icon = Icons.Default.Download,
+                icon = Icons.Rounded.Download,
                 title = stringResource(R.string.lut3d_export_title),
                 accentColor = TextPrimary,
                 testTag = "studio_menu_export_lut",
@@ -305,7 +305,7 @@ internal fun PresetContextActionDialog(
                 modifier = Modifier
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                .studioPane(RoundedCornerShape(24.dp))
+                .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
                 .verticalScroll(rememberScrollState())
                 .testTag("preset_context_menu_dialog")
                 .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -355,7 +355,7 @@ internal fun PresetContextActionDialog(
             )
 
             PresetContextActionRow(
-                icon = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 label = if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
                 tint = StudioAccent,
                 backgroundColor = GlassChipIdle,
@@ -367,7 +367,7 @@ internal fun PresetContextActionDialog(
             )
 
             PresetContextActionRow(
-                icon = Icons.Default.Archive,
+                icon = Icons.Rounded.Archive,
                 label = stringResource(R.string.archive_action_hide),
                 tint = TextPrimary,
                 backgroundColor = StudioAccent.copy(alpha = 0.16f),
@@ -380,7 +380,7 @@ internal fun PresetContextActionDialog(
 
             if (preset.isUserRecipe && onRenameRecipe != null) {
                 PresetContextActionRow(
-                    icon = Icons.Default.Edit,
+                    icon = Icons.Rounded.Edit,
                     label = "Переименовать или обновить",
                     tint = TextSecondary,
                     backgroundColor = GlassChipIdle,
@@ -394,7 +394,7 @@ internal fun PresetContextActionDialog(
 
             if (preset.isUserRecipe && onDeleteRecipe != null) {
                 PresetContextActionRow(
-                    icon = Icons.Default.DeleteOutline,
+                    icon = Icons.Rounded.DeleteOutline,
                     label = "Удалить пресет",
                     tint = HalationRed,
                     backgroundColor = HalationRed.copy(alpha = 0.14f),
@@ -564,7 +564,7 @@ internal fun PresetArchiveSheetDialog(
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
                     .fillMaxHeight(0.84f)
-                    .studioPane(RoundedCornerShape(26.dp))
+                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
                     .testTag("preset_archive_dialog")
                     .clickable(enabled = false) {}
                     .padding(top = 16.dp, bottom = 14.dp)
@@ -590,7 +590,7 @@ internal fun PresetArchiveSheetDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Inventory2,
+                                imageVector = Icons.Rounded.Inventory2,
                                 contentDescription = null,
                                 tint = StudioAccent,
                                 modifier = Modifier.size(18.dp)
@@ -635,7 +635,7 @@ internal fun PresetArchiveSheetDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.action_cancel),
                                 tint = TextSecondary,
                                 modifier = Modifier.size(17.dp)
@@ -677,7 +677,7 @@ internal fun PresetArchiveSheetDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        imageVector = Icons.Rounded.Search,
                         contentDescription = null,
                         tint = TextMuted,
                         modifier = Modifier.size(17.dp)
@@ -723,7 +723,7 @@ internal fun PresetArchiveSheetDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Очистить поиск",
                                 tint = TextSecondary,
                                 modifier = Modifier.size(15.dp)
@@ -783,7 +783,7 @@ internal fun PresetArchiveSheetDialog(
                                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.Unarchive,
+                                                imageVector = Icons.Rounded.Unarchive,
                                                 contentDescription = null,
                                                 tint = StudioAccent,
                                                 modifier = Modifier.size(14.dp)
@@ -962,7 +962,7 @@ private fun ArchivePresetItemRow(
             modifier = Modifier.testTag(actionTestTag)
         ) {
             Icon(
-                imageVector = if (isArchived) Icons.Default.Unarchive else Icons.Default.VisibilityOff,
+                imageVector = if (isArchived) Icons.Rounded.Unarchive else Icons.Rounded.VisibilityOff,
                 contentDescription = if (isArchived) stringResource(R.string.archive_action_restore) else "Скрыть",
                 tint = if (isArchived) StudioAccent else TextSecondary,
                 modifier = Modifier.size(20.dp)
@@ -994,7 +994,7 @@ private fun ArchiveEmptyState(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Inventory2,
+                imageVector = Icons.Rounded.Inventory2,
                 contentDescription = null,
                 tint = StudioAccent,
                 modifier = Modifier.size(24.dp)

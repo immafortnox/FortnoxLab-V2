@@ -3,8 +3,11 @@ package com.example.ui
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,20 +20,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,11 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
@@ -67,86 +72,110 @@ internal fun StudioGallerySourceDialog(
     onOpenVisualGallery: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
-                .padding(vertical = 12.dp)
-                .studioPane(MaterialTheme.shapes.extraLarge)
-                .testTag("gallery_source_sheet")
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        LiquidGlassDialogEntrance(fromBottom = false) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .liquidGlassSurface(shape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                    .testTag("gallery_source_sheet")
+                    .padding(16.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.gallery_sheet_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("gallery_sheet_close")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        Icons.Default.Close,
+                    Text(
+                        text = stringResource(R.string.gallery_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassIconButton(
+                        icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_cancel),
-                        tint = TextSecondary
+                        isActive = false,
+                        testTag = "gallery_sheet_close",
+                        onClick = onDismiss
                     )
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    FortnoxHaptics.apertureDetent(hostView)
-                    onOpenVisualGallery()
-                },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().testTag("gallery_open_visual_albums")
-            ) {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.gallery_visual_albums_title))
-            }
-
-            if (recentPlates.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = GridHairline)
-                LazyColumn(
+                Spacer(Modifier.height(8.dp))
+                val visualGalleryInteraction = remember { MutableInteractionSource() }
+                Row(
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .heightIn(max = 336.dp)
                         .fillMaxWidth()
-                        .testTag("gallery_recent_strip"),
-                    contentPadding = PaddingValues(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().testTag("gallery_recent_header"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .minimumInteractiveComponentSize()
+                        .tactileGlassPress(interactionSource = visualGalleryInteraction, pressedScale = 0.97f)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f))
+                        .border(0.85.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                        .testTag("gallery_open_visual_albums")
+                        .clickable(
+                            interactionSource = visualGalleryInteraction,
+                            indication = LocalIndication.current,
+                            role = Role.Button
                         ) {
-                            Text(
-                                text = stringResource(R.string.gallery_recent_section),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextSecondary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                onClick = onClearRecent,
-                                modifier = Modifier.testTag("gallery_clear_recent_button")
+                            FortnoxHaptics.apertureDetent(hostView)
+                            onOpenVisualGallery()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoLibrary,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.gallery_visual_albums_title),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary
+                    )
+                }
+
+                if (recentPlates.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = GridHairline)
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(max = 336.dp)
+                            .fillMaxWidth()
+                            .testTag("gallery_recent_strip"),
+                        contentPadding = PaddingValues(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().testTag("gallery_recent_header"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(stringResource(R.string.gallery_clear_recent))
+                                Text(
+                                    text = stringResource(R.string.gallery_recent_section),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = onClearRecent,
+                                    modifier = Modifier.testTag("gallery_clear_recent_button")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.gallery_clear_recent),
+                                        color = TextPrimary
+                                    )
+                                }
                             }
                         }
-                    }
-                    items(recentPlates, key = { it.id }) { item ->
-                        RecentPlateRow(item, hostView, onClick = { onSelectRecent(item) })
+                        items(recentPlates, key = { it.id }) { item ->
+                            RecentPlateRow(item, hostView, onClick = { onSelectRecent(item) })
+                        }
                     }
                 }
             }
@@ -170,7 +199,7 @@ private fun RecentPlateRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(14.dp))
             .testTag("recent_plate_${item.id}")
             .clickable(role = Role.Button) {
                 FortnoxHaptics.apertureDetent(hostView)
@@ -183,7 +212,7 @@ private fun RecentPlateRow(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(MaterialTheme.shapes.small)
+                .clip(RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner))
                 .background(GlassChipIdle),
             contentAlignment = Alignment.Center
         ) {
@@ -196,7 +225,7 @@ private fun RecentPlateRow(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = TextSecondary)
+                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextSecondary)
             }
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -208,7 +237,7 @@ private fun RecentPlateRow(
             if (item.width > 0 && item.height > 0) {
                 Text(
                     "${item.width} × ${item.height}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = TextSecondary
                 )
             }
