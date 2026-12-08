@@ -488,6 +488,9 @@ class ExampleRobolectricTest {
         assertEquals(ExportQualityPreset.PNG_LOSSLESS, viewModel.uiState.value.exportQualityPreset)
 
         // 3. Test Quick Intensity Cycling on Active Film Card (100% -> 70% -> 40% -> 100%) + Undo/Redo
+        // Open Filters panel first since panels start collapsed by default and on photo load
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("category_cine_film").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_alpine_daylight_16mm"))
@@ -844,6 +847,10 @@ class ExampleRobolectricTest {
                 FortnoxScreen(viewModel = viewModel)
             }
         }
+        composeTestRule.waitForIdle()
+
+        // Open Filters panel first since panels remain collapsed on launch & photo load
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
         composeTestRule.waitForIdle()
 
         // 1. Verify Dehancer UI toolbar & popup cards are completely removed from FILTERS tab,
@@ -1896,6 +1903,8 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
 
         // Both compact filter sliders should be accessible side-by-side
         composeTestRule.onNodeWithTag("slider_filter_intensity").performScrollTo().assertIsDisplayed()
@@ -1955,7 +1964,9 @@ class ExampleRobolectricTest {
         val initialBounds = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
         assertTrue("Viewport height must be positive", (initialBounds.bottom - initialBounds.top).value > 50f)
 
-        // Toggle preset search ON and OFF — preview viewport must NOT shrink or shift!
+        // Open Filters sheet first; toggling preset search ON and OFF — preview viewport must NOT shrink or shift!
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("search_presets_toggle").performClick()
         composeTestRule.waitForIdle()
         val searchOpenBounds = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
@@ -4537,6 +4548,8 @@ class ExampleRobolectricTest {
         composeTestRule.onAllNodesWithTag("tab_retouch").assertCountEquals(0)
 
         // 2a. Spectrum Sub-Tag strip inside «Спектр»
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("category_experimental").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("spectrum_subtag_strip").assertIsDisplayed()
@@ -5804,6 +5817,8 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
 
         // Open via TopBar Studio Menu -> Manage Catalog -> Hide preset -> Verify in Hidden tab -> Restore All
         composeTestRule.onNodeWithTag("studio_menu_button").assertIsDisplayed().performClick()
@@ -6945,5 +6960,93 @@ class ExampleRobolectricTest {
             cubeFile.delete()
         }
     }
+
+    @Test
+    fun liquidGlassOverhaul_collapsedLaunchAndPhotoLoad_hudControls_catalogAndBounds_workCleanly() {
+        val viewModel = FortnoxViewModel()
+
+        composeTestRule.setContent {
+            FortnoxLabTheme {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.size(width = 393.dp, height = 852.dp)
+                ) {
+                    FortnoxScreen(viewModel = viewModel)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. All settings panels must remain COLLAPSED on initial launch; clean HUD shows compare & no dead diagnostic chip
+        composeTestRule.onAllNodesWithTag("filter_apply_mode_toggle").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("presets_lazy_grid").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("studio_menu_button").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("compare_original_button").assertIsDisplayed()
+        composeTestRule.onAllNodesWithTag("diagnostic_mode_chip").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("reset_zoom_chip").assertCountEquals(0)
+
+        // 2. Open Filters, expand Catalog grid, select active preset and check non-overlapping header bounds on 393dp width
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        val portra = viewModel.presets.first { it.id == "kodak_portra_400" }
+        viewModel.applyFilterOrPreset(portra)
+        composeTestRule.waitForIdle()
+
+        val headerTags = listOf(
+            "toggle_catalog_header_button",
+            "quick_prev_preset_button",
+            "quick_next_preset_button",
+            "quick_save_filter_button",
+            "quick_reset_filter_button",
+            "studio_menu_button"
+        )
+        val headerBounds = headerTags.map { tag ->
+            val node = composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+            tag to node.getUnclippedBoundsInRoot()
+        }
+        headerBounds.forEach { (tag, b) ->
+            assertTrue("$tag must remain within [0..393dp], got ${b.left}..${b.right}", b.left >= 0.dp && b.right <= 393.dp)
+        }
+        for (i in 0 until headerBounds.lastIndex) {
+            val (leftTag, leftB) = headerBounds[i]
+            val (rightTag, rightB) = headerBounds[i + 1]
+            assertTrue(
+                "$leftTag (${leftB.right}) must not overlap $rightTag (${rightB.left})",
+                leftB.right <= rightB.left + 0.5.dp
+            )
+        }
+
+        // 3. Loading a photo must return panel state back to COLLAPSED and turn off crop overlay
+        val plate = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+        plate.eraseColor(Color.rgb(120, 140, 160))
+        viewModel.setDecodedPlate(plate, "COLLAPSE_ON_LOAD.JPG")
+        composeTestRule.waitForIdle()
+
+        assertFalse(viewModel.uiState.value.params.isGeometryEditActive)
+        composeTestRule.onAllNodesWithTag("filter_apply_mode_toggle").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("presets_lazy_grid").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("compare_original_button").assertIsDisplayed()
+
+        // 4. Contextual diagnostic HUD exit chip appears ONLY when diagnosticMode != 0 and clears it when clicked
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("effect_tool_halation").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("toggle_diagnostic_map_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, viewModel.uiState.value.params.diagnosticMode)
+
+        // Collapse via active dock tab -> contextual diagnostic exit button appears in HUD
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("diagnostic_mode_chip").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0, viewModel.uiState.value.params.diagnosticMode)
+        composeTestRule.onAllNodesWithTag("diagnostic_mode_chip").assertCountEquals(0)
+    }
 }
+
 

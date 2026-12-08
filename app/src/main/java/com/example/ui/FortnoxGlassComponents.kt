@@ -71,9 +71,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -549,7 +552,7 @@ internal fun LiquidGlassDialogEntrance(
 @Composable
 internal fun EdgeFadedStripContainer(
     modifier: Modifier = Modifier,
-    fadeColor: Color = GlassSheetTop.copy(alpha = 0.85f),
+    @Suppress("UNUSED_PARAMETER") fadeColor: Color = GlassSheetTop.copy(alpha = 0.85f),
     scrollState: ScrollState? = null,
     alwaysFadeRight: Boolean = true,
     content: @Composable BoxScope.() -> Unit
@@ -566,47 +569,48 @@ internal fun EdgeFadedStripContainer(
             }
         }
     }
-    val leftFadeAlpha = animateFloatAsState(
+    val leftFadeAlpha by animateFloatAsState(
         targetValue = if (showLeftFade) 1f else 0f,
         animationSpec = tween(durationMillis = 135),
         label = "strip_left_fade"
     )
-    val rightFadeAlpha = animateFloatAsState(
+    val rightFadeAlpha by animateFloatAsState(
         targetValue = if (showRightFade) 1f else 0f,
         animationSpec = tween(durationMillis = 135),
         label = "strip_right_fade"
     )
-    val leftBrush = remember(fadeColor) {
-        Brush.horizontalGradient(colors = listOf(fadeColor, Color.Transparent))
-    }
-    val rightBrush = remember(fadeColor) {
-        Brush.horizontalGradient(colors = listOf(Color.Transparent, fadeColor))
-    }
 
     Box(
-        modifier = modifier,
-        contentAlignment = Alignment.CenterStart
-    ) {
-        content()
-        Box(modifier = Modifier.matchParentSize()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(16.dp)
-                    .fillMaxHeight()
-                    .graphicsLayer { alpha = leftFadeAlpha.value }
-                    .background(leftBrush)
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(18.dp)
-                    .fillMaxHeight()
-                    .graphicsLayer { alpha = rightFadeAlpha.value }
-                    .background(rightBrush)
-            )
-        }
-    }
+        modifier = modifier
+            .graphicsLayer {
+                if (leftFadeAlpha > 0.01f || rightFadeAlpha > 0.01f) {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                val lAlpha = leftFadeAlpha
+                val rAlpha = rightFadeAlpha
+                if ((lAlpha > 0.01f || rAlpha > 0.01f) && size.width > 4f) {
+                    val fadeWidthPx = 18.dp.toPx().coerceAtMost(size.width * 0.25f)
+                    val leftFrac = (fadeWidthPx / size.width).coerceIn(0.01f, 0.45f)
+                    val rightFrac = (1f - fadeWidthPx / size.width).coerceIn(0.55f, 0.99f)
+                    val leftEdge = (1f - lAlpha).coerceIn(0f, 1f)
+                    val rightEdge = (1f - rAlpha).coerceIn(0f, 1f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = leftEdge),
+                            leftFrac to Color.Black,
+                            rightFrac to Color.Black,
+                            1f to Color.Black.copy(alpha = rightEdge)
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+        content = content
+    )
 }
 
 @Composable

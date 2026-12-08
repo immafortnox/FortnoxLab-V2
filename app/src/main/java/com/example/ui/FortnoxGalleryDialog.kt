@@ -98,6 +98,7 @@ internal fun StudioGallerySourceDialog(
                         contentDescription = stringResource(R.string.action_cancel),
                         isActive = false,
                         testTag = "gallery_sheet_close",
+                        modifier = Modifier.minimumInteractiveComponentSize(),
                         onClick = onDismiss
                     )
                 }

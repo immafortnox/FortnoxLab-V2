@@ -1787,6 +1787,7 @@ data class FortnoxUiState(
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
     val isRawDng: Boolean = false,
+    val plateLoadSequence: Int = 0,
     val isSpotlightPlacementActive: Boolean = false,
     val activeTab: LabControlTab = LabControlTab.FILTERS,
     val filterApplyMode: FilterApplyMode = FilterApplyMode.WITH_EFFECTS,
@@ -3097,6 +3098,7 @@ class FortnoxViewModel : ViewModel() {
                 imageWidth = bitmap.width,
                 imageHeight = bitmap.height,
                 isRawDng = isRawDng,
+                plateLoadSequence = state.plateLoadSequence + 1,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
                 isLoadingImage = false,
@@ -3112,7 +3114,7 @@ class FortnoxViewModel : ViewModel() {
                 lastSavedCustomLutId = null,
                 customLut = null,
                 params = FortnoxParams(
-                    isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
+                    isGeometryEditActive = false
                 )
             )
         }
@@ -3135,6 +3137,7 @@ class FortnoxViewModel : ViewModel() {
                 imageWidth = decoded.originalWidth,
                 imageHeight = decoded.originalHeight,
                 isRawDng = decoded.isRawDng,
+                plateLoadSequence = state.plateLoadSequence + 1,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
                 isLoadingImage = false,
@@ -3150,7 +3153,7 @@ class FortnoxViewModel : ViewModel() {
                 lastSavedCustomLutId = null,
                 customLut = null,
                 params = FortnoxParams(
-                    isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
+                    isGeometryEditActive = false
                 )
             )
         }
@@ -7101,6 +7104,23 @@ class FortnoxViewModel : ViewModel() {
                     panY = 0f
                 )
             )
+        }
+    }
+
+    fun setGeometryEditOverlay(visible: Boolean) {
+        _uiState.update { state ->
+            if (state.params.isGeometryEditActive == visible) {
+                state
+            } else {
+                state.copy(
+                    params = state.params.copy(
+                        isGeometryEditActive = visible,
+                        zoom = if (visible) 1f else state.params.zoom,
+                        panX = if (visible) 0f else state.params.panX,
+                        panY = if (visible) 0f else state.params.panY
+                    )
+                )
+            }
         }
     }
 

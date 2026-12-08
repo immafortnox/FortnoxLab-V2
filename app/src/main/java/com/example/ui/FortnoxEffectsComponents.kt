@@ -127,7 +127,7 @@ fun EffectsStudioSection(
                                 }
                                 viewModel.selectEffectTool(targetTool)
                                 val targetIdx = EffectToolItem.entries.indexOf(targetTool).coerceAtLeast(0)
-                                val approxPx = with(density) { (targetIdx * 62).dp.roundToPx() }
+                                val approxPx = with(density) { (targetIdx * 70).dp.roundToPx() }
                                 coroutineScope.launch {
                                     toolsScrollState.animateScrollTo(approxPx.coerceIn(0, toolsScrollState.maxValue))
                                 }
@@ -263,7 +263,7 @@ private fun LiquidEffectToolCard(
     onClick: () -> Unit
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val cardW = if (compactH) 52.dp else 56.dp
+    val cardW = if (compactH) 56.dp else 64.dp
     val cardH = if (compactH) 48.dp else 54.dp
     val shape = remember { RoundedCornerShape(FortnoxGlassMetrics.ToolCardCorner) }
     val bgBrush = remember(isSelected, isActive) {
@@ -346,7 +346,7 @@ private fun LiquidEffectToolCard(
             Text(
                 text = tool.label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.5.sp,
+                    fontSize = if (compactH) 9.8.sp else 10.2.sp,
                     lineHeight = 12.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
