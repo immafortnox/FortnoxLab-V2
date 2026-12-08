@@ -89,7 +89,7 @@ fun EffectsStudioSection(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 3.dp else 6.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 2.dp else 4.dp)
     ) {
         if (!isCompactH) {
             // Уровень 1: Кластеры во всю ширину панели без тесноты и обрезания
@@ -106,7 +106,7 @@ fun EffectsStudioSection(
                         .fillMaxWidth()
                         .horizontalScroll(clusterScrollState)
                         .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     EffectCluster.entries.forEach { cluster ->
@@ -127,7 +127,7 @@ fun EffectsStudioSection(
                                 }
                                 viewModel.selectEffectTool(targetTool)
                                 val targetIdx = EffectToolItem.entries.indexOf(targetTool).coerceAtLeast(0)
-                                val approxPx = with(density) { (targetIdx * 68).dp.roundToPx() }
+                                val approxPx = with(density) { (targetIdx * 62).dp.roundToPx() }
                                 coroutineScope.launch {
                                     toolsScrollState.animateScrollTo(approxPx.coerceIn(0, toolsScrollState.maxValue))
                                 }
@@ -141,8 +141,8 @@ fun EffectsStudioSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (isCompactH) 2.dp else 6.dp)
+                .weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactH) 2.dp else 4.dp)
         ) {
             // Уровень 2: Горизонтальная лента всех 11 карточек эффектов без обрезанных вертикальных разделителей
             EdgeFadedStripContainer(
@@ -156,10 +156,10 @@ fun EffectsStudioSection(
                         .horizontalScroll(toolsScrollState)
                         .padding(
                             horizontal = FortnoxGlassMetrics.ContentHorizontalPadding,
-                            vertical = 2.dp
+                            vertical = 1.dp
                         )
                         .testTag("effects_tools_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     EffectToolItem.entries.forEach { tool ->
@@ -180,22 +180,23 @@ fun EffectsStudioSection(
                 ordinalOf = { it.ordinal },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f, fill = false)
             ) { tool ->
                 if (tool == EffectToolItem.VINTAGE_OPTICS || tool == EffectToolItem.LAB_PRINT) {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = if (isCompactH) 2.dp else 4.dp)
+                            .fillMaxWidth()
+                            .padding(top = if (isCompactH) 1.dp else 2.dp)
                             .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 8.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 4.dp else 6.dp)
                     ) {
                         if (!isCompactH) {
                             Text(
                                 text = tool.label,
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 17.sp,
+                                    fontSize = 15.sp,
+                                    lineHeight = 18.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
                                 color = TextPrimary,
@@ -215,16 +216,17 @@ fun EffectsStudioSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(inspectorScroll)
-                            .padding(top = if (isCompactH) 2.dp else 4.dp, bottom = 8.dp)
+                            .padding(top = if (isCompactH) 1.dp else 2.dp, bottom = 2.dp)
                             .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 6.dp else 8.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 4.dp else 6.dp)
                     ) {
                         if (!isCompactH) {
                             Text(
                                 text = tool.label,
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 17.sp,
+                                    fontSize = 15.sp,
+                                    lineHeight = 18.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
                                 color = TextPrimary,
@@ -261,8 +263,8 @@ private fun LiquidEffectToolCard(
     onClick: () -> Unit
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val cardW = if (compactH) 56.dp else 62.dp
-    val cardH = if (compactH) 54.dp else 68.dp
+    val cardW = if (compactH) 52.dp else 56.dp
+    val cardH = if (compactH) 48.dp else 54.dp
     val shape = remember { RoundedCornerShape(FortnoxGlassMetrics.ToolCardCorner) }
     val bgBrush = remember(isSelected, isActive) {
         when {
@@ -317,7 +319,7 @@ private fun LiquidEffectToolCard(
                 FortnoxHaptics.apertureDetent(hostView)
                 onClick()
             }
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(horizontal = 3.dp, vertical = 4.dp)
     ) {
         if (isActive && !isSelected) {
             Box(
@@ -333,19 +335,19 @@ private fun LiquidEffectToolCard(
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compactH) 3.dp else 4.dp)
         ) {
             Icon(
                 imageVector = effectToolIcon(tool),
                 contentDescription = tool.label,
                 tint = contentTint,
-                modifier = Modifier.size(if (compactH) 19.dp else 21.dp)
+                modifier = Modifier.size(if (compactH) 17.dp else 19.dp)
             )
             Text(
                 text = tool.label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),

@@ -83,22 +83,24 @@ enum class BloomGlowMode(
 enum class DualGelPalette(
     val label: String,
     val swatchHex: Long,
-    val shaderCode: Int
+    val shaderCode: Int,
+    val swatchHexB: Long = swatchHex,
+    val swatchHexC: Long? = null
 ) {
-    COBALT_RUBY("Кобальт / Рубин", 0xFF0088FF, 0),
-    CRIMSON_CYAN("Алый / Циан", 0xFFFF2442, 1),
-    PETROL_COPPER("Лазурь / Медь", 0xFF00A896, 2),
-    ULTRAVIOLET_LIME("УФ / Лайм", 0xFF8A2BE2, 3),
-    CYAN_AMBER("Бирюза / Янтарь", 0xFF00E5FF, 4),
-    MAGENTA_GOLD("Маджента / Золото", 0xFFFF2D78, 5),
-    EMERALD_TERRACOTTA("Изумруд / Медь", 0xFF00C853, 6),
-    INDIGO_PEARL("Сапфир / Жемчуг", 0xFF3D5AFE, 7),
-    COBALT_RUBY_LIME("Кобальт / Рубин / Лайм", 0xFF1F6FFF, 8),
-    ICE_CRIMSON("Лёд / Алый", 0xFF9CEEFF, 9),
-    CYAN_OCHRE("Циан / Охра", 0xFF00D4E8, 10),
-    PASTEL_CLOUD("Пастельное облако", 0xFFFFA8D6, 11),
-    ULTRA_PEACH("Ультра / Персик", 0xFF7B4DFF, 12),
-    EMERALD_MAGENTA("Изумруд / Маджента", 0xFF00E096, 13)
+    COBALT_RUBY("Кобальт / Рубин", 0xFF0F7AFF, 0, 0xFFFF1A57),
+    CRIMSON_CYAN("Алый / Циан", 0xFFFF1E38, 1, 0xFF0FE0FF),
+    PETROL_COPPER("Лазурь / Медь", 0xFF0FC2F5, 2, 0xFFFF8F29),
+    ULTRAVIOLET_LIME("УФ / Лайм", 0xFF8F29FF, 3, 0xFFADFF1F),
+    CYAN_AMBER("Бирюза / Янтарь", 0xFF0FDBFF, 4, 0xFFFFA31A),
+    MAGENTA_GOLD("Маджента / Золото", 0xFFFF1FAD, 5, 0xFFFFE029),
+    EMERALD_TERRACOTTA("Изумруд / Медь", 0xFF14F57A, 6, 0xFFFF702E),
+    INDIGO_PEARL("Сапфир / Жемчуг", 0xFF2461FF, 7, 0xFFEBF5FF),
+    COBALT_RUBY_LIME("Кобальт / Рубин / Лайм", 0xFF1457FF, 8, 0xFFFF143D, 0xFFC2FF2E),
+    ICE_CRIMSON("Лёд / Алый", 0xFFB3F0FF, 9, 0xFFFF1429, 0xFFEBBDF5),
+    CYAN_OCHRE("Циан / Охра", 0xFF14EBFF, 10, 0xFFFFB838, 0xFFDBFF66),
+    PASTEL_CLOUD("Пастельное облако", 0xFF8FFAFF, 11, 0xFFFF9EDE, 0xFFFFBD8A),
+    ULTRA_PEACH("Ультра / Персик", 0xFF2442FF, 12, 0xFFFFAD70),
+    EMERALD_MAGENTA("Изумруд / Маджента", 0xFF14FFA3, 13, 0xFFFF29D1)
 }
 
 /**
@@ -268,11 +270,13 @@ enum class FilmLeakPalette(
 enum class DreamcoreAuraStyle(
     val label: String,
     val swatchHex: Long,
-    val shaderCode: Int
+    val shaderCode: Int,
+    val swatchHexB: Long = swatchHex,
+    val swatchHexC: Long? = null
 ) {
-    CRIMSON_VEIL("Алая вуаль", 0xFFFF2B45, 0),
-    SCARLET_RADAR("Алый радар", 0xFF4CA8FF, 1),
-    ETHER_PRISM("Эфир", 0xFFB86BFF, 2);
+    CRIMSON_VEIL("Алая вуаль", 0xFFFF171C, 0, 0xFFC2FFF7),
+    SCARLET_RADAR("Алый радар", 0xFF38B8FF, 1, 0xFFFF3D1A, 0xFFC261DB),
+    ETHER_PRISM("Эфир", 0xFF3D8FFF, 2, 0xFFFA75DB, 0xFFFFCC57);
 
     companion object {
         fun fromCode(code: Int): DreamcoreAuraStyle =
@@ -320,12 +324,13 @@ enum class StarburstColorMode(
 enum class EdgeCoronaStyle(
     val label: String,
     val swatchHex: Long,
-    val shaderCode: Int
+    val shaderCode: Int,
+    val swatchHexB: Long = swatchHex
 ) {
-    PHOSPHOR("Фосфор", 0xFF7BF284, 1),
-    HARBOR("Причал", 0xFF00E5FF, 2),
-    RUBY_RIM("Рубин", 0xFFFF4D3D, 3),
-    PRISM_OPAL("Призма", 0xFF9D7BFF, 4);
+    PHOSPHOR("Фосфор", 0xFFA8FAB8, 1, 0xFFADBDF5),
+    HARBOR("Причал", 0xFFFF29D6, 2, 0xFF1AF5FF),
+    RUBY_RIM("Рубин", 0xFFFF3824, 3, 0xFFFF9E33),
+    PRISM_OPAL("Призма", 0xFFC28AFF, 4, 0xFF3DF0FF);
 
     companion object {
         fun fromCode(code: Int): EdgeCoronaStyle =
@@ -394,14 +399,15 @@ enum class AnalogPrintStyle(
 enum class ZineColorMode(
     val label: String,
     val swatchHex: Long,
-    val shaderCode: Int
+    val shaderCode: Int,
+    val paperSwatchHex: Long = 0xFFEAE6DC
 ) {
-    CLASSIC_BLACK("Чёрный", 0xFF232228, 0),
-    TEXTURE_ONLY("Текстура", 0xFFE6DFD0, 1),
-    COBALT_CREAM("Кобальт", 0xFF1A47A6, 2),
-    FLUO_MAGENTA("Маджента", 0xFFE81D76, 3),
-    ACID_GREEN("Кислотный", 0xFF1F9E4A, 4),
-    WARM_OCHRE("Охра", 0xFFA66122, 5)
+    CLASSIC_BLACK("Чёрный", 0xFF1E1E24, 0, 0xFFE8E4DA),
+    TEXTURE_ONLY("Текстура", 0xFFE6DFD0, 1, 0xFF9C968A),
+    COBALT_CREAM("Кобальт", 0xFF1A47A6, 2, 0xFFF2E2C4),
+    FLUO_MAGENTA("Маджента", 0xFFE81D76, 3, 0xFFFCE2EE),
+    ACID_GREEN("Кислотный", 0xFF1F9E4A, 4, 0xFFD9F7BE),
+    WARM_OCHRE("Охра", 0xFFA66122, 5, 0xFFF2D6AE)
 }
 
 /**
@@ -410,11 +416,12 @@ enum class ZineColorMode(
 enum class RisographPalette(
     val label: String,
     val swatchHex: Long,
-    val shaderCode: Int
+    val shaderCode: Int,
+    val swatchHexB: Long = swatchHex
 ) {
-    PINK_TEAL("Розовый / Бирюза", 0xFFFF2E88, 0),
-    ORANGE_INDIGO("Оранжевый / Индиго", 0xFFFF641A, 1),
-    RED_GREEN("Красный / Зелёный", 0xFFE62B2B, 2)
+    PINK_TEAL("Розовый / Бирюза", 0xFFFF2E88, 0, 0xFF00C9B8),
+    ORANGE_INDIGO("Оранжевый / Индиго", 0xFFFF641A, 1, 0xFF3F51B5),
+    RED_GREEN("Красный / Зелёный", 0xFFE62B2B, 2, 0xFF2EBD59)
 }
 
 /**
@@ -555,38 +562,39 @@ enum class ChannelShiftMode(
     val chemistryCode: Float,
     val swatchHex: Long,
     val category: CrossChemCategory = CrossChemCategory.CINE_CROSS,
-    val shortHint: String = ""
+    val shortHint: String = "",
+    val secondarySwatchHex: Long? = null
 ) {
     OFF("Выкл", 0.00f, 0xFF8E8E93, CrossChemCategory.ALL, "Чистая проявка"),
-    CROSS_E6("Кросс Е-6", 0.96f, 0xFFFF9F0A, CrossChemCategory.CINE_CROSS, "Слайд в негативной химии"),
-    AEROCHROME_IR("ИК Аэрохром", 0.12f, 0xFFFF2D78, CrossChemCategory.IR_SPECTRUM, "Пунцовая ИК-листва"),
-    TURQUOISE_XR("Бирюза ИК", 0.42f, 0xFF00E5FF, CrossChemCategory.IR_SPECTRUM, "Бирюзовый сдвиг спектра"),
-    PURPLE_XR("Пурпур ИК", 0.32f, 0xFFBF5AF2, CrossChemCategory.IR_SPECTRUM, "Пурпурный сдвиг спектра"),
-    CRIMSON_GARDEN("Алый Сад", 0.56f, 0xFFFF1744, CrossChemCategory.IR_SPECTRUM, "Багряный хлорофилл"),
-    STAGE_AURA("Сценический свет", 0.48f, 0xFF80DEEA, CrossChemCategory.CINE_CROSS, "Холодный софит и янтарь"),
-    NEON_STAR("Розовый спектр", 0.78f, 0xFFFF4081, CrossChemCategory.IR_SPECTRUM, "Фуксия в зелени"),
-    PRISM_WHEEL("Призма спектра", 0.84f, 0xFF7C4DFF, CrossChemCategory.IR_SPECTRUM, "Круговой сдвиг фаз"),
-    AURORA_IR("Аврора Спектр", 0.90f, 0xFF00E5FF, CrossChemCategory.IR_SPECTRUM, "Бирюзовое сияние"),
-    COBALT_LIME("Кобальт-Лайм", 0.72f, 0xFF00E676, CrossChemCategory.CINE_CROSS, "Лаймовый кросс и индиго"),
-    NORDIC_PINE("Северный Кедр", 1.06f, 0xFF388E9C, CrossChemCategory.CINE_CROSS, "Хвойный циан и охра"),
-    THERMAL_FLAME("Медный спектр", 1.12f, 0xFF00E5FF, CrossChemCategory.IR_SPECTRUM, "Медная листва и лазурь"),
-    CRIMSON_DUSK("Малиновый Закат", 1.18f, 0xFFD81B60, CrossChemCategory.IR_SPECTRUM, "Кармин и изумруд"),
-    LAVENDER_FJORD("Лавандовый Фьорд", 1.24f, 0xFF9575CD, CrossChemCategory.LAB_TONING, "Аметистовая дымка"),
-    CHARTREUSE_LILAC("Шартрез-Сирень", 1.30f, 0xFFD4E157, CrossChemCategory.IR_SPECTRUM, "Шартрез и фиалка"),
-    CYAN_VERANDA("Циан-Кармин", 1.36f, 0xFF00BCD4, CrossChemCategory.CINE_CROSS, "Бирюзовое небо и рубин"),
-    ACID_CROSS("Циан-кросс", 1.42f, 0xFFD4E157, CrossChemCategory.CINE_CROSS, "Жёлто-зелёный сдвиг"),
-    NIGHT_NEON("Вечерний 800Т", 1.48f, 0xFF00B0FF, CrossChemCategory.CINE_CROSS, "Вольфрам и неон"),
-    MAGENTA_AURA("Маджента ИК", 1.54f, 0xFFFF1770, CrossChemCategory.IR_SPECTRUM, "ИК-аура и ореол"),
-    SOLAR_BLOOM("Тёплая диффузия", 1.60f, 0xFFFF9100, CrossChemCategory.LAB_TONING, "Янтарная соляризация"),
-    TECHNICOLOR_2STRIP("Двухцветное кино", 1.66f, 0xFFFF5252, CrossChemCategory.CINE_CROSS, "Двухцветный кинопроцесс"),
-    METROPOLIS_CHROME("Метрополис", 1.72f, 0xFF78909C, CrossChemCategory.CINE_CROSS, "Холодный стальной хром"),
-    CYANOTYPE_GOLD("Цианотипия + Золото", 1.78f, 0xFF1E88E5, CrossChemCategory.LAB_TONING, "Берлинская лазурь и золото"),
-    SELENIUM_URANIUM("Селен и Уран", 1.84f, 0xFFAB47BC, CrossChemCategory.LAB_TONING, "Баклажанно-медный вираж"),
-    DAY_FOR_NIGHT("Американская ночь", 1.90f, 0xFF3949AB, CrossChemCategory.CINE_CROSS, "Ночная съёмка днём"),
-    MARQUEE_CYAN("Аквамарин", 1.96f, 0xFF00E5FF, CrossChemCategory.CINE_CROSS, "Циан теней и терракота"),
-    ORTHOCHROME_1920("Ортохром 1920", 2.02f, 0xFF4FC3F7, CrossChemCategory.LAB_TONING, "Сине-зелёная эмульсия"),
-    NIGHT_PUSH_3200("Ночной пуш 3200", 2.08f, 0xFF00E676, CrossChemCategory.CINE_CROSS, "Малахит и натриевый свет"),
-    CHROME_VELVET_50("Слайд Вельвет", 2.14f, 0xFFFF6E40, CrossChemCategory.LAB_TONING, "Плотный обращаемый слайд");
+    CROSS_E6("Кросс Е-6", 0.96f, 0xFFFF9F0A, CrossChemCategory.CINE_CROSS, "Слайд в негативной химии", 0xFF1F7A8C),
+    AEROCHROME_IR("ИК Аэрохром", 0.12f, 0xFFFF2D78, CrossChemCategory.IR_SPECTRUM, "Пунцовая ИК-листва", 0xFF3A1C32),
+    TURQUOISE_XR("Бирюза ИК", 0.42f, 0xFF00E5FF, CrossChemCategory.IR_SPECTRUM, "Бирюзовый сдвиг спектра", 0xFFFF7A59),
+    PURPLE_XR("Пурпур ИК", 0.32f, 0xFFBF5AF2, CrossChemCategory.IR_SPECTRUM, "Пурпурный сдвиг спектра", 0xFF284B63),
+    CRIMSON_GARDEN("Алый Сад", 0.56f, 0xFFFF1744, CrossChemCategory.IR_SPECTRUM, "Багряный хлорофилл", 0xFF00BCD4),
+    STAGE_AURA("Сценический свет", 0.48f, 0xFF80DEEA, CrossChemCategory.CINE_CROSS, "Холодный софит и янтарь", 0xFFFF9F1C),
+    NEON_STAR("Розовый спектр", 0.78f, 0xFFFF4081, CrossChemCategory.IR_SPECTRUM, "Фуксия в зелени", 0xFF2EC4B6),
+    PRISM_WHEEL("Призма спектра", 0.84f, 0xFF7C4DFF, CrossChemCategory.IR_SPECTRUM, "Круговой сдвиг фаз", 0xFFFFD166),
+    AURORA_IR("Аврора Спектр", 0.90f, 0xFF00E5FF, CrossChemCategory.IR_SPECTRUM, "Бирюзовое сияние", 0xFF7B2CBF),
+    COBALT_LIME("Кобальт-Лайм", 0.72f, 0xFF00E676, CrossChemCategory.CINE_CROSS, "Лаймовый кросс и индиго", 0xFF3D5AFE),
+    NORDIC_PINE("Северный Кедр", 1.06f, 0xFF388E9C, CrossChemCategory.CINE_CROSS, "Хвойный циан и охра", 0xFFD49B4B),
+    THERMAL_FLAME("Медный спектр", 1.12f, 0xFF00E5FF, CrossChemCategory.IR_SPECTRUM, "Медная листва и лазурь", 0xFFE06D3B),
+    CRIMSON_DUSK("Малиновый Закат", 1.18f, 0xFFD81B60, CrossChemCategory.IR_SPECTRUM, "Кармин и изумруд", 0xFF1B8A5A),
+    LAVENDER_FJORD("Лавандовый Фьорд", 1.24f, 0xFF9575CD, CrossChemCategory.LAB_TONING, "Аметистовая дымка", 0xFF455A64),
+    CHARTREUSE_LILAC("Шартрез-Сирень", 1.30f, 0xFFD4E157, CrossChemCategory.IR_SPECTRUM, "Шартрез и фиалка", 0xFF8E24AA),
+    CYAN_VERANDA("Циан-Кармин", 1.36f, 0xFF00BCD4, CrossChemCategory.CINE_CROSS, "Бирюзовое небо и рубин", 0xFFD81B60),
+    ACID_CROSS("Циан-кросс", 1.42f, 0xFFD4E157, CrossChemCategory.CINE_CROSS, "Жёлто-зелёный сдвиг", 0xFF00798C),
+    NIGHT_NEON("Вечерний 800Т", 1.48f, 0xFF00B0FF, CrossChemCategory.CINE_CROSS, "Вольфрам и неон", 0xFFFF2E63),
+    MAGENTA_AURA("Маджента ИК", 1.54f, 0xFFFF1770, CrossChemCategory.IR_SPECTRUM, "ИК-аура и ореол", 0xFF512DA8),
+    SOLAR_BLOOM("Тёплая диффузия", 1.60f, 0xFFFF9100, CrossChemCategory.LAB_TONING, "Янтарная соляризация", 0xFFFFD180),
+    TECHNICOLOR_2STRIP("Двухцветное кино", 1.66f, 0xFFFF5252, CrossChemCategory.CINE_CROSS, "Двухцветный кинопроцесс", 0xFF26A69A),
+    METROPOLIS_CHROME("Метрополис", 1.72f, 0xFF78909C, CrossChemCategory.CINE_CROSS, "Холодный стальной хром", 0xFFC5A367),
+    CYANOTYPE_GOLD("Цианотипия + Золото", 1.78f, 0xFF1E88E5, CrossChemCategory.LAB_TONING, "Берлинская лазурь и золото", 0xFFFFCA28),
+    SELENIUM_URANIUM("Селен и Уран", 1.84f, 0xFFAB47BC, CrossChemCategory.LAB_TONING, "Баклажанно-медный вираж", 0xFFD87A4A),
+    DAY_FOR_NIGHT("Американская ночь", 1.90f, 0xFF3949AB, CrossChemCategory.CINE_CROSS, "Ночная съёмка днём", 0xFF0F1B3D),
+    MARQUEE_CYAN("Аквамарин", 1.96f, 0xFF00E5FF, CrossChemCategory.CINE_CROSS, "Циан теней и терракота", 0xFFE07A5F),
+    ORTHOCHROME_1920("Ортохром 1920", 2.02f, 0xFF4FC3F7, CrossChemCategory.LAB_TONING, "Сине-зелёная эмульсия", 0xFF263238),
+    NIGHT_PUSH_3200("Ночной пуш 3200", 2.08f, 0xFF00E676, CrossChemCategory.CINE_CROSS, "Малахит и натриевый свет", 0xFFFFB74D),
+    CHROME_VELVET_50("Слайд Вельвет", 2.14f, 0xFFFF6E40, CrossChemCategory.LAB_TONING, "Плотный обращаемый слайд", 0xFF5E35B1);
 
     companion object {
         fun fromChemistry(code: Float, intensity: Float): ChannelShiftMode {

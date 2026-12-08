@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,7 +75,20 @@ internal fun GlassEffectInspector(
             }
         )
     }
+    var prevPresetId by remember { mutableStateOf(activePresetId) }
+    var prevFrostedActive by remember { mutableStateOf(frostedActive) }
+    var prevRainyActive by remember { mutableStateOf(rainyActive) }
+    var prevLiquidActive by remember { mutableStateOf(liquidActive) }
     LaunchedEffect(activePresetId, frostedActive, rainyActive, liquidActive) {
+        val presetChanged = activePresetId != prevPresetId
+        val frostedActivated = frostedActive && !prevFrostedActive
+        val rainyActivated = rainyActive && !prevRainyActive
+        val liquidActivated = liquidActive && !prevLiquidActive
+        prevPresetId = activePresetId
+        prevFrostedActive = frostedActive
+        prevRainyActive = rainyActive
+        prevLiquidActive = liquidActive
+
         val currentTabActive = when (glassSubTab) {
             0 -> frostedActive
             1 -> rainyActive
@@ -82,9 +96,14 @@ internal fun GlassEffectInspector(
         }
         if (!currentTabActive) {
             when {
-                frostedActive -> glassSubTab = 0
-                rainyActive -> glassSubTab = 1
-                liquidActive -> glassSubTab = 2
+                presetChanged -> when {
+                    frostedActive -> glassSubTab = 0
+                    rainyActive -> glassSubTab = 1
+                    liquidActive -> glassSubTab = 2
+                }
+                frostedActivated -> glassSubTab = 0
+                rainyActivated -> glassSubTab = 1
+                liquidActivated -> glassSubTab = 2
             }
         }
     }
@@ -107,7 +126,7 @@ internal fun GlassEffectInspector(
     ) { tab ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             when (tab) {
                 0 -> {
@@ -129,7 +148,7 @@ internal fun GlassEffectInspector(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         StudioParameterSlider(
                             label = stringResource(R.string.param_fx_frosted_glass),
@@ -147,7 +166,7 @@ internal fun GlassEffectInspector(
                             enter = fadeIn(tween(150)) + expandVertically(animationSpec = FortnoxMotion.sizeSpring()),
                             exit = fadeOut(tween(100)) + shrinkVertically(animationSpec = FortnoxMotion.sizeSpring())
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val effScalePct = ((0.50f + params.frostedGlassScale).coerceIn(0.05f, 1.05f) * 100).roundToInt()
                                 StudioParameterSlider(
                                     label = stringResource(R.string.param_frosted_glass_scale),
@@ -208,7 +227,7 @@ private fun RainyGlassSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_rainy_glass_intensity),
@@ -280,7 +299,7 @@ private fun LiquidChromeSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_liquid_chrome_intensity),
@@ -332,12 +351,26 @@ internal fun HalationEffectInspector(
             if (!halationActive && auraActive) 1 else 0
         )
     }
+    var prevPresetId by remember { mutableStateOf(activePresetId) }
+    var prevHalationActive by remember { mutableStateOf(halationActive) }
+    var prevAuraActive by remember { mutableStateOf(auraActive) }
     LaunchedEffect(activePresetId, halationActive, auraActive) {
+        val presetChanged = activePresetId != prevPresetId
+        val halationActivated = halationActive && !prevHalationActive
+        val auraActivated = auraActive && !prevAuraActive
+        prevPresetId = activePresetId
+        prevHalationActive = halationActive
+        prevAuraActive = auraActive
+
         val currentTabActive = if (halationSubTab == 0) halationActive else auraActive
         if (!currentTabActive) {
             when {
-                halationActive -> halationSubTab = 0
-                auraActive -> halationSubTab = 1
+                presetChanged -> when {
+                    halationActive -> halationSubTab = 0
+                    auraActive -> halationSubTab = 1
+                }
+                halationActivated -> halationSubTab = 0
+                auraActivated -> halationSubTab = 1
             }
         }
     }
@@ -362,7 +395,7 @@ internal fun HalationEffectInspector(
     ) { tab ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (tab == 0) {
                 HalationEmulsionSubInspector(params = params, viewModel = viewModel, hostView = hostView)
@@ -434,7 +467,7 @@ private fun HalationEmulsionSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_halation_intensity),
@@ -522,7 +555,7 @@ private fun AuraHaloSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_aura_halo_intensity),
@@ -580,7 +613,20 @@ internal fun BloomEffectInspector(
             }
         )
     }
+    var prevPresetId by remember { mutableStateOf(activePresetId) }
+    var prevBaseActive by remember { mutableStateOf(baseActive) }
+    var prevMistActive by remember { mutableStateOf(mistActive) }
+    var prevGelActive by remember { mutableStateOf(gelActive) }
     LaunchedEffect(activePresetId, baseActive, mistActive, gelActive) {
+        val presetChanged = activePresetId != prevPresetId
+        val baseActivated = baseActive && !prevBaseActive
+        val mistActivated = mistActive && !prevMistActive
+        val gelActivated = gelActive && !prevGelActive
+        prevPresetId = activePresetId
+        prevBaseActive = baseActive
+        prevMistActive = mistActive
+        prevGelActive = gelActive
+
         val currentTabActive = when (bloomSubTab) {
             0 -> baseActive
             1 -> mistActive
@@ -588,9 +634,14 @@ internal fun BloomEffectInspector(
         }
         if (!currentTabActive) {
             when {
-                baseActive -> bloomSubTab = 0
-                mistActive -> bloomSubTab = 1
-                gelActive -> bloomSubTab = 2
+                presetChanged -> when {
+                    baseActive -> bloomSubTab = 0
+                    mistActive -> bloomSubTab = 1
+                    gelActive -> bloomSubTab = 2
+                }
+                baseActivated -> bloomSubTab = 0
+                mistActivated -> bloomSubTab = 1
+                gelActivated -> bloomSubTab = 2
             }
         }
     }
@@ -631,14 +682,38 @@ internal fun BloomEffectInspector(
     ) { tab ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (tab == 0) {
                 HorizontalGlassStrip {
                     BloomGlowMode.entries.forEach { mode ->
+                        val modeBrush = remember(mode) {
+                            when (mode) {
+                                BloomGlowMode.SPECTRAL_BLEED -> Brush.linearGradient(
+                                    listOf(Color(0xFFFF4D8D), Color(0xFFFFD54F), Color(0xFF00B0FF))
+                                )
+                                BloomGlowMode.ORTON_DREAM -> Brush.linearGradient(
+                                    listOf(Color(0xFFBF5AF2), Color(0xFFFF9F43))
+                                )
+                                BloomGlowMode.CYBER_NEON -> Brush.linearGradient(
+                                    listOf(Color(0xFF00E5FF), Color(0xFF5E5CE6))
+                                )
+                                BloomGlowMode.PEARL_OPAL -> Brush.linearGradient(
+                                    listOf(Color(0xFFFFCCE6), Color(0xFF80DEEA), Color(0xFFC4F2FF))
+                                )
+                                BloomGlowMode.GOLD_HOUR -> Brush.linearGradient(
+                                    listOf(Color(0xFFFFE082), Color(0xFFFF9800))
+                                )
+                                BloomGlowMode.CRYSTAL_MIST -> Brush.linearGradient(
+                                    listOf(Color(0xFFB388FF), Color(0xFF80D8FF))
+                                )
+                                else -> null
+                            }
+                        }
                         LiquidGlassSwatchChip(
                             label = mode.label,
                             swatchColor = Color(mode.swatchHex),
+                            swatchBrush = modeBrush,
                             isSelected = params.bloomIntensity > 0.01f && params.bloomGlowMode == mode,
                             testTag = "bloom_mode_${mode.name.lowercase(Locale.US)}",
                             onClick = {
@@ -655,7 +730,7 @@ internal fun BloomEffectInspector(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_bloom_intensity),
@@ -693,7 +768,7 @@ internal fun BloomEffectInspector(
         }
         1 -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val activeOrtonTone = OrtonSpillTone.fromTone(params.ortonSpillTone)
             HorizontalGlassStrip(stripTestTag = "orton_spill_tone_strip") {
@@ -714,7 +789,7 @@ internal fun BloomEffectInspector(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_bloom_mist),
@@ -765,9 +840,19 @@ private fun BloomGelSubInspector(
 ) {
     HorizontalGlassStrip {
         DualGelPalette.entries.forEach { palette ->
+            val gelBrush = remember(palette) {
+                Brush.linearGradient(
+                    listOfNotNull(
+                        Color(palette.swatchHex),
+                        Color(palette.swatchHexB),
+                        palette.swatchHexC?.let { Color(it) }
+                    )
+                )
+            }
             LiquidGlassSwatchChip(
                 label = palette.label,
                 swatchColor = Color(palette.swatchHex),
+                swatchBrush = gelBrush,
                 isSelected = params.gelFloodIntensity > 0.01f && params.gelFloodPalette == palette,
                 testTag = "gel_palette_${palette.name.lowercase(Locale.US)}",
                 onClick = {
@@ -781,7 +866,7 @@ private fun BloomGelSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_gel_intensity),
@@ -847,12 +932,26 @@ internal fun PorcelainGlossEffectInspector(
             if (!porcelainActive && hologramActive) 1 else 0
         )
     }
+    var prevPresetId by remember { mutableStateOf(activePresetId) }
+    var prevPorcelainActive by remember { mutableStateOf(porcelainActive) }
+    var prevHologramActive by remember { mutableStateOf(hologramActive) }
     LaunchedEffect(activePresetId, porcelainActive, hologramActive) {
+        val presetChanged = activePresetId != prevPresetId
+        val porcelainActivated = porcelainActive && !prevPorcelainActive
+        val hologramActivated = hologramActive && !prevHologramActive
+        prevPresetId = activePresetId
+        prevPorcelainActive = porcelainActive
+        prevHologramActive = hologramActive
+
         val currentTabActive = if (glossSubTab == 0) porcelainActive else hologramActive
         if (!currentTabActive) {
             when {
-                porcelainActive -> glossSubTab = 0
-                hologramActive -> glossSubTab = 1
+                presetChanged -> when {
+                    porcelainActive -> glossSubTab = 0
+                    hologramActive -> glossSubTab = 1
+                }
+                porcelainActivated -> glossSubTab = 0
+                hologramActivated -> glossSubTab = 1
             }
         }
     }
@@ -875,7 +974,7 @@ internal fun PorcelainGlossEffectInspector(
     ) { tab ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (tab == 0) {
                 PorcelainSubInspector(params = params, viewModel = viewModel, hostView = hostView)
@@ -930,7 +1029,7 @@ private fun PorcelainSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_porcelain_intensity),
@@ -1023,7 +1122,7 @@ private fun HologramSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_hologram_intensity),
@@ -1077,12 +1176,26 @@ internal fun StarburstEffectInspector(
             if (!classicActive && diffActive) 1 else 0
         )
     }
+    var prevPresetId by remember { mutableStateOf(activePresetId) }
+    var prevClassicActive by remember { mutableStateOf(classicActive) }
+    var prevDiffActive by remember { mutableStateOf(diffActive) }
     LaunchedEffect(activePresetId, classicActive, diffActive) {
+        val presetChanged = activePresetId != prevPresetId
+        val classicActivated = classicActive && !prevClassicActive
+        val diffActivated = diffActive && !prevDiffActive
+        prevPresetId = activePresetId
+        prevClassicActive = classicActive
+        prevDiffActive = diffActive
+
         val currentTabActive = if (starburstSubTab == 0) classicActive else diffActive
         if (!currentTabActive) {
             when {
-                classicActive -> starburstSubTab = 0
-                diffActive -> starburstSubTab = 1
+                presetChanged -> when {
+                    classicActive -> starburstSubTab = 0
+                    diffActive -> starburstSubTab = 1
+                }
+                classicActivated -> starburstSubTab = 0
+                diffActivated -> starburstSubTab = 1
             }
         }
     }
@@ -1105,7 +1218,7 @@ internal fun StarburstEffectInspector(
     ) { tab ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (tab == 0) {
                 StarburstClassicSubInspector(params = params, viewModel = viewModel, hostView = hostView)
@@ -1176,7 +1289,7 @@ private fun StarburstClassicSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_fx_starburst),
@@ -1294,7 +1407,7 @@ private fun StarburstDiffractionSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_star_diff_intensity),

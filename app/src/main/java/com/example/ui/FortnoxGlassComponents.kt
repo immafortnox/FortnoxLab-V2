@@ -233,20 +233,20 @@ internal enum class EffectCluster(
 internal object FortnoxGlassMetrics {
     val compactHeight: Boolean
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
-    val IconButtonSize: Dp @Composable get() = if (compactHeight) 32.dp else 36.dp
+    val IconButtonSize: Dp @Composable get() = if (compactHeight) 30.dp else 32.dp
     val ChipHeight: Dp
-        @Composable get() = maxOf(if (compactHeight) 30.dp else 34.dp, with(LocalDensity.current) { 16.sp.toDp() } + 10.dp)
-    val StripHeight: Dp @Composable get() = ChipHeight + 6.dp
-    val StripHorizontalPadding: Dp = 16.dp
-    val ContentHorizontalPadding: Dp = 16.dp
-    val ChipSpacing: Dp = 8.dp
-    val SectionSpacing: Dp = 12.dp
-    val PanelCorner: Dp = 28.dp
-    val DockHeight: Dp @Composable get() = if (compactHeight) 56.dp else 64.dp
-    val TopBarHeight: Dp @Composable get() = if (compactHeight) 48.dp else 56.dp
-    val OrbSize: Dp @Composable get() = if (compactHeight) 38.dp else 44.dp
-    val ToolCardCorner: Dp = 16.dp
-    val PresetCardCorner: Dp = 12.dp
+        @Composable get() = maxOf(if (compactHeight) 28.dp else 30.dp, with(LocalDensity.current) { 14.sp.toDp() } + 8.dp)
+    val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
+    val StripHorizontalPadding: Dp = 14.dp
+    val ContentHorizontalPadding: Dp = 14.dp
+    val ChipSpacing: Dp = 6.dp
+    val SectionSpacing: Dp = 8.dp
+    val PanelCorner: Dp = 26.dp
+    val DockHeight: Dp @Composable get() = if (compactHeight) 48.dp else 56.dp
+    val TopBarHeight: Dp @Composable get() = if (compactHeight) 46.dp else 52.dp
+    val OrbSize: Dp @Composable get() = if (compactHeight) 38.dp else 42.dp
+    val ToolCardCorner: Dp = 14.dp
+    val PresetCardCorner: Dp = 11.dp
 }
 
 internal object FortnoxMotion {
@@ -1009,38 +1009,39 @@ internal fun LiquidGlassSwatchChip(
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        val swatchShape = remember { RoundedCornerShape(3.5.dp) }
         Box(
             modifier = Modifier
-                .size(9.5.dp)
+                .size(11.dp)
                 .graphicsLayer {
                     val s = swatchScale.value
                     scaleX = s
                     scaleY = s
                 }
-                .clip(CircleShape)
+                .clip(swatchShape)
                 .then(
                     if (swatchBrush != null) {
-                        Modifier.background(swatchBrush, CircleShape)
+                        Modifier.background(swatchBrush, swatchShape)
                     } else {
-                        Modifier.background(swatchColor, CircleShape)
+                        Modifier.background(swatchColor, swatchShape)
                     }
                 )
                 .border(
-                    width = 0.5.dp,
-                    color = Color.White.copy(alpha = if (isSelected) 0.55f else 0.22f),
-                    shape = CircleShape
+                    width = 0.6.dp,
+                    color = Color.White.copy(alpha = if (isSelected) 0.65f else 0.28f),
+                    shape = swatchShape
                 )
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
             color = textColor,
@@ -1087,11 +1088,11 @@ internal fun LiquidGlassSegmentedRow(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp)
+                    .height(if (FortnoxGlassMetrics.compactHeight) 30.dp else 33.dp)
                     .clip(CircleShape)
                     .background(GlassTroughBg)
                     .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                    .padding(4.dp)
+                    .padding(3.dp)
             ) {
                 val segWidth = maxWidth / tabs.size
                 val indicatorOffset by animateDpAsState(

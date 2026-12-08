@@ -13,8 +13,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,14 +82,14 @@ internal fun ColumnScope.VintageOpticsEffectInspector(
         ordinalOf = { it.ordinal },
         modifier = Modifier
             .fillMaxWidth()
-            .weight(1f)
+            .weight(1f, fill = false)
     ) { optic ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(opticScroll)
-                .padding(bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             VintageOpticModeSlider(
                 mode = optic,
@@ -129,14 +131,14 @@ internal fun ColumnScope.LabPrintEffectInspector(
         ordinalOf = { it.ordinal },
         modifier = Modifier
             .fillMaxWidth()
-            .weight(1f)
+            .weight(1f, fill = false)
     ) { printMode ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(printScroll)
-                .padding(bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             VintageOpticModeSlider(
                 mode = printMode,
@@ -750,14 +752,24 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.DREAMCORE_PRISM -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HorizontalGlassStrip(stripTestTag = "dreamcore_aura_style_strip") {
                 val activeStyle = DreamcoreAuraStyle.fromCode(params.dreamcoreAuraStyle)
                 DreamcoreAuraStyle.entries.forEach { style ->
+                    val styleBrush = remember(style) {
+                        Brush.linearGradient(
+                            listOfNotNull(
+                                Color(style.swatchHex),
+                                Color(style.swatchHexB),
+                                style.swatchHexC?.let { Color(it) }
+                            )
+                        )
+                    }
                     LiquidGlassSwatchChip(
                         label = style.label,
                         swatchColor = Color(style.swatchHex),
+                        swatchBrush = styleBrush,
                         isSelected = params.dreamcoreAuraIntensity > 0.01f && activeStyle == style,
                         testTag = "dreamcore_aura_style_${style.name.lowercase(Locale.US)}",
                         onClick = {
@@ -769,7 +781,7 @@ private fun PrismOpticModeSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_dreamcore_prism),
@@ -874,13 +886,22 @@ private fun LabPrintPrimarySliders(
         }
         VintageOpticMode.ZINE_COPY -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HorizontalGlassStrip(stripTestTag = "zine_color_mode_strip") {
                 ZineColorMode.entries.forEach { zineMode ->
+                    val zineBrush = remember(zineMode) {
+                        Brush.linearGradient(
+                            listOf(
+                                Color(zineMode.swatchHex),
+                                Color(zineMode.paperSwatchHex)
+                            )
+                        )
+                    }
                     LiquidGlassSwatchChip(
                         label = zineMode.label,
                         swatchColor = Color(zineMode.swatchHex),
+                        swatchBrush = zineBrush,
                         isSelected = params.zineCopyPrint > 0.01f && params.zineColorMode == zineMode,
                         testTag = "zine_color_mode_${zineMode.name.lowercase(Locale.US)}",
                         onClick = {
@@ -892,7 +913,7 @@ private fun LabPrintPrimarySliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_print_intensity),
@@ -946,15 +967,24 @@ private fun LabPrintPrimarySliders(
             val activeCoronaStyle = EdgeCoronaStyle.fromCode(params.edgeGlowStyle)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 HorizontalGlassStrip {
                     EdgeCoronaStyle.entries.forEach { style ->
                         val isStyleSelected = params.edgeGlowIntensity > 0.01f && activeCoronaStyle == style &&
                             (params.edgeGlowStyle != 0 || style == EdgeCoronaStyle.PHOSPHOR)
+                        val coronaBrush = remember(style) {
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(style.swatchHex),
+                                    Color(style.swatchHexB)
+                                )
+                            )
+                        }
                         LiquidGlassSwatchChip(
                             label = style.label,
                             swatchColor = Color(style.swatchHex),
+                            swatchBrush = coronaBrush,
                             isSelected = isStyleSelected,
                             testTag = "edge_corona_style_${style.name.lowercase(Locale.US)}",
                             onClick = {
@@ -997,14 +1027,23 @@ private fun LabPrintProcessSliders(
     when (mode) {
         VintageOpticMode.RETRO_PIXEL -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HorizontalGlassStrip(stripTestTag = "retro_pixel_palette_strip") {
                 val activePalette = RetroPixelPalette.fromCode(params.retroPixelPalette)
                 RetroPixelPalette.entries.forEach { pal ->
+                    val palBrush = remember(pal) {
+                        Brush.linearGradient(
+                            listOf(
+                                Color(pal.swatchHexA),
+                                Color(pal.swatchHexB)
+                            )
+                        )
+                    }
                     LiquidGlassSwatchChip(
                         label = pal.label,
                         swatchColor = Color(pal.swatchHex),
+                        swatchBrush = palBrush,
                         isSelected = params.retroPixelIntensity > 0.01f && activePalette == pal,
                         testTag = "retro_pixel_palette_${pal.name.lowercase(Locale.US)}",
                         onClick = {
@@ -1016,7 +1055,7 @@ private fun LabPrintProcessSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_retro_pixel_intensity),
@@ -1055,14 +1094,23 @@ private fun LabPrintProcessSliders(
         }
         VintageOpticMode.CRT_MONITOR -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HorizontalGlassStrip(stripTestTag = "crt_monitor_style_strip") {
                 val activeStyle = CrtMonitorStyle.fromCode(params.crtStyle)
                 CrtMonitorStyle.entries.forEach { style ->
+                    val styleBrush = remember(style) {
+                        Brush.linearGradient(
+                            listOf(
+                                Color(style.swatchHexA),
+                                Color(style.swatchHexB)
+                            )
+                        )
+                    }
                     LiquidGlassSwatchChip(
                         label = style.label,
                         swatchColor = Color(style.swatchHex),
+                        swatchBrush = styleBrush,
                         isSelected = params.crtIntensity > 0.01f && activeStyle == style,
                         testTag = "crt_monitor_style_${style.name.lowercase(Locale.US)}",
                         onClick = {
@@ -1074,7 +1122,7 @@ private fun LabPrintProcessSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_crt_intensity),
@@ -1113,14 +1161,23 @@ private fun LabPrintProcessSliders(
         }
         VintageOpticMode.Y2K_LCD -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HorizontalGlassStrip(stripTestTag = "y2k_lcd_style_strip") {
                 val activeStyle = Y2kLcdStyle.fromCode(params.y2kLcdStyle)
                 Y2kLcdStyle.entries.forEach { style ->
+                    val styleBrush = remember(style) {
+                        Brush.linearGradient(
+                            listOf(
+                                Color(style.swatchHexA),
+                                Color(style.swatchHexB)
+                            )
+                        )
+                    }
                     LiquidGlassSwatchChip(
                         label = style.label,
                         swatchColor = Color(style.swatchHex),
+                        swatchBrush = styleBrush,
                         isSelected = params.y2kLcdIntensity > 0.01f && activeStyle == style,
                         testTag = "y2k_lcd_style_${style.name.lowercase(Locale.US)}",
                         onClick = {
@@ -1132,7 +1189,7 @@ private fun LabPrintProcessSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_y2k_lcd_intensity),

@@ -7,8 +7,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import android.app.Activity
-import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
@@ -51,6 +51,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -161,9 +162,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -189,6 +187,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -520,18 +519,18 @@ fun FortnoxScreen(
         val sideBySide = maxWidth >= 560.dp && maxWidth > maxHeight
         val isExpandedPanel = panelDetent == LiquidPanelDetent.EXPANDED ||
             (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS)
-        val sheetOverhead = if (maxHeight < 600.dp) 220.dp else 284.dp
+        val sheetOverhead = if (maxHeight < 600.dp) 186.dp else 252.dp
         val maxContentForViewport = (maxHeight - sheetOverhead).coerceAtLeast(180.dp)
         val compactTargetHeight = when {
-            maxHeight < 600.dp && uiState.activeTab == LabControlTab.FILTERS -> 232.dp
-            maxHeight < 600.dp -> (maxHeight * 0.42f).coerceIn(210.dp, 260.dp)
-            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.41f).coerceIn(320.dp, 352.dp)
-            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.36f).coerceIn(298.dp, 322.dp)
-            else -> (maxHeight * 0.36f).coerceIn(280.dp, 326.dp)
+            maxHeight < 600.dp && uiState.activeTab == LabControlTab.FILTERS -> 260.dp
+            maxHeight < 600.dp -> (maxHeight * 0.40f).coerceIn(196.dp, 240.dp)
+            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.36f).coerceIn(268.dp, 304.dp)
+            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.31f).coerceIn(246.dp, 276.dp)
+            else -> (maxHeight * 0.32f).coerceIn(244.dp, 276.dp)
         }.coerceAtMost(maxContentForViewport)
         val portraitDeckHeight by animateDpAsState(
             targetValue = if (isExpandedPanel) {
-                (maxHeight * 0.54f).coerceAtMost(480.dp).coerceAtMost(maxContentForViewport + 60.dp)
+                (maxHeight * 0.56f).coerceAtMost(500.dp).coerceAtMost(maxContentForViewport + 68.dp)
             } else {
                 compactTargetHeight
             },
@@ -569,13 +568,13 @@ fun FortnoxScreen(
         val isCompactViewport = maxHeight < 600.dp
         val emptyTopClearance = when {
             sideBySide -> 56.dp
-            isCompactViewport -> 54.dp
-            else -> 68.dp
+            isCompactViewport -> if (panelDetent == LiquidPanelDetent.COLLAPSED) 54.dp else 88.dp
+            else -> if (panelDetent == LiquidPanelDetent.COLLAPSED) 68.dp else 108.dp
         }
         val emptyBottomClearance = when {
             sideBySide -> 8.dp
             panelDetent == LiquidPanelDetent.COLLAPSED -> if (isCompactViewport) 114.dp else 136.dp
-            else -> portraitDeckHeight + (if (isCompactViewport) 118.dp else 168.dp)
+            else -> portraitDeckHeight + (if (isCompactViewport) 108.dp else 140.dp)
         }
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
@@ -722,6 +721,7 @@ fun FortnoxScreen(
                         },
                         onImportCubeLut = launchImportCubeLut,
                         onExportCubeLut = launchExportCubeLut,
+                        hugContent = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -793,9 +793,9 @@ fun FortnoxScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = if (isCompactViewport) 4.dp else 16.dp),
+                    .padding(bottom = if (isCompactViewport) 4.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 10.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 8.dp)
             ) {
                 ViewportStatusBannerPill(
                     uiState = uiState,
@@ -1819,28 +1819,40 @@ private fun CollapsedCanvasLiquidHudRow(
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
+                    .tactileGlassPress(interactionSource = compareInteraction, pressedScale = 0.91f)
                     .size(FortnoxGlassMetrics.OrbSize)
                     .liquidGlassSurface(shape = CircleShape, isElevated = true, isSelected = isComparing)
                     .testTag("compare_original_button")
                     .pointerInput(Unit) {
+                        var holdStarted = false
                         detectTapGestures(
-                            onTap = { onToggleCompare() },
+                            onTap = {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                onToggleCompare()
+                            },
                             onLongPress = {
+                                holdStarted = true
                                 FortnoxHaptics.zeroDetent(hostView)
                                 onHoldCompareChanged(true)
                             },
-                            onPress = {
-                                val released = tryAwaitRelease()
-                                if (released) onHoldCompareChanged(false)
+                            onPress = { pressOffset ->
+                                holdStarted = false
+                                val press = PressInteraction.Press(pressOffset)
+                                compareInteraction.tryEmit(press)
+                                val released = try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    if (holdStarted) {
+                                        holdStarted = false
+                                        onHoldCompareChanged(false)
+                                    }
+                                }
+                                compareInteraction.tryEmit(
+                                    if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press)
+                                )
                             }
                         )
-                    }
-                    .clickable(
-                        interactionSource = compareInteraction,
-                        indication = LocalIndication.current,
-                        enabled = false,
-                        onClick = {}
-                    ),
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1990,7 +2002,8 @@ private fun StudioFloatingLiquidSheet(
     onOpenArchive: () -> Unit,
     onImportCubeLut: () -> Unit,
     onExportCubeLut: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hugContent: Boolean = true
 ) {
     val sheetShape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner)
     val localContext = LocalContext.current
@@ -2053,8 +2066,8 @@ private fun StudioFloatingLiquidSheet(
         modifier = modifier
             .liquidGlassSurface(shape = sheetShape)
             .padding(
-                top = if (compactSheet) 4.dp else 6.dp,
-                bottom = if (compactSheet) 6.dp else 10.dp
+                top = if (compactSheet) 3.dp else 5.dp,
+                bottom = if (compactSheet) 4.dp else 6.dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -2062,7 +2075,7 @@ private fun StudioFloatingLiquidSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (compactSheet) 10.dp else 14.dp)
+                .height(if (compactSheet) 10.dp else 13.dp)
                 .pointerInput(detent) {
                     detectVerticalDragGestures(
                         onDragStart = { cumulativeDrag = 0f },
@@ -2070,11 +2083,14 @@ private fun StudioFloatingLiquidSheet(
                             change.consume()
                             cumulativeDrag += dragAmount
                         },
+                        onDragCancel = { cumulativeDrag = 0f },
                         onDragEnd = {
-                            if (cumulativeDrag < -44f) {
+                            val totalDrag = cumulativeDrag
+                            cumulativeDrag = 0f
+                            if (totalDrag < -44f) {
                                 FortnoxHaptics.apertureDetent(hostView)
                                 onDetentChange(LiquidPanelDetent.EXPANDED)
-                            } else if (cumulativeDrag > 44f) {
+                            } else if (totalDrag > 44f) {
                                 FortnoxHaptics.apertureDetent(hostView)
                                 onDetentChange(
                                     if (detent == LiquidPanelDetent.EXPANDED) {
@@ -2132,13 +2148,15 @@ private fun StudioFloatingLiquidSheet(
                     color = TextPrimary,
                     maxLines = 1
                 )
-                if (uiState.activeTab == LabControlTab.FILTERS && isPresetsCatalogExpanded) {
+                if (uiState.activeTab == LabControlTab.FILTERS) {
                     LiquidGlassChip(
-                        label = "Свернуть",
-                        isSelected = false,
-                        isActive = true,
+                        label = if (isPresetsCatalogExpanded) "Лента" else "Каталог",
+                        isSelected = isPresetsCatalogExpanded,
+                        isActive = !isPresetsCatalogExpanded,
                         showActiveDot = false,
+                        icon = if (isPresetsCatalogExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.GridView,
                         horizontalPadding = 9.dp,
+                        testTag = "toggle_catalog_header_button",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)
                             onTogglePresetsCatalogExpanded()
@@ -2236,7 +2254,55 @@ private fun StudioFloatingLiquidSheet(
                             }
                         )
                     }
-                    LabControlTab.FILTERS -> Unit
+                    LabControlTab.FILTERS -> {
+                        val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
+                            uiState.activeFilterId != "bypass_raw" ||
+                            abs(uiState.params.pushProcess) > 0.01f
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Предыдущий фильтр",
+                            isActive = false,
+                            testTag = "quick_prev_preset_button",
+                            onClick = {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                viewModel.stepActivePreset(-1)
+                                presetStepCounter++
+                            }
+                        )
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Следующий фильтр",
+                            isActive = false,
+                            testTag = "quick_next_preset_button",
+                            onClick = {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                viewModel.stepActivePreset(1)
+                                presetStepCounter++
+                            }
+                        )
+                        if (hasActiveFilter) {
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.BookmarkAdd,
+                                contentDescription = stringResource(R.string.action_save_preset),
+                                isActive = true,
+                                testTag = "quick_save_filter_button",
+                                onClick = {
+                                    FortnoxHaptics.shutterConfirm(hostView)
+                                    viewModel.quickSaveCurrentAsUserPreset(localContext)
+                                }
+                            )
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.RestartAlt,
+                                contentDescription = "Сбросить фильтр",
+                                isActive = true,
+                                testTag = "quick_reset_filter_button",
+                                onClick = {
+                                    FortnoxHaptics.heavyReset(hostView)
+                                    presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
+                                }
+                            )
+                        }
+                    }
                 }
                 LiquidGlassOrbButton(
                     icon = Icons.Rounded.MoreHoriz,
@@ -2252,23 +2318,30 @@ private fun StudioFloatingLiquidSheet(
             }
         }
 
+        val shouldExpandHeight = !hugContent || detent == LiquidPanelDetent.EXPANDED ||
+            (uiState.activeTab == LabControlTab.FILTERS && isPresetsCatalogExpanded)
         DirectionalGlassSubpanelTransition(
             targetKey = uiState.activeTab,
             ordinalOf = { it.ordinal },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(deckContentHeight)
-                .padding(top = if (compactSheet) 2.dp else 6.dp)
+            modifier = (
+                if (shouldExpandHeight) {
+                    Modifier.fillMaxWidth().height(deckContentHeight)
+                } else {
+                    Modifier.fillMaxWidth().heightIn(min = 84.dp, max = deckContentHeight)
+                }
+                ).padding(top = if (compactSheet) 2.dp else 4.dp)
         ) { tab ->
             if (tab == LabControlTab.EFFECTS) {
                 EffectsStudioSection(
                     uiState = uiState,
                     viewModel = viewModel,
                     hostView = hostView,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = if (shouldExpandHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
                 )
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = if (shouldExpandHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+                ) {
                     when (tab) {
                         LabControlTab.FILTERS -> {
                             val visibleFavCount = remember(uiState.favoritePresetIds, uiState.archivedPresetIds, uiState.userRecipes) {
@@ -2280,6 +2353,17 @@ private fun StudioFloatingLiquidSheet(
                             val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
                                 uiState.activeFilterId != "bypass_raw" ||
                                 abs(uiState.params.pushProcess) > 0.01f
+                            val visiblePresetsCount = remember(
+                                presets,
+                                uiState.userRecipes,
+                                uiState.selectedPresetCategory,
+                                uiState.selectedSpectrumSubTag,
+                                uiState.favoritePresetIds,
+                                uiState.archivedPresetIds,
+                                uiState.presetSearchQuery
+                            ) {
+                                viewModel.visiblePresetsFor(uiState).size
+                            }
                             PresetCategoryStrip(
                                 selectedCategory = uiState.selectedPresetCategory,
                                 favoritesCount = visibleFavCount,
@@ -2287,6 +2371,7 @@ private fun StudioFloatingLiquidSheet(
                                 archivedCount = uiState.archivedPresetIds.size,
                                 isSearchVisible = uiState.isPresetSearchVisible,
                                 searchQuery = uiState.presetSearchQuery,
+                                searchResultsCount = visiblePresetsCount,
                                 isCatalogExpanded = isPresetsCatalogExpanded,
                                 hasActiveFilter = hasActiveFilter,
                                 hostView = hostView,
@@ -2339,14 +2424,14 @@ private fun StudioFloatingLiquidSheet(
                             onLongPressPreset = { preset -> contextMenuPreset = preset },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f)
-                                .padding(top = if (FortnoxGlassMetrics.compactHeight) 3.dp else 8.dp)
+                                .weight(1f, fill = shouldExpandHeight)
+                                .padding(top = if (FortnoxGlassMetrics.compactHeight) 2.dp else 5.dp)
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp)
+                                .padding(top = 3.dp)
                                 .height(0.75.dp)
                                 .background(GridHairline.copy(alpha = 0.45f))
                         )
@@ -2361,10 +2446,10 @@ private fun StudioFloatingLiquidSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f)
+                                .weight(1f, fill = false)
                                 .verticalScroll(sheetScrollState)
-                                .padding(top = 8.dp, bottom = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(top = 5.dp, bottom = 3.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             when (tab) {
                                 LabControlTab.LIGHT -> LightControlSection(
@@ -2579,7 +2664,7 @@ private fun FilterApplyModeBar(
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
     val density = LocalDensity.current
-    val segmentHeight = if (compactH) 26.dp else 34.dp
+    val segmentHeight = if (compactH) 24.dp else 28.dp
     val segmentBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val selectedModeIndex = FilterApplyMode.entries.indexOf(applyMode).coerceAtLeast(0)
     val activeBounds = segmentBounds[selectedModeIndex]
@@ -2596,12 +2681,12 @@ private fun FilterApplyModeBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(segmentHeight + if (compactH) 4.dp else 6.dp)
+            .height(segmentHeight + 4.dp)
             .clip(CircleShape)
             .background(GlassTroughBg)
             .border(0.75.dp, Color.White.copy(alpha = 0.09f), CircleShape)
             .testTag("filter_apply_mode_toggle")
-            .padding(if (compactH) 2.dp else 3.dp),
+            .padding(2.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         if (activeBounds != null && pillWidthDp > 0.dp) {
@@ -2696,6 +2781,7 @@ private fun PresetCategoryStrip(
     archivedCount: Int,
     isSearchVisible: Boolean,
     searchQuery: String,
+    searchResultsCount: Int,
     isCatalogExpanded: Boolean,
     hasActiveFilter: Boolean,
     hostView: View,
@@ -2902,28 +2988,46 @@ private fun PresetCategoryStrip(
                     enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.6f, animationSpec = FortnoxMotion.pillSpring()),
                     exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.6f)
                 ) {
-                    val clearInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .testTag("clear_preset_search_button")
-                            .clickable(
-                                interactionSource = clearInteraction,
-                                indication = LocalIndication.current
-                            ) {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSearchQueryChange("")
-                            },
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Очистить поиск",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(13.dp)
+                        Text(
+                            text = "$searchResultsCount",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         )
+                        val clearInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .testTag("clear_preset_search_button")
+                                .clickable(
+                                    interactionSource = clearInteraction,
+                                    indication = LocalIndication.current
+                                ) {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onSearchQueryChange("")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Очистить поиск",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -3041,7 +3145,6 @@ private fun ColorQuickModeStrip(
 @Composable
 private fun PresetsGridSection(
     filteredPresets: List<FilmPreset>,
-    thumbBitmap: ImageBitmap?,
     selectedCategory: PresetCategory,
     searchQuery: String,
     activeItemId: String,
@@ -3063,11 +3166,17 @@ private fun PresetsGridSection(
     val headerCount = (if (headerSliders != null) 1 else 0) + (if (headerSpectrumStrip != null) 1 else 0)
 
     val gridState = rememberLazyGridState()
+    var prevGridActiveId by remember { mutableStateOf(activeItemId) }
+    var prevGridStepCounter by remember { mutableIntStateOf(presetStepCounter) }
     LaunchedEffect(selectedCategory, trimmedQuery, headerSpectrumStrip != null) {
         gridState.scrollToItem(0)
     }
-    LaunchedEffect(presetStepCounter) {
-        if (presetStepCounter > 0) {
+    LaunchedEffect(activeItemId, presetStepCounter) {
+        val activeChanged = activeItemId != prevGridActiveId
+        val stepped = presetStepCounter != prevGridStepCounter && presetStepCounter > 0
+        prevGridActiveId = activeItemId
+        prevGridStepCounter = presetStepCounter
+        if (activeChanged || stepped) {
             val itemIdx = filtered.indexOfFirst { it.id == activeItemId }
             if (itemIdx >= 0) {
                 gridState.animateScrollToItem(headerCount + itemIdx)
@@ -3076,7 +3185,7 @@ private fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+        columns = GridCells.Adaptive(minSize = 144.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
@@ -3224,7 +3333,6 @@ private fun PresetsGridSection(
                 val isFavorite = favoritePresetIds.contains(preset.id)
                 PresetGridCard(
                     preset = preset,
-                    thumbBitmap = thumbBitmap,
                     isSelected = isSelected,
                     isFavorite = isFavorite,
                     testTagPrefix = testTagPrefix,
@@ -3243,7 +3351,6 @@ private fun PresetsGridSection(
 @Composable
 private fun PresetGridCard(
     preset: FilmPreset,
-    thumbBitmap: ImageBitmap?,
     isSelected: Boolean,
     isFavorite: Boolean,
     testTagPrefix: String,
@@ -3253,8 +3360,7 @@ private fun PresetGridCard(
     onToggleFavorite: (String) -> Unit,
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
-    val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
-    val cardShape = remember { RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner) }
+    val cardShape = remember { RoundedCornerShape(13.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
         targetValue = if (isSelected) Color.White.copy(alpha = 0.22f) else GlassChipIdle.copy(alpha = 0.56f),
@@ -3262,23 +3368,20 @@ private fun PresetGridCard(
         label = "preset_card_bg"
     )
     val cardRimColor by animateColorAsState(
-        targetValue = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.12f),
+        targetValue = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.14f),
         animationSpec = tween(150),
         label = "preset_card_rim"
     )
-    val colorFilter = remember(preset.id) {
-        if (preset.id == "bypass_raw") null else ColorFilter.colorMatrix(buildPresetPreviewMatrix(preset))
-    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
-            .heightIn(min = 56.dp)
+            .heightIn(min = 54.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
-                width = if (isSelected) 1.25.dp else 0.75.dp,
+                width = if (isSelected) 1.35.dp else 0.75.dp,
                 brush = Brush.verticalGradient(
                     listOf(cardRimColor, cardRimColor.copy(alpha = cardRimColor.alpha * 0.35f))
                 ),
@@ -3301,36 +3404,15 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 6.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            .padding(start = 7.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 36.dp, height = 46.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(stockSwatch.copy(alpha = 0.26f))
-                .border(0.6.dp, Color.White.copy(alpha = if (isSelected) 0.45f else 0.14f), RoundedCornerShape(8.dp))
-        ) {
-            if (thumbBitmap != null) {
-                Image(
-                    bitmap = thumbBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = colorFilter,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(stockSwatch.copy(alpha = 0.48f), CarbonVoid)
-                            )
-                        )
-                )
-            }
-        }
+        PresetPalettePreviewTile(
+            preset = preset,
+            isSelected = isSelected,
+            shape = RoundedCornerShape(9.dp),
+            modifier = Modifier.size(40.dp)
+        )
         Spacer(modifier = Modifier.width(8.dp))
         Column(
             modifier = Modifier.weight(1f),
@@ -3355,7 +3437,7 @@ private fun PresetGridCard(
                     lineHeight = 14.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = TextSecondary,
+                color = if (isSelected) TextPrimary.copy(alpha = 0.78f) else TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -3363,7 +3445,7 @@ private fun PresetGridCard(
         if (preset.isUserRecipe) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
                     .testTag("rename_recipe_${preset.id}")
                     .clickable {
@@ -3383,7 +3465,7 @@ private fun PresetGridCard(
         if (preset.id != "bypass_raw") {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
                     .testTag("favorite_toggle_${preset.id}")
                     .clickable {
@@ -3396,63 +3478,21 @@ private fun PresetGridCard(
                     imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = stringResource(R.string.cd_toggle_favorite),
                     tint = if (isFavorite) TextPrimary else TextMuted,
-                    modifier = Modifier.size(14.5.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
     }
 }
 
-private fun buildPresetPreviewMatrix(preset: FilmPreset): ColorMatrix {
-    val p = preset.params
-    val sat = p.saturation.coerceIn(0f, 1.8f)
-    val c = (1f + p.contrast * 0.75f + p.devContrastBoost * 0.25f).coerceIn(0.6f, 1.6f)
-    val exp = (1f + p.exposure * 0.35f).coerceIn(0.65f, 1.45f)
-    val lift = p.brightness * 36f + p.fade * 38f
-    val warm = p.warmthShift * 0.14f
-    val tint = p.tintShift * 0.10f
-
-    val satMatrix = ColorMatrix().apply { setToSaturation(sat) }
-    val invSat = 1f - sat
-    val rw = 0.213f * invSat
-    val gw = 0.715f * invSat
-    val bw = 0.072f * invSat
-
-    val rScale = (c * exp * (1f + warm)).coerceIn(0.4f, 1.8f)
-    val gScale = (c * exp * (1f - tint * 0.5f)).coerceIn(0.4f, 1.8f)
-    val bScale = (c * exp * (1f - warm)).coerceIn(0.4f, 1.8f)
-
-    val shiftR = lift + p.shadowTintR * 90f + p.highlightTintR * 70f + (1f - c) * 127.5f * 0.5f
-    val shiftG = lift + p.shadowTintG * 90f + p.highlightTintG * 70f + (1f - c) * 127.5f * 0.5f
-    val shiftB = lift + p.shadowTintB * 90f + p.highlightTintB * 70f + (1f - c) * 127.5f * 0.5f
-
-    val m = satMatrix.values
-    m[0] = (rw + sat) * rScale
-    m[1] = gw * rScale
-    m[2] = bw * rScale
-    m[4] = shiftR
-
-    m[5] = rw * gScale
-    m[6] = (gw + sat) * gScale
-    m[7] = bw * gScale
-    m[9] = shiftG
-
-    m[10] = rw * bScale
-    m[11] = gw * bScale
-    m[12] = (bw + sat) * bScale
-    m[14] = shiftB
-
-    return ColorMatrix(m)
-}
-
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun PresetsCompactHorizontalStrip(
     filteredPresets: List<FilmPreset>,
-    thumbBitmap: ImageBitmap?,
     selectedCategory: PresetCategory,
     searchQuery: String,
     activeItemId: String,
+    activeFilterIntensity: Float,
     favoritePresetIds: Set<String>,
     presetStepCounter: Int,
     testTagPrefix: String,
@@ -3469,12 +3509,23 @@ private fun PresetsCompactHorizontalStrip(
     val listState = rememberLazyListState()
     val hasSpectrumHeader = spectrumSubTagHeader != null
     val headerCount = if (hasSpectrumHeader) 1 else 0
+    var prevStripActiveId by remember { mutableStateOf(activeItemId) }
+    var prevStripStepCounter by remember { mutableIntStateOf(presetStepCounter) }
 
     LaunchedEffect(selectedCategory, trimmedQuery, hasSpectrumHeader) {
-        listState.scrollToItem(0)
+        val activeIdx = filteredPresets.indexOfFirst { it.id == activeItemId }
+        if (activeIdx > 0 && trimmedQuery.isEmpty() && !hasSpectrumHeader) {
+            listState.scrollToItem((headerCount + activeIdx - 1).coerceAtLeast(0))
+        } else {
+            listState.scrollToItem(0)
+        }
     }
-    LaunchedEffect(presetStepCounter) {
-        if (presetStepCounter > 0) {
+    LaunchedEffect(activeItemId, presetStepCounter) {
+        val activeChanged = activeItemId != prevStripActiveId
+        val stepped = presetStepCounter != prevStripStepCounter && presetStepCounter > 0
+        prevStripActiveId = activeItemId
+        prevStripStepCounter = presetStepCounter
+        if (activeChanged || stepped) {
             val itemIdx = filteredPresets.indexOfFirst { it.id == activeItemId }
             if (itemIdx >= 0) {
                 listState.animateScrollToItem(headerCount + itemIdx)
@@ -3488,7 +3539,7 @@ private fun PresetsCompactHorizontalStrip(
             .fillMaxWidth()
             .testTag("presets_lazy_grid"),
         contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top
     ) {
         if (spectrumSubTagHeader != null) {
@@ -3504,7 +3555,7 @@ private fun PresetsCompactHorizontalStrip(
             item(key = "search_empty_state", contentType = "empty_state") {
                 Row(
                     modifier = Modifier
-                        .height(82.dp)
+                        .height(60.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(GlassChipIdle)
                         .testTag("search_empty_state")
@@ -3532,7 +3583,7 @@ private fun PresetsCompactHorizontalStrip(
             item(key = "favorites_empty_state", contentType = "empty_state") {
                 Row(
                     modifier = Modifier
-                        .height(82.dp)
+                        .height(60.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(GlassChipIdle)
                         .testTag("favorites_empty_state")
@@ -3558,7 +3609,7 @@ private fun PresetsCompactHorizontalStrip(
             item(key = "recipes_empty_state", contentType = "empty_state") {
                 Row(
                     modifier = Modifier
-                        .height(82.dp)
+                        .height(60.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(GlassChipIdle)
                         .testTag("recipes_empty_state")
@@ -3590,8 +3641,8 @@ private fun PresetsCompactHorizontalStrip(
                 val isFavorite = favoritePresetIds.contains(preset.id)
                 PresetCompactFilmCard(
                     preset = preset,
-                    thumbBitmap = thumbBitmap,
                     isSelected = isSelected,
+                    activeIntensity = activeFilterIntensity,
                     isFavorite = isFavorite,
                     testTagPrefix = testTagPrefix,
                     hostView = hostView,
@@ -3609,8 +3660,8 @@ private fun PresetsCompactHorizontalStrip(
 @Composable
 private fun PresetCompactFilmCard(
     preset: FilmPreset,
-    thumbBitmap: ImageBitmap?,
     isSelected: Boolean,
+    activeIntensity: Float,
     isFavorite: Boolean,
     testTagPrefix: String,
     hostView: View,
@@ -3620,30 +3671,39 @@ private fun PresetCompactFilmCard(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val thumbW = if (compactH) 54.dp else 62.dp
-    val thumbH = if (compactH) 38.dp else 74.dp
-    val thumbShape = remember { RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner) }
-    val stockSwatch = remember(preset.accentHex) { Color(preset.accentHex) }
+    val tileW = if (compactH) 62.dp else 72.dp
+    val tileH = if (compactH) 34.dp else 40.dp
+    val cardW = tileW + 8.dp
+    val cardShape = remember { RoundedCornerShape(13.dp) }
+    val thumbShape = remember { RoundedCornerShape(9.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
-    val rimColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
+    val cardBg by animateColorAsState(
+        targetValue = if (isSelected) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.055f),
         animationSpec = tween(150),
-        label = "compact_preset_rim"
+        label = "compact_preset_card_bg"
+    )
+    val cardRim by animateColorAsState(
+        targetValue = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.11f),
+        animationSpec = tween(150),
+        label = "compact_preset_card_rim"
     )
     val labelColor by animateColorAsState(
         targetValue = if (isSelected) TextPrimary else TextSecondary,
         animationSpec = tween(150),
         label = "compact_preset_label"
     )
-    val colorFilter = remember(preset.id) {
-        if (preset.id == "bypass_raw") null else ColorFilter.colorMatrix(buildPresetPreviewMatrix(preset))
-    }
 
     Column(
         modifier = Modifier
-            .width(thumbW + 4.dp)
+            .width(cardW)
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.95f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(cardShape)
+            .background(cardBg)
+            .border(
+                width = if (isSelected) 1.15.dp else 0.65.dp,
+                color = cardRim,
+                shape = cardShape
+            )
             .testTag("${testTagPrefix}_${preset.id}")
             .combinedClickable(
                 interactionSource = cardInteraction,
@@ -3661,48 +3721,23 @@ private fun PresetCompactFilmCard(
                     null
                 }
             )
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = thumbW, height = thumbH)
-                .clip(thumbShape)
-                .background(stockSwatch.copy(alpha = 0.24f))
-                .border(
-                    width = if (isSelected) 1.75.dp else 0.75.dp,
-                    color = rimColor,
-                    shape = thumbShape
-                )
+        PresetPalettePreviewTile(
+            preset = preset,
+            isSelected = isSelected,
+            shape = thumbShape,
+            modifier = Modifier.size(width = tileW, height = tileH)
         ) {
-            if (thumbBitmap != null) {
-                Image(
-                    bitmap = thumbBitmap,
-                    contentDescription = preset.name,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = colorFilter,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(stockSwatch.copy(alpha = 0.48f), CarbonVoid)
-                            )
-                        )
-                )
-            }
-
             if (preset.isUserRecipe) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(3.dp)
-                        .size(18.dp)
+                        .padding(2.5.dp)
+                        .size(17.dp)
                         .clip(CircleShape)
-                        .background(CarbonVoid.copy(alpha = 0.65f))
+                        .background(CarbonVoid.copy(alpha = 0.68f))
                         .testTag("rename_recipe_${preset.id}")
                         .clickable {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -3714,7 +3749,7 @@ private fun PresetCompactFilmCard(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Изменить пресет",
                         tint = TextPrimary,
-                        modifier = Modifier.size(11.dp)
+                        modifier = Modifier.size(10.dp)
                     )
                 }
             }
@@ -3723,12 +3758,12 @@ private fun PresetCompactFilmCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(3.dp)
-                        .size(18.dp)
+                        .padding(2.5.dp)
+                        .size(17.dp)
                         .clip(CircleShape)
                         .then(
                             if (isFavorite || isSelected) {
-                                Modifier.background(CarbonVoid.copy(alpha = 0.55f))
+                                Modifier.background(CarbonVoid.copy(alpha = 0.58f))
                             } else {
                                 Modifier
                             }
@@ -3744,42 +3779,74 @@ private fun PresetCompactFilmCard(
                         Icon(
                             imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                             contentDescription = stringResource(R.string.cd_toggle_favorite),
-                            tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.size(11.dp)
+                            tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.size(10.dp)
                         )
                     }
                 }
             }
+
+            if (isSelected && preset.id != "bypass_raw") {
+                Text(
+                    text = "${(activeIntensity * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.5.sp,
+                        lineHeight = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    color = TextPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(2.5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(CarbonVoid.copy(alpha = 0.72f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(if (compactH) 2.dp else 4.dp))
+        Spacer(modifier = Modifier.height(if (compactH) 3.dp else 4.dp))
 
         Text(
             text = preset.name,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 fontSize = if (compactH) 10.sp else 11.sp,
-                lineHeight = if (compactH) 11.sp else 13.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                lineHeight = if (compactH) 12.5.sp else 13.5.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
+                )
             ),
             color = labelColor,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 1.dp)
         )
         Text(
             text = preset.subtitle,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = if (compactH) 8.5.sp else 9.sp,
-                lineHeight = if (compactH) 10.sp else 11.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                lineHeight = if (compactH) 10.5.sp else 11.5.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
+                )
             ),
-            color = TextMuted,
+            color = if (isSelected) TextSecondary else TextMuted,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 1.dp)
         )
     }
 }
@@ -3815,42 +3882,25 @@ private fun FiltersControlSection(
         viewModel.visiblePresetsFor(uiState)
     }
 
-    val thumbBitmap: ImageBitmap? = remember(uiState.bitmap) {
-        val src = uiState.bitmap
-        if (src == null || src.isRecycled) {
-            null
-        } else {
-            val maxSide = 128
-            val scale = minOf(
-                maxSide.toFloat() / src.width.coerceAtLeast(1),
-                maxSide.toFloat() / src.height.coerceAtLeast(1),
-                1f
-            )
-            val tw = (src.width * scale).roundToInt().coerceAtLeast(1)
-            val th = (src.height * scale).roundToInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(src, tw, th, true).asImageBitmap()
-        }
-    }
-
     if (!isCatalogExpanded) {
         val compactScroll = rememberScrollState()
         Column(
-            modifier = modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 6.dp)
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (compactH) 3.dp else 5.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .verticalScroll(compactScroll),
-                verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 8.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compactH) 3.dp else 5.dp)
             ) {
                 PresetsCompactHorizontalStrip(
                     filteredPresets = visiblePresets,
-                    thumbBitmap = thumbBitmap,
                     selectedCategory = uiState.selectedPresetCategory,
                     searchQuery = uiState.presetSearchQuery,
                     activeItemId = activeFilmId,
+                    activeFilterIntensity = uiState.params.filterIntensity,
                     favoritePresetIds = uiState.favoritePresetIds,
                     presetStepCounter = presetStepCounter,
                     testTagPrefix = "filter",
@@ -3908,75 +3958,40 @@ private fun FiltersControlSection(
                 )
 
                 if (!uiState.isPresetSearchVisible) {
-                    if (compactH) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                StudioParameterSlider(
-                                    label = stringResource(R.string.param_filter_intensity),
-                                    value = uiState.params.filterIntensity,
-                                    defaultValue = 1.0f,
-                                    valueRange = 0.00f..1.25f,
-                                    formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                                    accentColor = StudioAccent,
-                                    testTag = "slider_filter_intensity",
-                                    hostView = hostView,
-                                    valueWidth = 38.dp,
-                                    onValueChange = viewModel::updateFilterIntensity
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f)) {
-                                StudioParameterSlider(
-                                    label = stringResource(R.string.param_fx_push_process),
-                                    value = uiState.params.pushProcess,
-                                    defaultValue = 0.0f,
-                                    valueRange = -1.00f..2.00f,
-                                    formattedValue = String.format(Locale.US, "%+.1f", uiState.params.pushProcess),
-                                    accentColor = StudioAccent,
-                                    testTag = "slider_filter_push_pull",
-                                    hostView = hostView,
-                                    valueWidth = 36.dp,
-                                    onValueChange = viewModel::updatePushProcess
-                                )
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            StudioParameterSlider(
-                                label = stringResource(R.string.param_filter_intensity),
-                                value = uiState.params.filterIntensity,
-                                defaultValue = 1.0f,
-                                valueRange = 0.00f..1.25f,
-                                formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                                accentColor = StudioAccent,
-                                testTag = "slider_filter_intensity",
-                                hostView = hostView,
-                                valueWidth = 46.dp,
-                                onValueChange = viewModel::updateFilterIntensity
-                            )
-                            StudioParameterSlider(
-                                label = stringResource(R.string.param_fx_push_process),
-                                value = uiState.params.pushProcess,
-                                defaultValue = 0.0f,
-                                valueRange = -1.00f..2.00f,
-                                formattedValue = String.format(Locale.US, "%+.1f ступ.", uiState.params.pushProcess),
-                                accentColor = StudioAccent,
-                                testTag = "slider_filter_push_pull",
-                                hostView = hostView,
-                                valueWidth = 56.dp,
-                                onValueChange = viewModel::updatePushProcess
-                            )
-                        }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 4.dp)
+                    ) {
+                        StudioParameterSlider(
+                            label = stringResource(R.string.param_filter_intensity),
+                            value = uiState.params.filterIntensity,
+                            defaultValue = 1.0f,
+                            valueRange = 0.00f..1.25f,
+                            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
+                            accentColor = StudioAccent,
+                            testTag = "slider_filter_intensity",
+                            hostView = hostView,
+                            valueWidth = if (compactH) 42.dp else 46.dp,
+                            onValueChange = viewModel::updateFilterIntensity
+                        )
+                        StudioParameterSlider(
+                            label = stringResource(R.string.param_fx_push_process),
+                            value = uiState.params.pushProcess,
+                            defaultValue = 0.0f,
+                            valueRange = -1.00f..2.00f,
+                            formattedValue = if (compactH) {
+                                String.format(Locale.US, "%+.1f", uiState.params.pushProcess)
+                            } else {
+                                String.format(Locale.US, "%+.1f ступ.", uiState.params.pushProcess)
+                            },
+                            accentColor = StudioAccent,
+                            testTag = "slider_filter_push_pull",
+                            hostView = hostView,
+                            valueWidth = if (compactH) 42.dp else 56.dp,
+                            onValueChange = viewModel::updatePushProcess
+                        )
                     }
                 }
             }
@@ -3997,7 +4012,6 @@ private fun FiltersControlSection(
         ) {
             PresetsGridSection(
                 filteredPresets = visiblePresets,
-                thumbBitmap = thumbBitmap,
                 selectedCategory = uiState.selectedPresetCategory,
                 searchQuery = uiState.presetSearchQuery,
                 activeItemId = activeFilmId,
@@ -4113,7 +4127,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_exposure),
@@ -4192,7 +4206,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_sharpness),
@@ -4334,7 +4348,7 @@ private fun ColorControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_warmth),
@@ -4474,7 +4488,7 @@ private fun HslMatrixStudioEditor(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hsl_matrix_editor"),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // 6 Color Channel Chips — full-bleed horizontal scroll with dynamic edge fade
         HorizontalGlassStrip {
@@ -4500,7 +4514,7 @@ private fun HslMatrixStudioEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             StudioParameterSlider(
                 label = "Оттенок",
@@ -4620,7 +4634,7 @@ private fun SplitToningStudioEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             StudioParameterSlider(
                 label = "Тени: Циан ↔ Красный",
@@ -4726,7 +4740,7 @@ private fun SpectralCrossStudioEditor(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("spectral_cross_editor"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         HorizontalGlassStrip(modifier = Modifier.testTag("spectral_cross_pairs")) {
             pairs.forEach { pair ->
@@ -4762,7 +4776,7 @@ private fun SpectralCrossStudioEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_spectral_cross_intensity),
@@ -4935,7 +4949,7 @@ private fun CurvesInteractiveEditor(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         // Top row: full-bleed Channel selector (RGB, R, G, B) + Quick Curve Presets
         HorizontalGlassStrip {
@@ -4992,7 +5006,7 @@ private fun CurvesInteractiveEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                .height(146.dp)
+                .height(122.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(GlassTroughBg)
                 .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
@@ -5347,7 +5361,7 @@ private fun GeometryControlSection(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // 1. Закреплённый переключатель режимов: Горизонт | Верт. | Гориз. | Рамка
         LiquidGlassSegmentedRow(
@@ -5562,6 +5576,7 @@ internal fun StudioParameterSlider(
     var wasAtBoundary by remember(testTag, label) { mutableStateOf(false) }
     var lastTrackTapUpMs by remember(testTag, label) { mutableLongStateOf(0L) }
     var lastTrackTapPos by remember(testTag, label) { mutableStateOf(Offset.Zero) }
+    var lastResetUptimeMs by remember(testTag, label) { mutableLongStateOf(0L) }
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentDefaultValue by rememberUpdatedState(safeDefault)
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.01f)
@@ -5569,6 +5584,7 @@ internal fun StudioParameterSlider(
     val isBipolar = valueRange.start < 0f && valueRange.endInclusive > 0f
 
     val resetToDefault: () -> Unit = {
+        lastResetUptimeMs = SystemClock.uptimeMillis()
         FortnoxHaptics.zeroDetent(hostView)
         lastHapticTick = currentDefaultValue
         wasAtBoundary = false
@@ -5599,7 +5615,7 @@ internal fun StudioParameterSlider(
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
         Box(
             modifier = trackModifier
-                .height(if (compact) 24.dp else 36.dp)
+                .height(if (compact) 22.dp else 28.dp)
                 .pointerInput(testTag, label) {
                     val slopPx = viewConfiguration.touchSlop
                     val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
@@ -5608,6 +5624,15 @@ internal fun StudioParameterSlider(
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val downPos = down.position
                         val downTime = down.uptimeMillis
+                        val dtFromPrevUp = downTime - lastTrackTapUpMs
+                        val prevDx = downPos.x - lastTrackTapPos.x
+                        val prevDy = downPos.y - lastTrackTapPos.y
+                        val isSecondDoubleTap = lastTrackTapUpMs > 0L &&
+                            dtFromPrevUp in 1L..doubleTapTimeoutMs &&
+                            (prevDx * prevDx + prevDy * prevDy) <= maxDoubleTapDistPx * maxDoubleTapDistPx
+                        if (isSecondDoubleTap) {
+                            down.consume()
+                        }
                         var maxMoveSq = 0f
                         var upPos = downPos
                         var upTime = downTime
@@ -5615,6 +5640,9 @@ internal fun StudioParameterSlider(
                         while (true) {
                             val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (isSecondDoubleTap) {
+                                change.consume()
+                            }
                             val dx = change.position.x - downPos.x
                             val dy = change.position.y - downPos.y
                             val distSq = dx * dx + dy * dy
@@ -5627,10 +5655,7 @@ internal fun StudioParameterSlider(
                         }
                         val wasQuickTap = maxMoveSq <= (slopPx * slopPx) && (upTime - downTime) <= 280L
                         if (wasQuickTap) {
-                            val dt = upTime - lastTrackTapUpMs
-                            val ddx = upPos.x - lastTrackTapPos.x
-                            val ddy = upPos.y - lastTrackTapPos.y
-                            if (lastTrackTapUpMs > 0L && dt in 1L..doubleTapTimeoutMs && (ddx * ddx + ddy * ddy) <= maxDoubleTapDistPx * maxDoubleTapDistPx) {
+                            if (isSecondDoubleTap) {
                                 lastTrackTapUpMs = 0L
                                 resetToDefault()
                             } else {
@@ -5647,7 +5672,7 @@ internal fun StudioParameterSlider(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
+                    .height(20.dp)
                     .padding(horizontal = 7.dp)
             ) {
                 val trackW = size.width.coerceAtLeast(1f)
@@ -5730,7 +5755,7 @@ internal fun StudioParameterSlider(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compact) 22.dp else 36.dp)
+                        .height(if (compact) 22.dp else 28.dp)
                         .semantics { contentDescription = label; stateDescription = formattedValue }
                         .testTag(testTag)
                 )
@@ -5741,7 +5766,13 @@ internal fun StudioParameterSlider(
     BoxWithConstraints(
         modifier = modifierCompatWidth()
             .pointerInput(testTag, label) {
-                detectTapGestures(onDoubleTap = { resetToDefault() })
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (SystemClock.uptimeMillis() - lastResetUptimeMs > 400L) {
+                            resetToDefault()
+                        }
+                    }
+                )
             }
     ) {
         val useSingleRow = maxWidth >= 252.dp && density.fontScale <= 1.3f
@@ -5749,7 +5780,7 @@ internal fun StudioParameterSlider(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 38.dp),
+                    .heightIn(min = if (compact) 28.dp else 31.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -5759,7 +5790,11 @@ internal fun StudioParameterSlider(
                         fontWeight = FontWeight.Medium,
                         fontSize = 13.sp,
                         lineHeight = 16.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
                     ),
                     color = labelColor,
                     maxLines = 1,
@@ -5774,7 +5809,11 @@ internal fun StudioParameterSlider(
                         fontSize = 12.5.sp,
                         lineHeight = 16.sp,
                         fontFeatureSettings = "tnum",
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
                     ),
                     color = valueColor,
                     textAlign = TextAlign.End,

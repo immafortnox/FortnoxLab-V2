@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,7 +92,7 @@ internal fun LightLeakEffectInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_film_leak_intensity),
@@ -171,7 +172,7 @@ internal fun GrainEffectInspector(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (tab == 0) {
             StudioParameterSlider(
@@ -280,12 +281,26 @@ internal fun VhsTapeEffectInspector(
     var vhsSubTab by remember {
         mutableIntStateOf(if (!signalActive && tapeActive) 1 else 0)
     }
+    var prevPresetId by remember { mutableStateOf(activePresetId) }
+    var prevSignalActive by remember { mutableStateOf(signalActive) }
+    var prevTapeActive by remember { mutableStateOf(tapeActive) }
     LaunchedEffect(activePresetId, signalActive, tapeActive) {
+        val presetChanged = activePresetId != prevPresetId
+        val signalActivated = signalActive && !prevSignalActive
+        val tapeActivated = tapeActive && !prevTapeActive
+        prevPresetId = activePresetId
+        prevSignalActive = signalActive
+        prevTapeActive = tapeActive
+
         val currentTabActive = if (vhsSubTab == 0) signalActive else tapeActive
         if (!currentTabActive) {
             when {
-                signalActive -> vhsSubTab = 0
-                tapeActive -> vhsSubTab = 1
+                presetChanged -> when {
+                    signalActive -> vhsSubTab = 0
+                    tapeActive -> vhsSubTab = 1
+                }
+                signalActivated -> vhsSubTab = 0
+                tapeActivated -> vhsSubTab = 1
             }
         }
     }
@@ -331,7 +346,7 @@ internal fun VhsTapeEffectInspector(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (tab == 0) {
             StudioParameterSlider(
@@ -421,7 +436,7 @@ internal fun VignetteEffectInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_vignette_exposure),

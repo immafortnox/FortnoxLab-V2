@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,7 +59,7 @@ fun CrossChemistryStudioSection(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // 1. Чистый сегментный переключатель категорий в стиле Liquid Glass
         LiquidGlassSegmentedRow(
@@ -103,9 +104,15 @@ fun CrossChemistryStudioSection(
             ) {
                 filteredModes.forEach { mode ->
                     val isSelected = activeShiftMode == mode
+                    val modeBrush = remember(mode) {
+                        mode.secondarySwatchHex?.let { secHex ->
+                            Brush.linearGradient(listOf(Color(mode.swatchHex), Color(secHex)))
+                        }
+                    }
                     LiquidGlassSwatchChip(
                         label = mode.label,
                         swatchColor = Color(mode.swatchHex),
+                        swatchBrush = modeBrush,
                         isSelected = isSelected,
                         testTag = "channel_shift_${mode.name.lowercase(Locale.US)}",
                         onClick = {
@@ -122,7 +129,7 @@ fun CrossChemistryStudioSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_cross_process),
