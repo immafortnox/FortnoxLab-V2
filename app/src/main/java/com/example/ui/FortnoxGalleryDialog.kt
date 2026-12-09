@@ -56,11 +56,11 @@ import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.io.RecentPlateItem
 import com.example.io.RecentPlatesStore
-import com.example.ui.theme.GlassChipBorderIdle
-import com.example.ui.theme.GlassChipBorderSelected
-import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassChipSelected
+import com.example.ui.theme.ControlIdle
+import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.GridHairline
+import com.example.ui.theme.HairlineSubtle
+import com.example.ui.theme.StudioAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
@@ -109,14 +109,15 @@ internal fun StudioGallerySourceDialog(
 
                 Spacer(Modifier.height(8.dp))
                 val visualGalleryInteraction = remember { MutableInteractionSource() }
+                val ctaShape = remember { RoundedCornerShape(12.dp) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .tactileGlassPress(interactionSource = visualGalleryInteraction, pressedScale = 0.97f)
-                        .clip(CircleShape)
-                        .background(GlassChipSelected)
-                        .border(0.85.dp, GlassChipBorderSelected, CircleShape)
+                        .clip(ctaShape)
+                        .background(StudioAccent)
+                        .border(0.85.dp, StudioAccent, ctaShape)
                         .testTag("gallery_open_visual_albums")
                         .clickable(
                             interactionSource = visualGalleryInteraction,
@@ -133,13 +134,13 @@ internal fun StudioGallerySourceDialog(
                     Icon(
                         imageVector = Icons.Rounded.PhotoLibrary,
                         contentDescription = null,
-                        tint = TextPrimary,
+                        tint = ControlSelectedInk,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = stringResource(R.string.gallery_visual_albums_title),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary
+                        color = ControlSelectedInk
                     )
                 }
 
@@ -226,8 +227,8 @@ private fun RecentPlateRow(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(thumbShape)
-                    .background(GlassChipIdle)
-                    .border(0.75.dp, GlassChipBorderIdle, thumbShape),
+                    .background(ControlIdle)
+                    .border(0.85.dp, HairlineSubtle, thumbShape),
                 contentAlignment = Alignment.Center
             ) {
                 val bitmap = thumbnail

@@ -20,7 +20,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -70,13 +69,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -109,91 +106,82 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.EffectToolItem
 import com.example.ui.theme.CarbonVoid
-import com.example.ui.theme.GlassChipActive
-import com.example.ui.theme.GlassChipBorderActive
-import com.example.ui.theme.GlassChipBorderIdle
-import com.example.ui.theme.GlassChipBorderSelected
+import com.example.ui.theme.ControlActive
+import com.example.ui.theme.ControlIdle
+import com.example.ui.theme.ControlSelectedCard
+import com.example.ui.theme.ControlSelectedInk
+import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.DarkroomElevated
+import com.example.ui.theme.DarkroomPanel
 import com.example.ui.theme.GlassChipDisabled
-import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassChipSelected
-import com.example.ui.theme.GlassChipSubtle
-import com.example.ui.theme.GlassFillBottom
-import com.example.ui.theme.GlassFillTop
-import com.example.ui.theme.GlassOrbBottom
-import com.example.ui.theme.GlassOrbTop
-import com.example.ui.theme.GlassRimAccent
-import com.example.ui.theme.GlassRimBottom
-import com.example.ui.theme.GlassRimSelectedBottom
-import com.example.ui.theme.GlassRimTop
-import com.example.ui.theme.GlassSegmentedPillBottom
-import com.example.ui.theme.GlassSegmentedPillTop
-import com.example.ui.theme.GlassSegmentedRimBottom
-import com.example.ui.theme.GlassSegmentedRimTop
-import com.example.ui.theme.GlassSelectedFillBottom
-import com.example.ui.theme.GlassSelectedFillTop
-import com.example.ui.theme.GlassSheetTop
-import com.example.ui.theme.GlassSpecularSheen
-import com.example.ui.theme.GlassTroughBg
+import com.example.ui.theme.HairlineMedium
+import com.example.ui.theme.HairlineStrong
+import com.example.ui.theme.HairlineSubtle
+import com.example.ui.theme.HudScrim
+import com.example.ui.theme.HudScrimBorder
+import com.example.ui.theme.HudScrimSelected
+import com.example.ui.theme.HudScrimSelectedBorder
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.StudioTrough
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Multi-layered Apple Liquid Glass surface with dark translucent base,
- * specular top reflection highlight, crisp directional rim border, and soft ambient shadow.
+ * Matte neutral-graphite darkroom surface without decorative glares or synthetic bevel highlights.
  */
 internal fun Modifier.liquidGlassSurface(
     shape: Shape,
     isElevated: Boolean = false,
     isSelected: Boolean = false,
     borderWidth: Dp = 0.85.dp
-): Modifier = composed {
-    val fillTop = when {
-        isSelected -> GlassSelectedFillTop
-        isElevated -> GlassOrbTop
-        else -> GlassFillTop
+): Modifier {
+    val fillColor = when {
+        isSelected -> ControlSelectedCard
+        isElevated -> DarkroomElevated
+        else -> DarkroomPanel
     }
-    val fillBottom = when {
-        isSelected -> GlassSelectedFillBottom
-        isElevated -> GlassOrbBottom
-        else -> GlassFillBottom
+    val borderColor = when {
+        isSelected -> HairlineStrong
+        isElevated -> HairlineMedium
+        else -> HairlineSubtle
     }
-    val borderBrush = remember(isSelected) {
-        Brush.verticalGradient(
-            listOf(
-                if (isSelected) GlassRimAccent else GlassRimTop,
-                if (isSelected) GlassRimSelectedBottom else GlassRimBottom
-            )
-        )
-    }
-
-    this
+    return this
         .shadow(
-            elevation = if (isElevated) 14.dp else 18.dp,
+            elevation = if (isElevated) 10.dp else 14.dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.55f),
-            spotColor = Color.Black.copy(alpha = 0.72f)
+            ambientColor = Color.Black.copy(alpha = 0.45f),
+            spotColor = Color.Black.copy(alpha = 0.60f)
         )
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(fillTop, fillBottom)))
-        .drawBehind {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        GlassSpecularSheen,
-                        Color.White.copy(alpha = 0.03f),
-                        Color.Transparent
-                    ),
-                    startY = 0f,
-                    endY = size.height * 0.36f
-                )
-            )
-        }
-        .border(width = borderWidth, brush = borderBrush, shape = shape)
+        .background(fillColor)
+        .border(width = borderWidth, color = borderColor, shape = shape)
 }
+
+/**
+ * Subtle translucent scrim surface reserved strictly for floating viewport HUD controls over the photo.
+ */
+internal fun Modifier.studioHudSurface(
+    shape: Shape = CircleShape,
+    isSelected: Boolean = false,
+    borderWidth: Dp = 0.85.dp
+): Modifier = this
+    .shadow(
+        elevation = 8.dp,
+        shape = shape,
+        ambientColor = Color.Black.copy(alpha = 0.42f),
+        spotColor = Color.Black.copy(alpha = 0.56f)
+    )
+    .clip(shape)
+    .background(if (isSelected) HudScrimSelected else HudScrim)
+    .border(
+        width = borderWidth,
+        color = if (isSelected) HudScrimSelectedBorder else HudScrimBorder,
+        shape = shape
+    )
 
 internal fun Modifier.studioPane(
     shape: Shape,
@@ -245,60 +233,60 @@ internal enum class EffectCluster(
 }
 
 /**
- * Единая сетка 4 / 8 / 12 / 16 / 24 / 28 dp и геометрия FORTNOXLAB LIQUID.
+ * Unified 4 / 8 / 12 / 16 / 20 dp rhythm and metrics for the Graphite Pro Darkroom design system.
  */
 internal object FortnoxGlassMetrics {
     val compactHeight: Boolean
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
-    val IconButtonSize: Dp @Composable get() = if (compactHeight) 30.dp else 32.dp
+    val IconButtonSize: Dp @Composable get() = if (compactHeight) 32.dp else 34.dp
     val ChipHeight: Dp
-        @Composable get() = maxOf(if (compactHeight) 28.dp else 30.dp, with(LocalDensity.current) { 14.sp.toDp() } + 8.dp)
+        @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 14.sp.toDp() } + 10.dp)
     val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
     val StripHorizontalPadding: Dp = 14.dp
     val ContentHorizontalPadding: Dp = 14.dp
     val ChipSpacing: Dp = 6.dp
     val SectionSpacing: Dp = 8.dp
-    val PanelCorner: Dp = 26.dp
-    val DockHeight: Dp @Composable get() = if (compactHeight) 48.dp else 56.dp
-    val TopBarHeight: Dp @Composable get() = if (compactHeight) 46.dp else 52.dp
-    val OrbSize: Dp @Composable get() = if (compactHeight) 38.dp else 42.dp
-    val ToolCardCorner: Dp = 14.dp
-    val PresetCardCorner: Dp = 11.dp
+    val PanelCorner: Dp = 20.dp
+    val DockHeight: Dp @Composable get() = if (compactHeight) 50.dp else 56.dp
+    val TopBarHeight: Dp @Composable get() = if (compactHeight) 44.dp else 48.dp
+    val OrbSize: Dp @Composable get() = if (compactHeight) 38.dp else 40.dp
+    val ToolCardCorner: Dp = 12.dp
+    val PresetCardCorner: Dp = 10.dp
 }
 
 internal object FortnoxMotion {
     fun <T> pillSpring() = spring<T>(
-        dampingRatio = 0.80f,
-        stiffness = 520f
+        dampingRatio = 0.84f,
+        stiffness = 540f
     )
 
     fun pressSpring() = spring<Float>(
-        dampingRatio = 0.76f,
-        stiffness = 760f
+        dampingRatio = 0.80f,
+        stiffness = 780f
     )
 
     fun sizeSpring() = spring<IntSize>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 480f
+        stiffness = 500f
     )
 
     fun directionalSlide(
         forward: Boolean,
-        slideDivisor: Int = 14
+        slideDivisor: Int = 16
     ): ContentTransform {
         val dir = if (forward) 1 else -1
         return ContentTransform(
             targetContentEnter = fadeIn(
-                animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
             ) + slideInHorizontally(
-                animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing),
-                initialOffsetX = { width -> dir * (width / slideDivisor).coerceIn(10, 38) }
+                animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing),
+                initialOffsetX = { width -> dir * (width / slideDivisor).coerceIn(8, 32) }
             ),
             initialContentExit = fadeOut(
-                animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
             ) + slideOutHorizontally(
-                animationSpec = tween(durationMillis = 125, easing = FastOutSlowInEasing),
-                targetOffsetX = { width -> -dir * (width / (slideDivisor + 4)).coerceIn(8, 26) }
+                animationSpec = tween(durationMillis = 115, easing = FastOutSlowInEasing),
+                targetOffsetX = { width -> -dir * (width / (slideDivisor + 4)).coerceIn(6, 22) }
             ),
             sizeTransform = SizeTransform(clip = false)
         )
@@ -307,13 +295,13 @@ internal object FortnoxMotion {
     fun subtleSwap(): ContentTransform {
         return ContentTransform(
             targetContentEnter = fadeIn(
-                animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
             ) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
             ),
             initialContentExit = fadeOut(
-                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
             ),
             sizeTransform = SizeTransform(clip = false)
         )
@@ -321,12 +309,12 @@ internal object FortnoxMotion {
 }
 
 /**
- * Тактильное пружинное сжатие Liquid Glass на базе Modifier.Node.
+ * Tactile press micro-interaction using Modifier.Node for crisp responsive feedback.
  */
 internal fun Modifier.tactileGlassPress(
-    interactionSource: MutableInteractionSource? = null,
+    @Suppress("UNUSED_PARAMETER") interactionSource: MutableInteractionSource? = null,
     enabled: Boolean = true,
-    pressedScale: Float = 0.955f
+    pressedScale: Float = 0.965f
 ): Modifier = this then TactileGlassPressElement(
     enabled = enabled,
     pressedScale = pressedScale
@@ -466,13 +454,31 @@ internal fun LiquidGlassOrbButton(
     testTag: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val fillColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> HudScrim.copy(alpha = 0.55f)
+            isSelected -> StudioAccent
+            else -> HudScrim
+        },
+        animationSpec = tween(140),
+        label = "orb_bg"
+    )
+    val rimColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> HudScrimBorder.copy(alpha = 0.5f)
+            isSelected -> StudioAccent
+            else -> HudScrimBorder
+        },
+        animationSpec = tween(140),
+        label = "orb_rim"
+    )
     val iconTint by animateColorAsState(
         targetValue = when {
             !enabled -> TextSecondary.copy(alpha = 0.35f)
-            isSelected -> Color.White
+            isSelected -> ControlSelectedInk
             else -> TextPrimary
         },
-        animationSpec = tween(150),
+        animationSpec = tween(140),
         label = "orb_tint"
     )
 
@@ -480,9 +486,12 @@ internal fun LiquidGlassOrbButton(
         modifier = modifier
             .then(if (enforceMinTouchTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .tactileGlassPress(interactionSource = interaction, enabled = enabled, pressedScale = 0.91f)
+            .tactileGlassPress(interactionSource = interaction, enabled = enabled, pressedScale = 0.92f)
             .size(size)
-            .liquidGlassSurface(shape = CircleShape, isElevated = true, isSelected = isSelected)
+            .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.40f), spotColor = Color.Black.copy(alpha = 0.52f))
+            .clip(CircleShape)
+            .background(fillColor)
+            .border(0.85.dp, rimColor, CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -495,7 +504,7 @@ internal fun LiquidGlassOrbButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = iconTint,
-            modifier = Modifier.size(if (size >= 40.dp) 20.dp else 17.dp)
+            modifier = Modifier.size(if (size >= 38.dp) 19.dp else 16.5.dp)
         )
         if (showStatusDot) {
             Box(
@@ -518,7 +527,7 @@ internal fun LiquidGlassDialogEntrance(
 ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val radius = with(LocalDensity.current) { 16.dp.roundToPx() }
+        val radius = with(LocalDensity.current) { 12.dp.roundToPx() }
         DisposableEffect(window, radius) {
             val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
             val previous = window?.attributes
@@ -546,14 +555,14 @@ internal fun LiquidGlassDialogEntrance(
     }
     val density = LocalDensity.current
     val startOffsetPx = remember(fromBottom, density) {
-        with(density) { (if (fromBottom) 30.dp else 10.dp).toPx() }
+        with(density) { (if (fromBottom) 24.dp else 8.dp).toPx() }
     }
 
     Box(
         modifier = Modifier.graphicsLayer {
             val p = progress.value.coerceIn(0f, 1.05f)
             alpha = (p * 1.15f).coerceIn(0.01f, 1f)
-            val s = if (fromBottom) 1f else 0.94f + 0.06f * p
+            val s = if (fromBottom) 1f else 0.96f + 0.04f * p
             scaleX = s
             scaleY = s
             translationY = startOffsetPx * (1f - p)
@@ -566,7 +575,7 @@ internal fun LiquidGlassDialogEntrance(
 @Composable
 internal fun EdgeFadedStripContainer(
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") fadeColor: Color = GlassSheetTop.copy(alpha = 0.85f),
+    @Suppress("UNUSED_PARAMETER") fadeColor: Color = DarkroomPanel,
     scrollState: ScrollState? = null,
     alwaysFadeRight: Boolean = true,
     content: @Composable BoxScope.() -> Unit
@@ -585,12 +594,12 @@ internal fun EdgeFadedStripContainer(
     }
     val leftFadeAlpha by animateFloatAsState(
         targetValue = if (showLeftFade) 1f else 0f,
-        animationSpec = tween(durationMillis = 135),
+        animationSpec = tween(durationMillis = 120),
         label = "strip_left_fade"
     )
     val rightFadeAlpha by animateFloatAsState(
         targetValue = if (showRightFade) 1f else 0f,
-        animationSpec = tween(durationMillis = 135),
+        animationSpec = tween(durationMillis = 120),
         label = "strip_right_fade"
     )
 
@@ -598,7 +607,7 @@ internal fun EdgeFadedStripContainer(
         modifier = modifier
             .graphicsLayer {
                 if (leftFadeAlpha > 0.01f || rightFadeAlpha > 0.01f) {
-                    compositingStrategy = CompositingStrategy.Offscreen
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }
             }
             .drawWithContent {
@@ -606,7 +615,7 @@ internal fun EdgeFadedStripContainer(
                 val lAlpha = leftFadeAlpha
                 val rAlpha = rightFadeAlpha
                 if ((lAlpha > 0.01f || rAlpha > 0.01f) && size.width > 4f) {
-                    val fadeWidthPx = 18.dp.toPx().coerceAtMost(size.width * 0.25f)
+                    val fadeWidthPx = 14.dp.toPx().coerceAtMost(size.width * 0.22f)
                     val leftFrac = (fadeWidthPx / size.width).coerceIn(0.01f, 0.45f)
                     val rightFrac = (1f - fadeWidthPx / size.width).coerceIn(0.55f, 0.99f)
                     val leftEdge = (1f - lAlpha).coerceIn(0f, 1f)
@@ -632,7 +641,7 @@ internal fun HorizontalGlassStrip(
     modifier: Modifier = Modifier,
     stripTestTag: String? = null,
     scrollResetKey: Any? = null,
-    fadeColor: Color = GlassSheetTop.copy(alpha = 0.85f),
+    fadeColor: Color = DarkroomPanel,
     horizontalPadding: Dp = FortnoxGlassMetrics.ContentHorizontalPadding,
     spacing: Dp = FortnoxGlassMetrics.ChipSpacing,
     content: @Composable RowScope.() -> Unit
@@ -676,7 +685,7 @@ internal fun LiquidGlassChip(
     showActiveDot: Boolean = true,
     icon: ImageVector? = null,
     iconRotation: Float = 0f,
-    accentColor: Color = StudioAccent,
+    accentColor: Color = StatusActiveGreen,
     horizontalPadding: Dp = 12.dp,
     testTag: String? = null,
     enabled: Boolean = true
@@ -684,56 +693,55 @@ internal fun LiquidGlassChip(
     val interactionSource = remember { MutableInteractionSource() }
     val targetBg = when {
         !enabled -> GlassChipDisabled
-        isSelected -> GlassChipSelected
-        isActive -> GlassChipActive
-        else -> GlassChipSubtle
+        isSelected -> StudioAccent
+        isActive -> ControlActive
+        else -> ControlSubtle
     }
     val bgColor by animateColorAsState(
         targetValue = targetBg,
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 140),
         label = "chip_bg"
     )
     val rimColor by animateColorAsState(
         targetValue = when {
-            !enabled -> Color.Transparent
-            isSelected -> GlassChipBorderSelected
-            isActive -> GlassChipBorderActive
-            else -> GlassChipBorderIdle
+            !enabled -> HairlineSubtle.copy(alpha = 0.4f)
+            isSelected -> StudioAccent
+            isActive -> HairlineMedium
+            else -> HairlineSubtle
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 140),
         label = "chip_rim"
     )
     val iconTint by animateColorAsState(
         targetValue = when {
             !enabled -> TextSecondary.copy(alpha = 0.38f)
-            isSelected || isActive -> TextPrimary
+            isSelected -> ControlSelectedInk
+            isActive -> TextPrimary
             else -> TextSecondary
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 130),
         label = "chip_icon_tint"
     )
     val textColor by animateColorAsState(
         targetValue = when {
             !enabled -> TextSecondary.copy(alpha = 0.42f)
-            isSelected || isActive -> TextPrimary
+            isSelected -> ControlSelectedInk
+            isActive -> TextPrimary
             else -> TextSecondary
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 130),
         label = "chip_text"
     )
     val dotVisible = isActive && !isSelected && showActiveDot
+    val chipShape = remember { RoundedCornerShape(10.dp) }
 
     Row(
         modifier = modifier
             .tactileGlassPress(enabled = enabled)
             .height(FortnoxGlassMetrics.ChipHeight)
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(bgColor)
-            .border(
-                width = 0.75.dp,
-                brush = Brush.verticalGradient(listOf(rimColor, rimColor.copy(alpha = rimColor.alpha * 0.35f))),
-                shape = CircleShape
-            )
+            .border(width = 0.85.dp, color = rimColor, shape = chipShape)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable(
                 interactionSource = interactionSource,
@@ -758,8 +766,8 @@ internal fun LiquidGlassChip(
         } else {
             AnimatedVisibility(
                 visible = dotVisible,
-                enter = fadeIn(tween(130)) + expandHorizontally(expandFrom = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring()),
-                exit = fadeOut(tween(95)) + shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring())
+                enter = fadeIn(tween(120)) + expandHorizontally(expandFrom = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring()),
+                exit = fadeOut(tween(90)) + shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring())
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -775,8 +783,8 @@ internal fun LiquidGlassChip(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
                 fontFeatureSettings = "tnum",
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
@@ -788,8 +796,8 @@ internal fun LiquidGlassChip(
         if (icon != null) {
             AnimatedVisibility(
                 visible = dotVisible,
-                enter = fadeIn(tween(130)) + expandHorizontally(expandFrom = Alignment.End, animationSpec = FortnoxMotion.sizeSpring()),
-                exit = fadeOut(tween(95)) + shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = FortnoxMotion.sizeSpring())
+                enter = fadeIn(tween(120)) + expandHorizontally(expandFrom = Alignment.End, animationSpec = FortnoxMotion.sizeSpring()),
+                exit = fadeOut(tween(90)) + shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = FortnoxMotion.sizeSpring())
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(modifier = Modifier.width(6.dp))
@@ -816,34 +824,35 @@ internal fun LiquidGlassResetButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive) GlassChipActive else GlassChipSubtle,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (isActive) ControlIdle else ControlSubtle,
+        animationSpec = tween(durationMillis = 140),
         label = "reset_bg"
     )
     val rimColor by animateColorAsState(
-        targetValue = if (isActive) GlassChipBorderActive else GlassChipBorderIdle,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (isActive) HairlineMedium else HairlineSubtle,
+        animationSpec = tween(durationMillis = 140),
         label = "reset_rim"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (isActive) TextPrimary else TextSecondary.copy(alpha = 0.42f),
-        animationSpec = tween(durationMillis = 140),
+        targetValue = if (isActive) TextPrimary else TextMuted,
+        animationSpec = tween(durationMillis = 130),
         label = "reset_icon"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (isActive) TextPrimary else TextSecondary.copy(alpha = 0.46f),
-        animationSpec = tween(durationMillis = 140),
+        targetValue = if (isActive) TextPrimary else TextMuted,
+        animationSpec = tween(durationMillis = 130),
         label = "reset_text"
     )
+    val shape = remember { RoundedCornerShape(10.dp) }
 
     if (compact) {
         Box(
             modifier = modifier
                 .tactileGlassPress(enabled = isActive, pressedScale = 0.92f)
                 .size(FortnoxGlassMetrics.IconButtonSize)
-                .clip(CircleShape)
+                .clip(shape)
                 .background(bgColor)
-                .border(0.75.dp, rimColor, CircleShape)
+                .border(0.85.dp, rimColor, shape)
                 .testTag(testTag)
                 .clickable(
                     interactionSource = interactionSource,
@@ -865,9 +874,9 @@ internal fun LiquidGlassResetButton(
             modifier = modifier
                 .tactileGlassPress(enabled = isActive)
                 .height(FortnoxGlassMetrics.ChipHeight)
-                .clip(CircleShape)
+                .clip(shape)
                 .background(bgColor)
-                .border(0.75.dp, rimColor, CircleShape)
+                .border(0.85.dp, rimColor, shape)
                 .testTag(testTag)
                 .clickable(
                     interactionSource = interactionSource,
@@ -875,7 +884,7 @@ internal fun LiquidGlassResetButton(
                     enabled = isActive,
                     onClick = onClick
                 )
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
@@ -916,22 +925,22 @@ internal fun LiquidGlassIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive && enabled) GlassChipActive else GlassChipSubtle,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (isActive && enabled) ControlActive else ControlSubtle,
+        animationSpec = tween(durationMillis = 140),
         label = "icon_btn_bg"
     )
     val rimColor by animateColorAsState(
-        targetValue = if (isActive && enabled) GlassChipBorderActive else GlassChipBorderIdle,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (isActive && enabled) HairlineMedium else HairlineSubtle,
+        animationSpec = tween(durationMillis = 140),
         label = "icon_btn_rim"
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.38f)
+            !enabled -> TextMuted
             isActive -> accentColor
             else -> TextSecondary
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 130),
         label = "icon_btn_tint"
     )
     val animatedRotation = animateFloatAsState(
@@ -939,14 +948,15 @@ internal fun LiquidGlassIconButton(
         animationSpec = FortnoxMotion.pillSpring(),
         label = "icon_btn_rot"
     )
+    val shape = remember { RoundedCornerShape(10.dp) }
 
     Box(
         modifier = modifier
             .tactileGlassPress(enabled = enabled, pressedScale = 0.92f)
             .size(FortnoxGlassMetrics.IconButtonSize)
-            .clip(CircleShape)
+            .clip(shape)
             .background(bgColor)
-            .border(0.75.dp, rimColor, CircleShape)
+            .border(0.85.dp, rimColor, shape)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable(
                 interactionSource = interactionSource,
@@ -977,49 +987,49 @@ internal fun LiquidGlassSwatchChip(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     swatchBrush: Brush? = null,
-    useSwatchAccent: Boolean = false
+    @Suppress("UNUSED_PARAMETER") useSwatchAccent: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val activeAccent = if (useSwatchAccent) swatchColor else Color.White
     val bgColor by animateColorAsState(
         targetValue = when {
-            isSelected -> activeAccent.copy(alpha = 0.24f)
-            isActive -> activeAccent.copy(alpha = 0.14f)
-            else -> GlassChipSubtle
+            isSelected -> ControlSelectedCard
+            isActive -> ControlActive
+            else -> ControlSubtle
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 140),
         label = "swatch_chip_bg"
     )
     val rimColor by animateColorAsState(
         targetValue = when {
-            isSelected -> activeAccent.copy(alpha = 0.48f)
-            isActive -> activeAccent.copy(alpha = 0.22f)
-            else -> GlassChipBorderIdle
+            isSelected -> StudioAccent
+            isActive -> HairlineMedium
+            else -> HairlineSubtle
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 140),
         label = "swatch_chip_rim"
     )
     val textColor by animateColorAsState(
         targetValue = if (isSelected || isActive) TextPrimary else TextSecondary,
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 130),
         label = "swatch_chip_text"
     )
     val swatchScale = animateFloatAsState(
-        targetValue = if (isSelected) 1.12f else 1f,
+        targetValue = if (isSelected) 1.08f else 1f,
         animationSpec = FortnoxMotion.pillSpring(),
         label = "swatch_dot_scale"
     )
+    val chipShape = remember { RoundedCornerShape(10.dp) }
 
     Row(
         modifier = modifier
             .tactileGlassPress()
             .height(FortnoxGlassMetrics.ChipHeight)
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(bgColor)
             .border(
-                width = 0.75.dp,
-                brush = Brush.verticalGradient(listOf(rimColor, rimColor.copy(alpha = rimColor.alpha * 0.35f))),
-                shape = CircleShape
+                width = if (isSelected) 1.15.dp else 0.85.dp,
+                color = rimColor,
+                shape = chipShape
             )
             .testTag(testTag)
             .clickable(
@@ -1034,7 +1044,7 @@ internal fun LiquidGlassSwatchChip(
         val swatchShape = remember { RoundedCornerShape(3.5.dp) }
         Box(
             modifier = Modifier
-                .size(11.dp)
+                .size(12.dp)
                 .graphicsLayer {
                     val s = swatchScale.value
                     scaleX = s
@@ -1049,8 +1059,8 @@ internal fun LiquidGlassSwatchChip(
                     }
                 )
                 .border(
-                    width = 0.6.dp,
-                    color = Color.White.copy(alpha = if (isSelected) 0.65f else 0.28f),
+                    width = 0.65.dp,
+                    color = if (isSelected) StudioAccent.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.35f),
                     shape = swatchShape
                 )
         )
@@ -1071,8 +1081,7 @@ internal fun LiquidGlassSwatchChip(
 }
 
 /**
- * Floating translucent segmented capsule with sliding glass pill indicator
- * and adaptive multi-row fallback on large font scales.
+ * Clean matte segmented control with sliding neutral graphite indicator and large-font multi-row fallback.
  */
 @Composable
 internal fun LiquidGlassSegmentedRow(
@@ -1089,27 +1098,29 @@ internal fun LiquidGlassSegmentedRow(
     val labelStyle = MaterialTheme.typography.labelLarge.copy(
         fontWeight = FontWeight.Medium,
         fontSize = 12.5.sp,
-        lineHeight = 16.sp,
+        lineHeight = 15.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     )
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val gap = 4.dp
+    val gap = 3.dp
     val minWidth = with(density) {
         tabs.maxOf { measurer.measure(it, labelStyle).size.width }.toDp()
-    } + 24.dp
+    } + 22.dp
+
+    val containerShape = remember { RoundedCornerShape(11.dp) }
+    val thumbShape = remember { RoundedCornerShape(8.5.dp) }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = ((maxWidth - 8.dp + gap) / (minWidth + gap)).toInt().coerceIn(1, tabs.size)
+        val columns = ((maxWidth - 6.dp + gap) / (minWidth + gap)).toInt().coerceIn(1, tabs.size)
         if (columns == tabs.size) {
-            // Single row -> smooth sliding frosted glass capsule
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (FortnoxGlassMetrics.compactHeight) 30.dp else 33.dp)
-                    .clip(CircleShape)
-                    .background(GlassTroughBg)
-                    .border(0.75.dp, GlassChipBorderIdle, CircleShape)
+                    .height(if (FortnoxGlassMetrics.compactHeight) 32.dp else 34.dp)
+                    .clip(containerShape)
+                    .background(StudioTrough)
+                    .border(0.85.dp, HairlineSubtle, containerShape)
                     .padding(3.dp)
             ) {
                 val segWidth = maxWidth / tabs.size
@@ -1123,19 +1134,9 @@ internal fun LiquidGlassSegmentedRow(
                         .offset(x = indicatorOffset)
                         .width(segWidth)
                         .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(GlassSegmentedPillTop, GlassSegmentedPillBottom)
-                            )
-                        )
-                        .border(
-                            width = 0.75.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(GlassSegmentedRimTop, GlassSegmentedRimBottom)
-                            ),
-                            shape = CircleShape
-                        )
+                        .clip(thumbShape)
+                        .background(ControlActive)
+                        .border(0.85.dp, HairlineMedium, thumbShape)
                 )
                 Row(modifier = Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { idx, label ->
@@ -1144,7 +1145,7 @@ internal fun LiquidGlassSegmentedRow(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(CircleShape)
+                                .clip(thumbShape)
                                 .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
                                 .selectable(selected = selected, role = Role.Tab) {
                                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1155,7 +1156,7 @@ internal fun LiquidGlassSegmentedRow(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (activeDots.getOrNull(idx) == true) {
-                                Box(Modifier.size(5.dp).background(TextPrimary, CircleShape))
+                                Box(Modifier.size(5.dp).background(StatusActiveGreen, CircleShape))
                                 Spacer(Modifier.width(4.dp))
                             }
                             Text(
@@ -1176,10 +1177,10 @@ internal fun LiquidGlassSegmentedRow(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(GlassTroughBg)
-                    .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                    .padding(4.dp),
+                    .clip(containerShape)
+                    .background(StudioTrough)
+                    .border(0.85.dp, HairlineSubtle, containerShape)
+                    .padding(3.dp),
                 verticalArrangement = Arrangement.spacedBy(gap)
             ) {
                 for (first in tabs.indices step columns) {
@@ -1187,14 +1188,17 @@ internal fun LiquidGlassSegmentedRow(
                         for (idx in first until minOf(tabs.size, first + columns)) {
                             val selected = selectedIndex == idx
                             val fill by animateColorAsState(
-                                if (selected) GlassChipSelected else Color.Transparent,
+                                if (selected) ControlActive else Color.Transparent,
                                 label = "segment_fill"
                             )
                             Row(
                                 Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(thumbShape)
                                     .background(fill)
+                                    .then(
+                                        if (selected) Modifier.border(0.85.dp, HairlineMedium, thumbShape) else Modifier
+                                    )
                                     .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
                                     .selectable(selected = selected, role = Role.Tab) {
                                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1205,7 +1209,7 @@ internal fun LiquidGlassSegmentedRow(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (activeDots.getOrNull(idx) == true) {
-                                    Box(Modifier.size(5.dp).background(TextPrimary, CircleShape))
+                                    Box(Modifier.size(5.dp).background(StatusActiveGreen, CircleShape))
                                     Spacer(Modifier.width(4.dp))
                                 }
                                 Text(
@@ -1232,7 +1236,7 @@ internal fun StockCodeBadge(
     isSelected: Boolean = false,
     width: Dp = 36.dp,
     height: Dp = 32.dp,
-    cornerRadius: Dp = 10.dp,
+    cornerRadius: Dp = 8.dp,
     fontScale: Float = 1.0f,
     modifier: Modifier = Modifier
 ) {
@@ -1251,29 +1255,11 @@ internal fun StockCodeBadge(
     }.sp
 
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val bgBrush = remember(swatchColor, isSelected) {
-        if (isSelected) {
-            Brush.verticalGradient(
-                listOf(
-                    swatchColor.copy(alpha = 0.44f),
-                    swatchColor.copy(alpha = 0.26f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    swatchColor.copy(alpha = 0.24f),
-                    swatchColor.copy(alpha = 0.13f)
-                )
-            )
-        }
+    val bgColor = remember(swatchColor, isSelected) {
+        swatchColor.copy(alpha = if (isSelected) 0.28f else 0.14f)
     }
     val rimColor = remember(swatchColor, isSelected) {
-        if (isSelected) {
-            swatchColor.copy(alpha = 0.72f)
-        } else {
-            swatchColor.copy(alpha = 0.34f)
-        }
+        swatchColor.copy(alpha = if (isSelected) 0.72f else 0.30f)
     }
     val textColor = remember(swatchColor, isSelected) {
         if (isSelected) {
@@ -1293,8 +1279,8 @@ internal fun StockCodeBadge(
             .width(width)
             .height(height)
             .clip(shape)
-            .background(bgBrush, shape)
-            .border(width = 0.75.dp, color = rimColor, shape = shape)
+            .background(bgColor, shape)
+            .border(width = 0.85.dp, color = rimColor, shape = shape)
             .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1326,7 +1312,7 @@ internal fun <T> DirectionalGlassSubpanelTransition(
     targetKey: T,
     ordinalOf: (T) -> Int,
     modifier: Modifier = Modifier,
-    slidePx: Float = 18f,
+    slidePx: Float = 14f,
     content: @Composable (T) -> Unit
 ) {
     val progress = remember { Animatable(1f) }
@@ -1341,7 +1327,7 @@ internal fun <T> DirectionalGlassSubpanelTransition(
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 125, easing = FastOutSlowInEasing)
             )
         }
     }
@@ -1349,7 +1335,7 @@ internal fun <T> DirectionalGlassSubpanelTransition(
     Box(
         modifier = modifier.graphicsLayer {
             val p = progress.value
-            alpha = 0.76f + 0.24f * p
+            alpha = 0.80f + 0.20f * p
             translationX = (1f - p) * slidePx * directionSign
         }
     ) {

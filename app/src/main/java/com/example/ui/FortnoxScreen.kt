@@ -80,13 +80,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as lazyRowItems
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,41 +95,29 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.Crop
-import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.CropRotate
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -201,7 +182,6 @@ import com.example.ColorSubGroup
 import com.example.CurveChannel
 import com.example.ExportQualityPreset
 import com.example.FilmPreset
-import com.example.FilterApplyMode
 import com.example.FortnoxParams
 import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
@@ -210,7 +190,6 @@ import com.example.LabControlTab
 import com.example.LightSubGroup
 import com.example.PresetCategory
 import com.example.R
-import com.example.SpectrumSubTag
 import com.example.SplitTonePalette
 import com.example.gl.CropAspectPreset
 import com.example.gl.CropDragHandle
@@ -222,26 +201,22 @@ import com.example.gl.GeometryMath
 import com.example.io.RecentPlatesStore
 import com.example.io.UprightMode
 import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.ControlActive
+import com.example.ui.theme.ControlIdle
+import com.example.ui.theme.ControlSelectedInk
+import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.DarkroomElevated
+import com.example.ui.theme.DarkroomPanel
 import com.example.ui.theme.DarkroomSurface
-import com.example.ui.theme.GlassCardIdleBg
-import com.example.ui.theme.GlassChipBorderActive
-import com.example.ui.theme.GlassChipBorderIdle
-import com.example.ui.theme.GlassChipBorderSelected
-import com.example.ui.theme.GlassChipIdle
 import com.example.ui.theme.GlassGrabberHandle
-import com.example.ui.theme.GlassRimAccent
-import com.example.ui.theme.GlassSegmentedPillBottom
-import com.example.ui.theme.GlassSegmentedPillTop
-import com.example.ui.theme.GlassSegmentedRimBottom
-import com.example.ui.theme.GlassSegmentedRimTop
-import com.example.ui.theme.GlassSelectedCardBottom
-import com.example.ui.theme.GlassSelectedCardTop
-import com.example.ui.theme.GlassTroughBg
 import com.example.ui.theme.GridHairline
+import com.example.ui.theme.HairlineMedium
+import com.example.ui.theme.HairlineStrong
+import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.HalationRed
+import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.StudioAccent
-import com.example.ui.theme.StudioAccentSoft
+import com.example.ui.theme.StudioTrough
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -535,18 +510,17 @@ fun FortnoxScreen(
         }
         val isExpandedPanel = panelDetent == LiquidPanelDetent.EXPANDED ||
             (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS)
-        val sheetOverhead = if (maxHeight < 600.dp) 182.dp else 244.dp
+        val sheetOverhead = if (maxHeight < 600.dp) 172.dp else 224.dp
         val maxContentForViewport = (maxHeight - sheetOverhead).coerceAtLeast(180.dp)
         val compactTargetHeight = when {
-            maxHeight < 600.dp && uiState.activeTab == LabControlTab.FILTERS -> 236.dp
-            maxHeight < 600.dp -> (maxHeight * 0.38f).coerceIn(192.dp, 226.dp)
-            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.33f).coerceIn(238.dp, 272.dp)
-            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.29f).coerceIn(222.dp, 250.dp)
-            else -> (maxHeight * 0.30f).coerceIn(220.dp, 252.dp)
+            maxHeight < 600.dp -> (maxHeight * 0.44f).coerceIn(216.dp, 264.dp)
+            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.36f).coerceIn(250.dp, 300.dp)
+            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.37f).coerceIn(272.dp, 316.dp)
+            else -> (maxHeight * 0.34f).coerceIn(240.dp, 290.dp)
         }.coerceAtMost(maxContentForViewport)
         val portraitDeckHeight by animateDpAsState(
             targetValue = if (isExpandedPanel) {
-                (maxHeight * 0.56f).coerceAtMost(500.dp).coerceAtMost(maxContentForViewport + 68.dp)
+                (maxHeight * 0.60f).coerceAtMost(540.dp).coerceAtMost(maxContentForViewport + 72.dp)
             } else {
                 compactTargetHeight
             },
@@ -610,9 +584,7 @@ fun FortnoxScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.radialGradient(listOf(DarkroomElevated, DarkroomSurface, CarbonVoid))
-                            )
+                            .background(CarbonVoid)
                             .windowInsetsPadding(WindowInsets.statusBars)
                             .windowInsetsPadding(WindowInsets.navigationBars)
                             .padding(top = emptyTopClearance, bottom = emptyBottomClearance),
@@ -624,7 +596,7 @@ fun FortnoxScreen(
                                 .minimumInteractiveComponentSize()
                                 .tactileGlassPress(interactionSource = emptyPickerInteraction, pressedScale = 0.94f)
                                 .height(48.dp)
-                                .liquidGlassSurface(shape = CircleShape, isElevated = true)
+                                .studioHudSurface(shape = CircleShape)
                                 .clickable(
                                     interactionSource = emptyPickerInteraction,
                                     indication = LocalIndication.current
@@ -1091,7 +1063,7 @@ private fun StudioTopBar(
                     Row(
                         modifier = Modifier
                             .height(if (isNarrowBar) 36.dp else 40.dp)
-                            .liquidGlassSurface(shape = CircleShape, isElevated = true)
+                            .studioHudSurface(shape = CircleShape)
                             .padding(horizontal = formatChipHorizontalPad),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1632,9 +1604,8 @@ private fun ViewportFloatingHud(
                             )
                             .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
                             .height(32.dp)
-                            .liquidGlassSurface(
+                            .studioHudSurface(
                                 shape = CircleShape,
-                                isElevated = true,
                                 isSelected = isDiagnosticOrSplit
                             )
                             .testTag("diagnostic_mode_chip")
@@ -1659,6 +1630,7 @@ private fun ViewportFloatingHud(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val pillInk = if (isDiagnosticOrSplit) ControlSelectedInk else TextPrimary
                         AnimatedVisibility(
                             visible = isDiagnosticOrSplit || hasNamedLook,
                             enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.4f, animationSpec = FortnoxMotion.pillSpring()),
@@ -1668,7 +1640,7 @@ private fun ViewportFloatingHud(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(passAccent)
+                                    .background(if (isDiagnosticOrSplit) ControlSelectedInk else passAccent)
                             )
                         }
                         AnimatedContent(
@@ -1683,7 +1655,7 @@ private fun ViewportFloatingHud(
                                     fontSize = 11.5.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
-                                color = TextPrimary,
+                                color = pillInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1696,7 +1668,7 @@ private fun ViewportFloatingHud(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Выключить карту",
-                                tint = TextPrimary,
+                                tint = pillInk,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -1728,7 +1700,7 @@ private fun ViewportFloatingHud(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
                                 .height(32.dp)
-                                .liquidGlassSurface(shape = CircleShape, isElevated = true, isSelected = true)
+                                .studioHudSurface(shape = CircleShape, isSelected = true)
                                 .testTag("reset_zoom_chip")
                                 .clickable(
                                     interactionSource = zoomInteraction,
@@ -1741,19 +1713,19 @@ private fun ViewportFloatingHud(
                             Icon(
                                 imageVector = Icons.Rounded.ZoomOutMap,
                                 contentDescription = "Сбросить масштаб",
-                                tint = TextPrimary,
+                                tint = ControlSelectedInk,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = String.format(Locale.US, "%.1f×", uiState.params.zoom),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.5.sp,
                                     fontFeatureSettings = "tnum",
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
-                                color = TextPrimary
+                                color = ControlSelectedInk
                             )
                         }
                     }
@@ -1768,7 +1740,7 @@ private fun ViewportFloatingHud(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = compareInteraction, pressedScale = 0.90f)
                                 .size(32.dp)
-                                .liquidGlassSurface(shape = CircleShape, isElevated = true, isSelected = isComparing)
+                                .studioHudSurface(shape = CircleShape, isSelected = isComparing)
                                 .testTag("compare_original_button")
                                 .pointerInput(Unit) {
                                     var holdStarted = false
@@ -1805,7 +1777,7 @@ private fun ViewportFloatingHud(
                             Icon(
                                 imageVector = Icons.Rounded.Compare,
                                 contentDescription = "Сравнить с оригиналом",
-                                tint = if (isComparing) Color.White else TextPrimary,
+                                tint = if (isComparing) ControlSelectedInk else TextPrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -1828,7 +1800,7 @@ private fun ViewportFloatingHud(
                     Row(
                         modifier = Modifier
                             .height(32.dp)
-                            .liquidGlassSurface(shape = CircleShape, isElevated = true),
+                            .studioHudSurface(shape = CircleShape),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1853,9 +1825,9 @@ private fun ViewportFloatingHud(
                         }
                         Box(
                             modifier = Modifier
-                                .width(0.75.dp)
+                                .width(0.85.dp)
                                 .height(14.dp)
-                                .background(GridHairline)
+                                .background(HairlineSubtle)
                         )
                         Box(
                             modifier = Modifier
@@ -1970,7 +1942,7 @@ private fun CollapsedCanvasLiquidHudRow(
                     .minimumInteractiveComponentSize()
                     .tactileGlassPress(interactionSource = compareInteraction, pressedScale = 0.91f)
                     .size(FortnoxGlassMetrics.OrbSize)
-                    .liquidGlassSurface(shape = CircleShape, isElevated = true, isSelected = isComparing)
+                    .studioHudSurface(shape = CircleShape, isSelected = isComparing)
                     .testTag("compare_original_button")
                     .pointerInput(Unit) {
                         var holdStarted = false
@@ -2007,7 +1979,7 @@ private fun CollapsedCanvasLiquidHudRow(
                 Icon(
                     imageVector = Icons.Rounded.Compare,
                     contentDescription = "Сравнить с оригиналом",
-                    tint = if (isComparing) Color.White else TextPrimary,
+                    tint = if (isComparing) ControlSelectedInk else TextPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -2096,7 +2068,7 @@ private fun ViewportStatusBannerPill(
         }
         Row(
             modifier = Modifier
-                .liquidGlassSurface(shape = CircleShape, isElevated = true)
+                .studioHudSurface(shape = CircleShape)
                 .testTag("status_banner")
                 .clickable { onDismissBanner() }
                 .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -2123,7 +2095,7 @@ private fun ViewportStatusBannerPill(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(StudioAccent.copy(alpha = 0.22f))
+                        .background(StudioAccent)
                         .testTag("undo_archive_banner_button")
                         .clickable(onClick = onUndoArchive)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -2132,10 +2104,10 @@ private fun ViewportStatusBannerPill(
                     Text(
                         text = stringResource(R.string.action_undo),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
                         ),
-                        color = StudioAccent
+                        color = ControlSelectedInk
                     )
                 }
             } else if (!isBusy && uiState.statusBannerMessage != null) {
@@ -2296,7 +2268,7 @@ private fun StudioFloatingLiquidSheet(
                 )
             }
 
-            // Section Header matching approved Liquid Glass reference (Title + unified utility orbs + •••)
+            // Чистая шапка раздела без дублирующих кнопок сохранения/меню
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2314,20 +2286,21 @@ private fun StudioFloatingLiquidSheet(
                         style = (if (compactSheet) {
                             MaterialTheme.typography.titleMedium
                         } else {
-                            MaterialTheme.typography.titleLarge.copy(fontSize = 17.5.sp, lineHeight = 21.sp)
+                            MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 20.sp)
                         }),
                         color = TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (uiState.activeTab == LabControlTab.FILTERS) {
                         LiquidGlassChip(
-                            label = if (isPresetsCatalogExpanded) "Лента" else "Сетка",
+                            label = if (isPresetsCatalogExpanded) "Лента" else "Каталог",
                             isSelected = isPresetsCatalogExpanded,
                             isActive = !isPresetsCatalogExpanded,
                             showActiveDot = false,
                             icon = if (isPresetsCatalogExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.GridView,
-                            horizontalPadding = 7.dp,
+                            horizontalPadding = 8.dp,
                             testTag = "toggle_catalog_header_button",
                             onClick = {
                                 FortnoxHaptics.apertureDetent(hostView)
@@ -2338,9 +2311,7 @@ private fun StudioFloatingLiquidSheet(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        if (uiState.activeTab == LabControlTab.FILTERS || compactSheet) 3.dp else 6.dp
-                    )
+                    horizontalArrangement = Arrangement.spacedBy(if (compactSheet) 4.dp else 5.dp)
                 ) {
                     when (uiState.activeTab) {
                         LabControlTab.LIGHT -> {
@@ -2434,16 +2405,19 @@ private fun StudioFloatingLiquidSheet(
                                 abs(uiState.params.pushProcess) > 0.01f
                             val prevInteraction = remember { MutableInteractionSource() }
                             val nextInteraction = remember { MutableInteractionSource() }
+                            val stepperShape = remember { RoundedCornerShape(10.dp) }
                             Row(
                                 modifier = Modifier
-                                    .height(30.dp)
-                                    .liquidGlassSurface(shape = CircleShape, isElevated = true),
+                                    .height(32.dp)
+                                    .clip(stepperShape)
+                                    .background(ControlSubtle)
+                                    .border(0.85.dp, HairlineSubtle, stepperShape),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .tactileGlassPress(interactionSource = prevInteraction, pressedScale = 0.88f)
-                                        .size(width = 28.dp, height = 30.dp)
+                                        .size(width = 28.dp, height = 32.dp)
                                         .testTag("quick_prev_preset_button")
                                         .clickable(
                                             interactionSource = prevInteraction,
@@ -2464,14 +2438,14 @@ private fun StudioFloatingLiquidSheet(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .width(0.75.dp)
+                                        .width(0.85.dp)
                                         .height(14.dp)
-                                        .background(GridHairline)
+                                        .background(HairlineSubtle)
                                 )
                                 Box(
                                     modifier = Modifier
                                         .tactileGlassPress(interactionSource = nextInteraction, pressedScale = 0.88f)
-                                        .size(width = 28.dp, height = 30.dp)
+                                        .size(width = 28.dp, height = 32.dp)
                                         .testTag("quick_next_preset_button")
                                         .clickable(
                                             interactionSource = nextInteraction,
@@ -2491,44 +2465,38 @@ private fun StudioFloatingLiquidSheet(
                                     )
                                 }
                             }
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.BookmarkAdd,
+                                contentDescription = stringResource(R.string.action_save_preset),
+                                isActive = hasActiveFilter || !uiState.params.isIdentity,
+                                testTag = "save_custom_preset_button",
+                                onClick = {
+                                    FortnoxHaptics.shutterConfirm(hostView)
+                                    viewModel.quickSaveCurrentAsUserPreset(localContext)
+                                }
+                            )
                             if (hasActiveFilter) {
-                                LiquidGlassOrbButton(
-                                    icon = Icons.Rounded.BookmarkAdd,
-                                    contentDescription = stringResource(R.string.action_save_preset),
-                                    onClick = {
-                                        FortnoxHaptics.shutterConfirm(hostView)
-                                        viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                    },
-                                    size = 30.dp,
-                                    enforceMinTouchTarget = false,
-                                    isSelected = true,
-                                    testTag = "quick_save_filter_button"
-                                )
-                                LiquidGlassOrbButton(
-                                    icon = Icons.Rounded.RestartAlt,
+                                LiquidGlassResetButton(
+                                    label = "Сброс",
+                                    isActive = true,
+                                    compact = true,
+                                    testTag = "quick_reset_filter_button",
                                     contentDescription = "Сбросить фильтр",
                                     onClick = {
                                         FortnoxHaptics.heavyReset(hostView)
                                         presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
-                                    },
-                                    size = 30.dp,
-                                    enforceMinTouchTarget = false,
-                                    isSelected = true,
-                                    testTag = "quick_reset_filter_button"
+                                    }
                                 )
                             }
                         }
                     }
-                    LiquidGlassOrbButton(
+                    LiquidGlassIconButton(
                         icon = Icons.Rounded.MoreHoriz,
                         contentDescription = stringResource(R.string.cd_studio_menu),
-                        onClick = onOpenStudioMenu,
-                        size = if (uiState.activeTab == LabControlTab.FILTERS) 30.dp else FortnoxGlassMetrics.IconButtonSize,
-                        enforceMinTouchTarget = false,
-                        isSelected = uiState.archivedPresetIds.isNotEmpty(),
-                        showStatusDot = uiState.archivedPresetIds.isNotEmpty(),
-                        statusDotColor = StudioAccent,
-                        testTag = "studio_menu_button"
+                        isActive = uiState.archivedPresetIds.isNotEmpty(),
+                        accentColor = StudioAccent,
+                        testTag = "studio_menu_button",
+                        onClick = onOpenStudioMenu
                     )
                 }
             }
@@ -2543,9 +2511,12 @@ private fun StudioFloatingLiquidSheet(
                 if (shouldExpandHeight) {
                     Modifier.fillMaxWidth().height(deckContentHeight)
                 } else {
-                    Modifier.fillMaxWidth().heightIn(min = 84.dp, max = deckContentHeight)
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = deckContentHeight)
+                        .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
                 }
-                ).padding(top = if (compactSheet) 2.dp else 4.dp)
+                ).padding(top = if (compactSheet) 4.dp else 6.dp)
         ) { tab ->
             if (tab == LabControlTab.EFFECTS) {
                 EffectsStudioSection(
@@ -2566,9 +2537,6 @@ private fun StudioFloatingLiquidSheet(
                             val visibleRecipesCount = remember(uiState.userRecipes, uiState.archivedPresetIds) {
                                 viewModel.visibleUserRecipesCount(uiState)
                             }
-                            val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
-                                uiState.activeFilterId != "bypass_raw" ||
-                                abs(uiState.params.pushProcess) > 0.01f
                             val visiblePresetsCount = remember(
                                 presets,
                                 uiState.userRecipes,
@@ -2593,9 +2561,7 @@ private fun StudioFloatingLiquidSheet(
                                 onSelectCategory = viewModel::selectPresetCategory,
                                 onToggleSearch = viewModel::togglePresetSearch,
                                 onSearchQueryChange = viewModel::updatePresetSearchQuery,
-                                onQuickSavePreset = { viewModel.quickSaveCurrentAsUserPreset(localContext) },
-                                onOpenArchive = onOpenArchive,
-                                onOpenManageCatalog = onOpenManageCatalog
+                                onOpenArchive = onOpenArchive
                             )
                         }
                         LabControlTab.LIGHT -> LightQuickModeStrip(
@@ -2635,15 +2601,15 @@ private fun StudioFloatingLiquidSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = shouldExpandHeight)
-                                .padding(top = if (FortnoxGlassMetrics.compactHeight) 2.dp else 5.dp)
+                                .padding(top = if (FortnoxGlassMetrics.compactHeight) 3.dp else 5.dp)
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 3.dp)
-                                .height(0.75.dp)
-                                .background(GridHairline.copy(alpha = 0.45f))
+                                .padding(top = 4.dp)
+                                .height(0.85.dp)
+                                .background(HairlineSubtle)
                         )
                         val sheetScrollState = rememberScrollState()
                         LaunchedEffect(
@@ -2658,7 +2624,7 @@ private fun StudioFloatingLiquidSheet(
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
                                 .verticalScroll(sheetScrollState)
-                                .padding(top = 5.dp, bottom = 3.dp),
+                                .padding(top = 6.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             when (tab) {
@@ -2696,65 +2662,43 @@ private fun StudioLiquidDock(
     onSelectTab: (LabControlTab) -> Unit,
     modifier: Modifier = Modifier,
     isPanelOpen: Boolean = true,
-    horizontalPadding: Dp = 16.dp
+    horizontalPadding: Dp = 14.dp
 ) {
     val tabs = LabControlTab.entries
+    val dockShape = remember { RoundedCornerShape(18.dp) }
+    val tabShape = remember { RoundedCornerShape(14.dp) }
     BoxWithConstraints(
         modifier = modifier
             .widthIn(max = 680.dp)
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
             .height(FortnoxGlassMetrics.DockHeight)
-            .liquidGlassSurface(shape = CircleShape, isElevated = true)
+            .liquidGlassSurface(shape = dockShape, isElevated = true)
             .padding(4.dp)
     ) {
-        val navGap = 2.dp
+        val navGap = 3.dp
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
         val tabStyle = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 11.sp,
+            fontSize = 10.8.sp,
             lineHeight = 13.sp,
             fontWeight = FontWeight.Medium,
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
         val labelWidth = with(density) {
-            tabs.maxOf { textMeasurer.measure(it.title, tabStyle).size.width }.toDp() + 10.dp
+            tabs.maxOf { textMeasurer.measure(it.title, tabStyle).size.width }.toDp() + 8.dp
         }
         val selectedTabIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
         val totalGap = navGap * (tabs.size - 1)
-        val showAllTitles = labelWidth * tabs.size + totalGap <= maxWidth
-        val uniformWidth = (maxWidth - totalGap) / tabs.size
-        val selectedWidth = if (showAllTitles) uniformWidth else minOf(labelWidth, maxWidth * 0.36f)
-        val otherWidth = if (showAllTitles) {
-            uniformWidth
-        } else {
-            maxOf(42.dp, (maxWidth - totalGap - selectedWidth) / (tabs.size - 1))
-        }
-        val activeSelectedWidth = if (isPanelOpen) selectedWidth else uniformWidth
-        val activeOtherWidth = if (isPanelOpen) otherWidth else uniformWidth
-        val navWidth = if (isPanelOpen || showAllTitles) {
-            selectedWidth + otherWidth * (tabs.size - 1) + totalGap
-        } else {
-            maxWidth
-        }
+        val uniformWidth = ((maxWidth - totalGap) / tabs.size).coerceAtLeast(44.dp)
+        val showAllTitles = labelWidth <= uniformWidth || maxWidth >= 320.dp
         val navScroll = rememberScrollState()
-        val selectedStart = (activeOtherWidth + navGap) * selectedTabIndex
-        val viewportWidth = maxWidth
-
-        LaunchedEffect(selectedStart, activeSelectedWidth, viewportWidth, isPanelOpen) {
-            if (isPanelOpen) {
-                val (start, end, visibleWidth) = with(density) {
-                    Triple(selectedStart.roundToPx(), (selectedStart + activeSelectedWidth).roundToPx(), viewportWidth.roundToPx())
-                }
-                if (start < navScroll.value) navScroll.scrollTo(start)
-                if (end > navScroll.value + visibleWidth) navScroll.scrollTo(end - visibleWidth)
-            }
-        }
+        val selectedStart = (uniformWidth + navGap) * selectedTabIndex
 
         Box(
             modifier = Modifier
                 .horizontalScroll(navScroll)
-                .width(navWidth)
+                .width(uniformWidth * tabs.size + totalGap)
                 .fillMaxHeight()
         ) {
             val pillOffset by animateDpAsState(
@@ -2764,28 +2708,18 @@ private fun StudioLiquidDock(
             )
             val pillAlpha by animateFloatAsState(
                 targetValue = if (isPanelOpen) 1f else 0f,
-                animationSpec = tween(durationMillis = 160),
+                animationSpec = tween(durationMillis = 150),
                 label = "dock_pill_alpha"
             )
             Box(
                 modifier = Modifier
                     .offset(x = pillOffset)
-                    .width(activeSelectedWidth)
+                    .width(uniformWidth)
                     .fillMaxHeight()
                     .graphicsLayer { alpha = pillAlpha }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(GlassSegmentedPillTop, GlassSegmentedPillBottom)
-                        )
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(GlassSegmentedRimTop, GlassSegmentedRimBottom)
-                        ),
-                        shape = CircleShape
-                    )
+                    .clip(tabShape)
+                    .background(ControlActive)
+                    .border(width = 0.85.dp, color = HairlineMedium, shape = tabShape)
             )
 
             Row(
@@ -2818,23 +2752,18 @@ private fun StudioLiquidDock(
                             hasTabEffect -> TextPrimary.copy(alpha = 0.88f)
                             else -> TextSecondary
                         },
-                        animationSpec = tween(160),
+                        animationSpec = tween(140),
                         label = "dock_tab_tint"
-                    )
-                    val animatedTabWidth by animateDpAsState(
-                        targetValue = if (isTabActive) activeSelectedWidth else activeOtherWidth,
-                        animationSpec = FortnoxMotion.pillSpring(),
-                        label = "dock_tab_width"
                     )
 
                     Column(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .width(animatedTabWidth)
-                            .tactileGlassPress(interactionSource = tabInteraction, pressedScale = 0.94f)
+                            .width(uniformWidth)
+                            .tactileGlassPress(interactionSource = tabInteraction, pressedScale = 0.95f)
                             .fillMaxHeight()
-                            .clip(CircleShape)
+                            .clip(tabShape)
                             .testTag("tab_${tab.name.lowercase(Locale.US)}")
                             .selectable(
                                 selected = isTabActive,
@@ -2854,18 +2783,18 @@ private fun StudioLiquidDock(
                                 tint = contentTint,
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .size(20.dp)
+                                    .size(19.dp)
                             )
                             if (hasTabEffect && !isTabActive) {
                                 Box(
                                     modifier = Modifier
                                         .size(5.dp)
-                                        .background(Color.White.copy(alpha = 0.72f), CircleShape)
+                                        .background(StatusActiveGreen, CircleShape)
                                 )
                             }
                         }
                         if (showAllTitles || isTabActive) {
-                            Spacer(modifier = Modifier.height(3.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.title,
                                 style = tabStyle.copy(
@@ -2884,414 +2813,7 @@ private fun StudioLiquidDock(
     }
 }
 
-@Composable
-private fun FilterApplyModeBar(
-    applyMode: FilterApplyMode,
-    hostView: View,
-    onSelectMode: (FilterApplyMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val compactH = FortnoxGlassMetrics.compactHeight
-    val segmentHeight = if (compactH) 23.dp else 26.dp
-    val modes = FilterApplyMode.entries
-    val selectedModeIndex = modes.indexOf(applyMode).coerceAtLeast(0)
-    val gap = 2.dp
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(segmentHeight + 4.dp)
-            .clip(CircleShape)
-            .background(GlassTroughBg)
-            .border(0.75.dp, GlassChipBorderIdle, CircleShape)
-            .testTag("filter_apply_mode_toggle")
-            .padding(2.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val segWidth = ((maxWidth - gap * (modes.size - 1)) / modes.size).coerceAtLeast(0.dp)
-        val pillOffsetDp by animateDpAsState(
-            targetValue = (segWidth + gap) * selectedModeIndex,
-            animationSpec = FortnoxMotion.pillSpring(),
-            label = "apply_mode_pill_x"
-        )
-        if (segWidth > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .offset(x = pillOffsetDp)
-                    .width(segWidth)
-                    .height(segmentHeight)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(GlassSegmentedPillTop, GlassSegmentedPillBottom)
-                        )
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(GlassSegmentedRimTop, GlassSegmentedRimBottom)
-                        ),
-                        shape = CircleShape
-                    )
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap)
-        ) {
-            modes.forEach { mode ->
-                val selected = applyMode == mode
-                val tag = if (mode == FilterApplyMode.WITH_EFFECTS) {
-                    "filter_mode_with_effects"
-                } else {
-                    "filter_mode_color_only"
-                }
-                val modeInteraction = remember { MutableInteractionSource() }
-                val textTint by animateColorAsState(
-                    targetValue = if (selected) TextPrimary else TextSecondary,
-                    animationSpec = tween(150),
-                    label = "apply_mode_text"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .tactileGlassPress(interactionSource = modeInteraction, pressedScale = 0.97f)
-                        .height(segmentHeight)
-                        .clip(CircleShape)
-                        .testTag(tag)
-                        .clickable(
-                            interactionSource = modeInteraction,
-                            indication = null
-                        ) {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectMode(mode)
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = textTint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PresetCategoryStrip(
-    selectedCategory: PresetCategory,
-    favoritesCount: Int,
-    recipesCount: Int,
-    archivedCount: Int,
-    isSearchVisible: Boolean,
-    searchQuery: String,
-    searchResultsCount: Int,
-    isCatalogExpanded: Boolean,
-    hostView: View,
-    onSelectCategory: (PresetCategory) -> Unit,
-    onToggleSearch: () -> Unit,
-    onSearchQueryChange: (String) -> Unit,
-    onQuickSavePreset: () -> Unit,
-    onOpenArchive: () -> Unit,
-    onOpenManageCatalog: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(FortnoxGlassMetrics.StripHeight),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val catScrollState = rememberScrollState()
-            EdgeFadedStripContainer(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(FortnoxGlassMetrics.StripHeight),
-                scrollState = catScrollState
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(catScrollState)
-                        .padding(start = FortnoxGlassMetrics.StripHorizontalPadding, end = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PresetCategory.entries.forEach { cat ->
-                        val selected = selectedCategory == cat
-                        val tag = "category_${cat.name.lowercase()}"
-                        val chipLabel = when (cat) {
-                            PresetCategory.FAVORITES -> if (favoritesCount > 0) "Избранное · $favoritesCount" else "Избранное"
-                            PresetCategory.RECIPES -> if (recipesCount > 0) "Мои · $recipesCount" else "Мои"
-                            else -> cat.label
-                        }
-                        LiquidGlassChip(
-                            label = chipLabel,
-                            isSelected = selected,
-                            horizontalPadding = 11.dp,
-                            testTag = tag,
-                            onClick = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSelectCategory(cat)
-                            }
-                        )
-                    }
-
-                    // Кнопка-чип «Архив» в конце ленты категорий
-                    LiquidGlassChip(
-                        label = if (archivedCount > 0) "Архив · $archivedCount" else "Архив",
-                        isSelected = false,
-                        isActive = archivedCount > 0,
-                        showActiveDot = false,
-                        icon = Icons.Rounded.Inventory2,
-                        horizontalPadding = 11.dp,
-                        testTag = "category_archive_button",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onOpenArchive()
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            Row(
-                modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val searchActive = isSearchVisible || searchQuery.isNotBlank()
-                LiquidGlassIconButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = "Поиск пресетов",
-                    isActive = searchActive,
-                    testTag = "search_presets_toggle",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onToggleSearch()
-                    }
-                )
-
-                var menuOpen by remember { mutableStateOf(false) }
-                Box {
-                    LiquidGlassIconButton(
-                        icon = Icons.Rounded.Tune,
-                        contentDescription = "Действия с пресетами",
-                        isActive = menuOpen || isCatalogExpanded,
-                        testTag = "preset_actions_button",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            menuOpen = true
-                        }
-                    )
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = DarkroomElevated.copy(alpha = 0.96f),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 12.dp,
-                        border = BorderStroke(0.75.dp, GlassChipBorderIdle)
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.action_save_preset),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.BookmarkAdd,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            colors = MenuDefaults.itemColors(
-                                textColor = TextPrimary,
-                                leadingIconColor = StudioAccent
-                            ),
-                            modifier = Modifier.testTag("save_custom_preset_button"),
-                            onClick = {
-                                menuOpen = false
-                                FortnoxHaptics.shutterConfirm(hostView)
-                                onQuickSavePreset()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Управление каталогом",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            colors = MenuDefaults.itemColors(
-                                textColor = TextPrimary,
-                                leadingIconColor = TextSecondary
-                            ),
-                            onClick = {
-                                menuOpen = false
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onOpenManageCatalog()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = if (archivedCount > 0) "Архив скрытых · $archivedCount" else "Архив скрытых",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Inventory2,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            colors = MenuDefaults.itemColors(
-                                textColor = TextPrimary,
-                                leadingIconColor = TextSecondary
-                            ),
-                            onClick = {
-                                menuOpen = false
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onOpenArchive()
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = isSearchVisible,
-            enter = fadeIn(tween(150)) + expandVertically(animationSpec = FortnoxMotion.sizeSpring()),
-            exit = fadeOut(tween(110)) + shrinkVertically(animationSpec = FortnoxMotion.sizeSpring()),
-            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.StripHorizontalPadding)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(CircleShape)
-                    .background(GlassTroughBg)
-                    .border(
-                        width = 0.75.dp,
-                        color = if (searchQuery.isNotEmpty()) GlassRimAccent.copy(alpha = 0.42f) else GlassChipBorderIdle,
-                        shape = CircleShape
-                    )
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = StudioAccent,
-                    modifier = Modifier.size(13.5.dp)
-                )
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "Поиск по названию, характеру или коду…",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            color = TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            color = TextPrimary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        cursorBrush = SolidColor(StudioAccent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("preset_search_input")
-                    )
-                }
-                AnimatedVisibility(
-                    visible = searchQuery.isNotEmpty(),
-                    enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.6f, animationSpec = FortnoxMotion.pillSpring()),
-                    exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.6f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "$searchResultsCount",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = TextSecondary,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                        val clearInteraction = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .testTag("clear_preset_search_button")
-                                .clickable(
-                                    interactionSource = clearInteraction,
-                                    indication = LocalIndication.current
-                                ) {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onSearchQueryChange("")
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Очистить поиск",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun LightQuickModeStrip(
@@ -3399,998 +2921,7 @@ private fun ColorQuickModeStrip(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PresetsGridSection(
-    filteredPresets: List<FilmPreset>,
-    selectedCategory: PresetCategory,
-    searchQuery: String,
-    activeItemId: String,
-    favoritePresetIds: Set<String>,
-    presetStepCounter: Int,
-    testTagPrefix: String,
-    hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
-    onToggleFavorite: (String) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit,
-    onClearSearch: () -> Unit,
-    headerSliders: (@Composable () -> Unit)? = null,
-    headerSpectrumStrip: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    val trimmedQuery = searchQuery.trim()
-    val filtered = filteredPresets
-    val headerCount = (if (headerSliders != null) 1 else 0) + (if (headerSpectrumStrip != null) 1 else 0)
 
-    val gridState = rememberLazyGridState()
-    var prevGridActiveId by remember { mutableStateOf(activeItemId) }
-    var prevGridStepCounter by remember { mutableIntStateOf(presetStepCounter) }
-    LaunchedEffect(selectedCategory, trimmedQuery, headerSpectrumStrip != null) {
-        val activeIdx = if (trimmedQuery.isEmpty() && activeItemId != "bypass_raw") {
-            filtered.indexOfFirst { it.id == activeItemId }
-        } else {
-            -1
-        }
-        if (activeIdx >= 0) {
-            gridState.scrollToItem((headerCount + activeIdx).coerceAtLeast(0))
-        } else {
-            gridState.scrollToItem(0)
-        }
-    }
-    LaunchedEffect(activeItemId, presetStepCounter) {
-        val activeChanged = activeItemId != prevGridActiveId
-        val stepped = presetStepCounter != prevGridStepCounter && presetStepCounter > 0
-        prevGridActiveId = activeItemId
-        prevGridStepCounter = presetStepCounter
-        if (activeChanged || stepped) {
-            val itemIdx = filtered.indexOfFirst { it.id == activeItemId }
-            if (itemIdx >= 0) {
-                gridState.animateScrollToItem(headerCount + itemIdx)
-            }
-        }
-    }
-
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
-        state = gridState,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("presets_lazy_grid"),
-        contentPadding = PaddingValues(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (headerSliders != null) {
-            item(
-                key = "filter_sliders_header",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "sliders_header"
-            ) {
-                headerSliders()
-            }
-        }
-        if (headerSpectrumStrip != null) {
-            item(
-                key = "spectrum_subtag_header",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "spectrum_header"
-            ) {
-                headerSpectrumStrip()
-            }
-        }
-
-        if (trimmedQuery.isNotEmpty() && filtered.isEmpty()) {
-            item(
-                key = "search_empty_state",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "empty_state"
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassCardIdleBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                        .testTag("search_empty_state")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Ничего не найдено",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        LiquidGlassChip(
-                            label = "Сбросить",
-                            isSelected = true,
-                            onClick = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onClearSearch()
-                            }
-                        )
-                    }
-                }
-            }
-        } else if (selectedCategory == PresetCategory.FAVORITES && filtered.isEmpty()) {
-            item(
-                key = "favorites_empty_state",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "empty_state"
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassCardIdleBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                        .testTag("favorites_empty_state")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.StarBorder,
-                            contentDescription = null,
-                            tint = StudioAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Избранных профилей пока нет",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        } else if (selectedCategory == PresetCategory.RECIPES && filtered.isEmpty()) {
-            item(
-                key = "recipes_empty_state",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "empty_state"
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassCardIdleBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                        .testTag("recipes_empty_state")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.BookmarkBorder,
-                            contentDescription = null,
-                            tint = StudioAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Сохранённых пресетов пока нет",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        } else {
-            items(
-                items = filtered,
-                key = { it.id },
-                contentType = { if (it.isUserRecipe) "recipe" else "preset" }
-            ) { preset ->
-                val isSelected = activeItemId == preset.id
-                val isFavorite = favoritePresetIds.contains(preset.id)
-                PresetGridCard(
-                    preset = preset,
-                    isSelected = isSelected,
-                    isFavorite = isFavorite,
-                    testTagPrefix = testTagPrefix,
-                    hostView = hostView,
-                    onSelectItem = onSelectItem,
-                    onLongPressItem = onLongPressItem,
-                    onToggleFavorite = onToggleFavorite,
-                    onRenameRecipe = onRenameRecipe
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PresetGridCard(
-    preset: FilmPreset,
-    isSelected: Boolean,
-    isFavorite: Boolean,
-    testTagPrefix: String,
-    hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
-    onToggleFavorite: (String) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit
-) {
-    val cardShape = remember { RoundedCornerShape(13.dp) }
-    val cardInteraction = remember { MutableInteractionSource() }
-    val cardBg by animateColorAsState(
-        targetValue = if (isSelected) GlassSelectedCardTop else GlassCardIdleBg,
-        animationSpec = tween(150),
-        label = "preset_card_bg"
-    )
-    val cardRimColor by animateColorAsState(
-        targetValue = if (isSelected) GlassChipBorderSelected else GlassChipBorderIdle,
-        animationSpec = tween(150),
-        label = "preset_card_rim"
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.965f)
-            .heightIn(min = 58.dp)
-            .clip(cardShape)
-            .background(cardBg)
-            .border(
-                width = if (isSelected) 1.35.dp else 0.75.dp,
-                brush = Brush.verticalGradient(
-                    listOf(cardRimColor, cardRimColor.copy(alpha = cardRimColor.alpha * 0.35f))
-                ),
-                shape = cardShape
-            )
-            .testTag("${testTagPrefix}_${preset.id}")
-            .combinedClickable(
-                interactionSource = cardInteraction,
-                indication = LocalIndication.current,
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onSelectItem(preset)
-                },
-                onLongClick = if (preset.id != "bypass_raw") {
-                    {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onLongPressItem(preset)
-                    }
-                } else {
-                    null
-                }
-            )
-            .padding(start = 7.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PresetPalettePreviewTile(
-            preset = preset,
-            isSelected = isSelected,
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.size(42.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 12.5.sp,
-                    lineHeight = 15.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = preset.subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.5.sp,
-                    lineHeight = 13.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = if (isSelected) TextPrimary.copy(alpha = 0.78f) else TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (preset.isUserRecipe) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .testTag("rename_recipe_${preset.id}")
-                    .clickable {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onRenameRecipe(preset)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Изменить пресет",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(13.5.dp)
-                )
-            }
-        }
-        if (preset.id != "bypass_raw") {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .testTag("favorite_toggle_${preset.id}")
-                    .clickable {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onToggleFavorite(preset.id)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = stringResource(R.string.cd_toggle_favorite),
-                    tint = if (isFavorite) TextPrimary else TextMuted,
-                    modifier = Modifier.size(15.5.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalFoundationApi::class)
-private fun PresetsCompactHorizontalStrip(
-    filteredPresets: List<FilmPreset>,
-    selectedCategory: PresetCategory,
-    searchQuery: String,
-    activeItemId: String,
-    activeFilterIntensity: Float,
-    favoritePresetIds: Set<String>,
-    presetStepCounter: Int,
-    testTagPrefix: String,
-    hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
-    onToggleFavorite: (String) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit,
-    onClearSearch: () -> Unit,
-    spectrumSubTagHeader: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    val trimmedQuery = searchQuery.trim()
-    val listState = rememberLazyListState()
-    val hasSpectrumHeader = spectrumSubTagHeader != null
-    val headerCount = if (hasSpectrumHeader) 1 else 0
-    var prevStripActiveId by remember { mutableStateOf(activeItemId) }
-    var prevStripStepCounter by remember { mutableIntStateOf(presetStepCounter) }
-
-    LaunchedEffect(selectedCategory, trimmedQuery, hasSpectrumHeader) {
-        val activeIdx = filteredPresets.indexOfFirst { it.id == activeItemId }
-        if (activeIdx > 0 && trimmedQuery.isEmpty() && !hasSpectrumHeader) {
-            listState.scrollToItem((headerCount + activeIdx - 1).coerceAtLeast(0))
-        } else {
-            listState.scrollToItem(0)
-        }
-    }
-    LaunchedEffect(activeItemId, presetStepCounter) {
-        val activeChanged = activeItemId != prevStripActiveId
-        val stepped = presetStepCounter != prevStripStepCounter && presetStepCounter > 0
-        prevStripActiveId = activeItemId
-        prevStripStepCounter = presetStepCounter
-        if (activeChanged || stepped) {
-            val itemIdx = filteredPresets.indexOfFirst { it.id == activeItemId }
-            if (itemIdx >= 0) {
-                listState.animateScrollToItem(headerCount + itemIdx)
-            }
-        }
-    }
-
-    LazyRow(
-        state = listState,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("presets_lazy_grid"),
-        contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        if (spectrumSubTagHeader != null) {
-            item(
-                key = "spectrum_subtag_header",
-                contentType = "spectrum_header"
-            ) {
-                spectrumSubTagHeader()
-            }
-        }
-
-        if (trimmedQuery.isNotEmpty() && filteredPresets.isEmpty()) {
-            item(key = "search_empty_state", contentType = "empty_state") {
-                Row(
-                    modifier = Modifier
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassCardIdleBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                        .testTag("search_empty_state")
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Ничего не найдено",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        maxLines = 1
-                    )
-                    LiquidGlassChip(
-                        label = "Сбросить",
-                        isSelected = true,
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onClearSearch()
-                        }
-                    )
-                }
-            }
-        } else if (selectedCategory == PresetCategory.FAVORITES && filteredPresets.isEmpty()) {
-            item(key = "favorites_empty_state", contentType = "empty_state") {
-                Row(
-                    modifier = Modifier
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassCardIdleBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                        .testTag("favorites_empty_state")
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.StarBorder,
-                        contentDescription = null,
-                        tint = StudioAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Избранных профилей пока нет",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        } else if (selectedCategory == PresetCategory.RECIPES && filteredPresets.isEmpty()) {
-            item(key = "recipes_empty_state", contentType = "empty_state") {
-                Row(
-                    modifier = Modifier
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassCardIdleBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
-                        .testTag("recipes_empty_state")
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BookmarkBorder,
-                        contentDescription = null,
-                        tint = StudioAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Сохранённых пресетов пока нет",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        } else {
-            lazyRowItems(
-                items = filteredPresets,
-                key = { it.id },
-                contentType = { if (it.isUserRecipe) "recipe" else "preset" }
-            ) { preset ->
-                val isSelected = activeItemId == preset.id
-                val isFavorite = favoritePresetIds.contains(preset.id)
-                PresetCompactFilmCard(
-                    preset = preset,
-                    isSelected = isSelected,
-                    activeIntensity = activeFilterIntensity,
-                    isFavorite = isFavorite,
-                    testTagPrefix = testTagPrefix,
-                    hostView = hostView,
-                    onSelectItem = onSelectItem,
-                    onLongPressItem = onLongPressItem,
-                    onToggleFavorite = onToggleFavorite,
-                    onRenameRecipe = onRenameRecipe
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PresetCompactFilmCard(
-    preset: FilmPreset,
-    isSelected: Boolean,
-    activeIntensity: Float,
-    isFavorite: Boolean,
-    testTagPrefix: String,
-    hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
-    onToggleFavorite: (String) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit
-) {
-    val compactH = FortnoxGlassMetrics.compactHeight
-    val tileW = if (compactH) 88.dp else 96.dp
-    val tileH = if (compactH) 34.dp else 38.dp
-    val cardW = tileW + 8.dp
-    val cardShape = remember { RoundedCornerShape(13.dp) }
-    val thumbShape = remember { RoundedCornerShape(9.dp) }
-    val cardInteraction = remember { MutableInteractionSource() }
-    val cardBg by animateColorAsState(
-        targetValue = if (isSelected) GlassSelectedCardTop else GlassCardIdleBg,
-        animationSpec = tween(150),
-        label = "compact_preset_card_bg"
-    )
-    val cardRim by animateColorAsState(
-        targetValue = if (isSelected) GlassChipBorderSelected else GlassChipBorderIdle,
-        animationSpec = tween(150),
-        label = "compact_preset_card_rim"
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (isSelected) TextPrimary else TextSecondary,
-        animationSpec = tween(150),
-        label = "compact_preset_label"
-    )
-
-    Column(
-        modifier = Modifier
-            .width(cardW)
-            .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.95f)
-            .clip(cardShape)
-            .background(cardBg)
-            .border(
-                width = if (isSelected) 1.15.dp else 0.65.dp,
-                color = cardRim,
-                shape = cardShape
-            )
-            .testTag("${testTagPrefix}_${preset.id}")
-            .combinedClickable(
-                interactionSource = cardInteraction,
-                indication = LocalIndication.current,
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onSelectItem(preset)
-                },
-                onLongClick = if (preset.id != "bypass_raw") {
-                    {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onLongPressItem(preset)
-                    }
-                } else {
-                    null
-                }
-            )
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        PresetPalettePreviewTile(
-            preset = preset,
-            isSelected = isSelected,
-            shape = thumbShape,
-            modifier = Modifier.size(width = tileW, height = tileH)
-        ) {
-            if (preset.isUserRecipe) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(3.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(CarbonVoid.copy(alpha = 0.70f))
-                        .testTag("rename_recipe_${preset.id}")
-                        .clickable {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onRenameRecipe(preset)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Изменить пресет",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(10.5.dp)
-                    )
-                }
-            }
-
-            if (preset.id != "bypass_raw") {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(3.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (isFavorite || isSelected) {
-                                Modifier.background(CarbonVoid.copy(alpha = 0.62f))
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .testTag("favorite_toggle_${preset.id}")
-                        .clickable {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onToggleFavorite(preset.id)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isFavorite || isSelected) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = stringResource(R.string.cd_toggle_favorite),
-                            tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.78f),
-                            modifier = Modifier.size(10.5.dp)
-                        )
-                    }
-                }
-            }
-
-            if (isSelected && preset.id != "bypass_raw") {
-                Text(
-                    text = "${(activeIntensity * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.5.sp,
-                        lineHeight = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum",
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = TextPrimary,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(3.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(CarbonVoid.copy(alpha = 0.74f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(if (compactH) 3.dp else 4.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (compactH) 23.dp else 25.dp)
-                .padding(horizontal = 2.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = if (compactH) 10.sp else 10.8.sp,
-                    lineHeight = if (compactH) 11.5.sp else 12.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both
-                    )
-                ),
-                color = labelColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            text = preset.subtitle,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = if (compactH) 8.5.sp else 9.sp,
-                lineHeight = if (compactH) 10.5.sp else 11.5.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both
-                )
-            ),
-            color = if (isSelected) TextSecondary else TextMuted,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun FiltersControlSection(
-    uiState: FortnoxUiState,
-    viewModel: FortnoxViewModel,
-    presets: List<FilmPreset>,
-    presetStepCounter: Int,
-    isCatalogExpanded: Boolean,
-    hostView: View,
-    onRenameRecipe: (FilmPreset) -> Unit,
-    onLongPressPreset: (FilmPreset) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val localContext = LocalContext.current
-    val compactH = FortnoxGlassMetrics.compactHeight
-    val activeFilmId = if (uiState.activePresetId != "bypass_raw") {
-        uiState.activePresetId
-    } else {
-        uiState.activeFilterId
-    }
-    val visiblePresets = remember(
-        presets,
-        uiState.userRecipes,
-        uiState.selectedPresetCategory,
-        uiState.selectedSpectrumSubTag,
-        uiState.favoritePresetIds,
-        uiState.archivedPresetIds,
-        uiState.presetSearchQuery
-    ) {
-        viewModel.visiblePresetsFor(uiState)
-    }
-
-    if (!isCatalogExpanded) {
-        val compactScroll = rememberScrollState()
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 4.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(compactScroll),
-                verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 4.dp)
-            ) {
-                PresetsCompactHorizontalStrip(
-                    filteredPresets = visiblePresets,
-                    selectedCategory = uiState.selectedPresetCategory,
-                    searchQuery = uiState.presetSearchQuery,
-                    activeItemId = activeFilmId,
-                    activeFilterIntensity = uiState.params.filterIntensity,
-                    favoritePresetIds = uiState.favoritePresetIds,
-                    presetStepCounter = presetStepCounter,
-                    testTagPrefix = "filter",
-                    hostView = hostView,
-                    onSelectItem = viewModel::applyFilterOrPreset,
-                    onLongPressItem = onLongPressPreset,
-                    onToggleFavorite = { presetId ->
-                        viewModel.toggleFavoritePreset(presetId, localContext)
-                    },
-                    onRenameRecipe = onRenameRecipe,
-                    onClearSearch = { viewModel.updatePresetSearchQuery("") },
-                    spectrumSubTagHeader = if (uiState.selectedPresetCategory == PresetCategory.EXPERIMENTAL) {
-                        {
-                            val tags = SpectrumSubTag.entries
-                            val splitIdx = (tags.size + 1) / 2
-                            Column(
-                                modifier = Modifier
-                                    .testTag("spectrum_subtag_strip")
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(GlassTroughBg)
-                                    .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    tags.take(splitIdx).forEach { tag ->
-                                        LiquidGlassChip(
-                                            label = tag.label,
-                                            isSelected = uiState.selectedSpectrumSubTag == tag,
-                                            horizontalPadding = 9.dp,
-                                            testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
-                                            onClick = {
-                                                FortnoxHaptics.apertureDetent(hostView)
-                                                viewModel.selectSpectrumSubTag(tag)
-                                            }
-                                        )
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    tags.drop(splitIdx).forEach { tag ->
-                                        LiquidGlassChip(
-                                            label = tag.label,
-                                            isSelected = uiState.selectedSpectrumSubTag == tag,
-                                            horizontalPadding = 9.dp,
-                                            testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
-                                            onClick = {
-                                                FortnoxHaptics.apertureDetent(hostView)
-                                                viewModel.selectSpectrumSubTag(tag)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        null
-                    }
-                )
-
-                if (!uiState.isPresetSearchVisible) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 4.dp)
-                    ) {
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_filter_intensity),
-                            value = uiState.params.filterIntensity,
-                            defaultValue = 1.0f,
-                            valueRange = 0.00f..1.25f,
-                            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_intensity",
-                            hostView = hostView,
-                            valueWidth = if (compactH) 42.dp else 46.dp,
-                            onValueChange = viewModel::updateFilterIntensity
-                        )
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_fx_push_process),
-                            value = uiState.params.pushProcess,
-                            defaultValue = 0.0f,
-                            valueRange = -1.00f..2.00f,
-                            formattedValue = if (compactH) {
-                                String.format(Locale.US, "%+.1f", uiState.params.pushProcess)
-                            } else {
-                                String.format(Locale.US, "%+.1f ступ.", uiState.params.pushProcess)
-                            },
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_push_pull",
-                            hostView = hostView,
-                            valueWidth = if (compactH) 42.dp else 56.dp,
-                            onValueChange = viewModel::updatePushProcess
-                        )
-                    }
-                }
-            }
-
-            if (!uiState.isPresetSearchVisible) {
-                FilterApplyModeBar(
-                    applyMode = uiState.filterApplyMode,
-                    hostView = hostView,
-                    onSelectMode = viewModel::setFilterApplyMode,
-                    modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                )
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PresetsGridSection(
-                filteredPresets = visiblePresets,
-                selectedCategory = uiState.selectedPresetCategory,
-                searchQuery = uiState.presetSearchQuery,
-                activeItemId = activeFilmId,
-                favoritePresetIds = uiState.favoritePresetIds,
-                presetStepCounter = presetStepCounter,
-                testTagPrefix = "filter",
-                hostView = hostView,
-                onSelectItem = viewModel::applyFilterOrPreset,
-                onLongPressItem = onLongPressPreset,
-                onToggleFavorite = { presetId ->
-                    viewModel.toggleFavoritePreset(presetId, localContext)
-                },
-                onRenameRecipe = onRenameRecipe,
-                onClearSearch = { viewModel.updatePresetSearchQuery("") },
-                headerSliders = if (uiState.isPresetSearchVisible) null else ({
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_filter_intensity),
-                            value = uiState.params.filterIntensity,
-                            defaultValue = 1.0f,
-                            valueRange = 0.00f..1.25f,
-                            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_intensity",
-                            hostView = hostView,
-                            valueWidth = 46.dp,
-                            onValueChange = viewModel::updateFilterIntensity
-                        )
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_fx_push_process),
-                            value = uiState.params.pushProcess,
-                            defaultValue = 0.0f,
-                            valueRange = -1.00f..2.00f,
-                            formattedValue = String.format(Locale.US, "%+.1f ступ.", uiState.params.pushProcess),
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_push_pull",
-                            hostView = hostView,
-                            valueWidth = 56.dp,
-                            onValueChange = viewModel::updatePushProcess
-                        )
-                    }
-                }),
-                headerSpectrumStrip = if (uiState.selectedPresetCategory == PresetCategory.EXPERIMENTAL) {
-                    {
-                        val spectrumScrollState = rememberScrollState()
-                        EdgeFadedStripContainer(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(FortnoxGlassMetrics.ChipHeight),
-                            scrollState = spectrumScrollState,
-                            alwaysFadeRight = false
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(spectrumScrollState)
-                                    .testTag("spectrum_subtag_strip"),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SpectrumSubTag.entries.forEach { tag ->
-                                    val isTagSelected = uiState.selectedSpectrumSubTag == tag
-                                    LiquidGlassChip(
-                                        label = tag.label,
-                                        isSelected = isTagSelected,
-                                        testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
-                                        onClick = {
-                                            FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.selectSpectrumSubTag(tag)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-            )
-
-            FilterApplyModeBar(
-                applyMode = uiState.filterApplyMode,
-                hostView = hostView,
-                onSelectMode = viewModel::setFilterApplyMode,
-                modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-            )
-        }
-    }
-}
 
 @Composable
 private fun LightControlSection(
@@ -4847,123 +3378,139 @@ private fun SplitToningStudioEditor(
     onHighlightTintR: (Float) -> Unit,
     onHighlightTintB: (Float) -> Unit
 ) {
+    var selectedZone by rememberSaveable { mutableIntStateOf(0) }
+    val hasShadowTint = abs(params.shadowTintR) > 0.005f ||
+        abs(params.shadowTintG) > 0.005f ||
+        abs(params.shadowTintB) > 0.005f
+    val hasHighlightTint = abs(params.highlightTintR) > 0.005f ||
+        abs(params.highlightTintG) > 0.005f ||
+        abs(params.highlightTintB) > 0.005f
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("split_toning_editor"),
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
     ) {
-        Text(
-            text = "Оттенок в тенях",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp
-            ),
-            color = TextSecondary,
-            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
+        LiquidGlassSegmentedRow(
+            tabs = listOf("Тени", "Блики"),
+            selectedIndex = selectedZone,
+            tagPrefix = "split_tone_zone",
+            hostView = hostView,
+            activeDots = listOf(hasShadowTint, hasHighlightTint),
+            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+            onSelect = { zone -> selectedZone = zone }
         )
 
-        HorizontalGlassStrip {
-            SplitTonePalette.entries.forEach { swatch ->
-                val isSelected = abs(params.shadowTintR - swatch.r) < 0.02f &&
-                    abs(params.shadowTintG - swatch.g) < 0.02f &&
-                    abs(params.shadowTintB - swatch.b) < 0.02f
-                val swColor = Color(swatch.swatchHex)
-                LiquidGlassSwatchChip(
-                    label = swatch.label,
-                    swatchColor = swColor,
-                    isSelected = isSelected,
-                    testTag = "shadow_tone_${swatch.name.lowercase(Locale.US)}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onApplyShadowPalette(swatch)
+        DirectionalGlassSubpanelTransition(
+            targetKey = selectedZone,
+            ordinalOf = { it },
+            modifier = Modifier.fillMaxWidth()
+        ) { zone ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
+            ) {
+                if (zone == 0) {
+                    HorizontalGlassStrip {
+                        SplitTonePalette.entries.forEach { swatch ->
+                            val isSelected = abs(params.shadowTintR - swatch.r) < 0.02f &&
+                                abs(params.shadowTintG - swatch.g) < 0.02f &&
+                                abs(params.shadowTintB - swatch.b) < 0.02f
+                            LiquidGlassSwatchChip(
+                                label = swatch.label,
+                                swatchColor = Color(swatch.swatchHex),
+                                isSelected = isSelected,
+                                testTag = "shadow_tone_${swatch.name.lowercase(Locale.US)}",
+                                onClick = {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onApplyShadowPalette(swatch)
+                                }
+                            )
+                        }
                     }
-                )
-            }
-        }
 
-        Text(
-            text = "Оттенок в бликах",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp
-            ),
-            color = TextSecondary,
-            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        StudioParameterSlider(
+                            label = "Тени: Циан ↔ Красный",
+                            value = params.shadowTintR,
+                            defaultValue = 0.0f,
+                            valueRange = -0.25f..0.25f,
+                            formattedValue = String.format(Locale.US, "%+d", (params.shadowTintR * 400).roundToInt()),
+                            accentColor = StudioAccent,
+                            testTag = "slider_shadow_tint_r",
+                            hostView = hostView,
+                            onValueChange = onShadowTintR
+                        )
 
-        HorizontalGlassStrip {
-            SplitTonePalette.entries.forEach { swatch ->
-                val isSelected = abs(params.highlightTintR - swatch.r) < 0.02f &&
-                    abs(params.highlightTintG - swatch.g) < 0.02f &&
-                    abs(params.highlightTintB - swatch.b) < 0.02f
-                val swColor = Color(swatch.swatchHex)
-                LiquidGlassSwatchChip(
-                    label = swatch.label,
-                    swatchColor = swColor,
-                    isSelected = isSelected,
-                    testTag = "highlight_tone_${swatch.name.lowercase(Locale.US)}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onApplyHighlightPalette(swatch)
+                        StudioParameterSlider(
+                            label = "Тени: Янтарь ↔ Синий",
+                            value = params.shadowTintB,
+                            defaultValue = 0.0f,
+                            valueRange = -0.25f..0.25f,
+                            formattedValue = String.format(Locale.US, "%+d", (params.shadowTintB * 400).roundToInt()),
+                            accentColor = StudioAccent,
+                            testTag = "slider_shadow_tint_b",
+                            hostView = hostView,
+                            onValueChange = onShadowTintB
+                        )
                     }
-                )
+                } else {
+                    HorizontalGlassStrip {
+                        SplitTonePalette.entries.forEach { swatch ->
+                            val isSelected = abs(params.highlightTintR - swatch.r) < 0.02f &&
+                                abs(params.highlightTintG - swatch.g) < 0.02f &&
+                                abs(params.highlightTintB - swatch.b) < 0.02f
+                            LiquidGlassSwatchChip(
+                                label = swatch.label,
+                                swatchColor = Color(swatch.swatchHex),
+                                isSelected = isSelected,
+                                testTag = "highlight_tone_${swatch.name.lowercase(Locale.US)}",
+                                onClick = {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onApplyHighlightPalette(swatch)
+                                }
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        StudioParameterSlider(
+                            label = "Света: Циан ↔ Красный",
+                            value = params.highlightTintR,
+                            defaultValue = 0.0f,
+                            valueRange = -0.25f..0.25f,
+                            formattedValue = String.format(Locale.US, "%+d", (params.highlightTintR * 400).roundToInt()),
+                            accentColor = StudioAccent,
+                            testTag = "slider_highlight_tint_r",
+                            hostView = hostView,
+                            onValueChange = onHighlightTintR
+                        )
+
+                        StudioParameterSlider(
+                            label = "Света: Янтарь ↔ Синий",
+                            value = params.highlightTintB,
+                            defaultValue = 0.0f,
+                            valueRange = -0.25f..0.25f,
+                            formattedValue = String.format(Locale.US, "%+d", (params.highlightTintB * 400).roundToInt()),
+                            accentColor = StudioAccent,
+                            testTag = "slider_highlight_tint_b",
+                            hostView = hostView,
+                            onValueChange = onHighlightTintB
+                        )
+                    }
+                }
             }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            StudioParameterSlider(
-                label = "Тени: Циан ↔ Красный",
-                value = params.shadowTintR,
-                defaultValue = 0.0f,
-                valueRange = -0.25f..0.25f,
-                formattedValue = String.format(Locale.US, "%+d", (params.shadowTintR * 400).roundToInt()),
-                accentColor = StudioAccent,
-                testTag = "slider_shadow_tint_r",
-                hostView = hostView,
-                onValueChange = onShadowTintR
-            )
-
-            StudioParameterSlider(
-                label = "Тени: Янтарь ↔ Синий",
-                value = params.shadowTintB,
-                defaultValue = 0.0f,
-                valueRange = -0.25f..0.25f,
-                formattedValue = String.format(Locale.US, "%+d", (params.shadowTintB * 400).roundToInt()),
-                accentColor = StudioAccent,
-                testTag = "slider_shadow_tint_b",
-                hostView = hostView,
-                onValueChange = onShadowTintB
-            )
-
-            StudioParameterSlider(
-                label = "Света: Циан ↔ Красный",
-                value = params.highlightTintR,
-                defaultValue = 0.0f,
-                valueRange = -0.25f..0.25f,
-                formattedValue = String.format(Locale.US, "%+d", (params.highlightTintR * 400).roundToInt()),
-                accentColor = StudioAccent,
-                testTag = "slider_highlight_tint_r",
-                hostView = hostView,
-                onValueChange = onHighlightTintR
-            )
-
-            StudioParameterSlider(
-                label = "Света: Янтарь ↔ Синий",
-                value = params.highlightTintB,
-                defaultValue = 0.0f,
-                valueRange = -0.25f..0.25f,
-                formattedValue = String.format(Locale.US, "%+d", (params.highlightTintB * 400).roundToInt()),
-                accentColor = StudioAccent,
-                testTag = "slider_highlight_tint_b",
-                hostView = hostView,
-                onValueChange = onHighlightTintB
-            )
         }
     }
 }
@@ -5288,9 +3835,9 @@ private fun CurvesInteractiveEditor(
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
                 .height(122.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(GlassTroughBg)
-                .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(StudioTrough)
+                .border(0.85.dp, HairlineMedium, RoundedCornerShape(14.dp))
         ) {
             Canvas(
                 modifier = Modifier
@@ -5588,17 +4135,18 @@ private fun GeometrySubToolbar(
 
         val isEditingFrame = params.isGeometryEditActive
         val cropInteraction = remember { MutableInteractionSource() }
+        val cropShape = remember { RoundedCornerShape(10.dp) }
         Row(
             modifier = Modifier
                 .padding(end = FortnoxGlassMetrics.ContentHorizontalPadding)
                 .tactileGlassPress(interactionSource = cropInteraction, pressedScale = 0.94f)
                 .height(FortnoxGlassMetrics.ChipHeight)
-                .clip(CircleShape)
-                .background(if (isEditingFrame) StudioAccent else GlassChipIdle)
+                .clip(cropShape)
+                .background(if (isEditingFrame) StudioAccent else ControlIdle)
                 .border(
-                    width = 0.75.dp,
-                    color = if (isEditingFrame) GlassChipBorderSelected else GlassChipBorderIdle,
-                    shape = CircleShape
+                    width = 0.85.dp,
+                    color = if (isEditingFrame) StudioAccent else HairlineMedium,
+                    shape = cropShape
                 )
                 .testTag("confirm_crop_button")
                 .clickable(
@@ -5619,8 +4167,8 @@ private fun GeometrySubToolbar(
             Icon(
                 imageVector = if (isEditingFrame) Icons.Rounded.Check else Icons.Rounded.Crop,
                 contentDescription = null,
-                tint = if (isEditingFrame) CarbonVoid else StudioAccent,
-                modifier = Modifier.size(13.5.dp)
+                tint = if (isEditingFrame) ControlSelectedInk else TextPrimary,
+                modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
@@ -5630,12 +4178,12 @@ private fun GeometrySubToolbar(
                     stringResource(R.string.action_edit_crop)
                 },
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
                     lineHeight = 14.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = if (isEditingFrame) CarbonVoid else TextPrimary,
+                color = if (isEditingFrame) ControlSelectedInk else TextPrimary,
                 maxLines = 1,
                 softWrap = false
             )
@@ -5980,7 +4528,7 @@ internal fun StudioParameterSlider(
                 val defaultX = defaultFraction * trackW
 
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.16f),
+                    color = Color(0xFF2D323E),
                     topLeft = Offset(0f, centerY - trackStroke * 0.5f),
                     size = Size(trackW, trackStroke),
                     cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
@@ -5991,7 +4539,7 @@ internal fun StudioParameterSlider(
                 val fillWidth = abs(thumbX - fillStartX)
                 if (fillWidth > 0.5f) {
                     drawRoundRect(
-                        color = accentColor.copy(alpha = 0.85f),
+                        color = accentColor.copy(alpha = 0.90f),
                         topLeft = Offset(fillLeft, centerY - trackStroke * 0.5f),
                         size = Size(fillWidth, trackStroke),
                         cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
@@ -6002,15 +4550,18 @@ internal fun StudioParameterSlider(
                     val tickW = 1.5.dp.toPx()
                     val tickH = 8.dp.toPx()
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.36f),
+                        color = Color(0xFF6B7384),
                         topLeft = Offset(defaultX - tickW * 0.5f, centerY - tickH * 0.5f),
                         size = Size(tickW, tickH),
                         cornerRadius = CornerRadius(tickW * 0.5f, tickW * 0.5f)
                     )
                 }
                 val center = Offset(thumbX, centerY)
-                drawCircle(Color.Black.copy(alpha = 0.45f), thumbRadius.toPx() + 2.dp.toPx(), Offset(thumbX, centerY + 1.dp.toPx()))
-                if (isSliderEngaged) drawCircle(accentColor.copy(alpha = 0.18f), 11.dp.toPx(), center)
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.48f),
+                    radius = thumbRadius.toPx() + 1.5.dp.toPx(),
+                    center = Offset(thumbX, centerY + 1.dp.toPx())
+                )
                 drawCircle(TextPrimary, thumbRadius.toPx(), center)
             }
 
@@ -6170,6 +4721,7 @@ private fun UnsavedChangesLiquidGlassDialog(
 ) {
     Dialog(onDismissRequest = onCancel) {
         val cardShape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner)
+        val btnShape = RoundedCornerShape(12.dp)
 
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
@@ -6179,14 +4731,15 @@ private fun UnsavedChangesLiquidGlassDialog(
                     .liquidGlassSurface(cardShape, isElevated = true)
                     .verticalScroll(rememberScrollState())
                     .testTag("unsaved_changes_dialog")
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(StudioAccentSoft),
+                        .background(ControlActive)
+                        .border(0.85.dp, HairlineMedium, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -6234,9 +4787,9 @@ private fun UnsavedChangesLiquidGlassDialog(
                             .weight(1f)
                             .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(GlassChipIdle)
-                            .border(0.75.dp, GlassChipBorderIdle, CircleShape)
+                            .clip(btnShape)
+                            .background(ControlIdle)
+                            .border(0.85.dp, HairlineMedium, btnShape)
                             .testTag("discard_dialog_cancel_button")
                             .clickable(
                                 interactionSource = cancelInteraction,
@@ -6262,9 +4815,9 @@ private fun UnsavedChangesLiquidGlassDialog(
                             .weight(1f)
                             .tactileGlassPress(interactionSource = confirmInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(HalationRed.copy(alpha = 0.22f))
-                            .border(0.75.dp, HalationRed.copy(alpha = 0.45f), CircleShape)
+                            .clip(btnShape)
+                            .background(HalationRed.copy(alpha = 0.16f))
+                            .border(0.85.dp, HalationRed.copy(alpha = 0.45f), btnShape)
                             .testTag("discard_dialog_confirm_button")
                             .clickable(
                                 interactionSource = confirmInteraction,
@@ -6278,7 +4831,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                         Text(
                             text = stringResource(if (openingPhoto) R.string.action_open_photo else R.string.action_exit),
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             ),
                             color = HalationRed
                         )
@@ -6300,6 +4853,7 @@ private fun RenameRecipeLiquidGlassDialog(
     var editedName by remember(recipe.id) { mutableStateOf(recipe.name) }
     Dialog(onDismissRequest = onCancel) {
         val cardShape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner)
+        val btnShape = RoundedCornerShape(12.dp)
 
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
@@ -6310,14 +4864,15 @@ private fun RenameRecipeLiquidGlassDialog(
                     .liquidGlassSurface(cardShape, isElevated = true)
                     .testTag("rename_recipe_dialog")
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(StudioAccentSoft),
+                        .background(ControlActive)
+                        .border(0.85.dp, HairlineMedium, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -6346,9 +4901,9 @@ private fun RenameRecipeLiquidGlassDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(GlassTroughBg)
-                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StudioTrough)
+                        .border(0.85.dp, HairlineMedium, RoundedCornerShape(12.dp))
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -6383,9 +4938,9 @@ private fun RenameRecipeLiquidGlassDialog(
                         .fillMaxWidth()
                         .tactileGlassPress(interactionSource = updateInteraction, pressedScale = 0.97f)
                         .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .background(GlassChipIdle)
-                        .border(0.75.dp, GlassChipBorderIdle, CircleShape)
+                        .clip(btnShape)
+                        .background(ControlSubtle)
+                        .border(0.85.dp, HairlineSubtle, btnShape)
                         .testTag("dialog_update_recipe_button")
                         .clickable(
                             interactionSource = updateInteraction,
@@ -6402,14 +4957,14 @@ private fun RenameRecipeLiquidGlassDialog(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
                         tint = StudioAccent,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Обновить пресет",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp
+                            fontSize = 13.sp
                         ),
                         color = TextPrimary,
                         textAlign = TextAlign.Center
@@ -6429,9 +4984,9 @@ private fun RenameRecipeLiquidGlassDialog(
                             .weight(1f)
                             .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(GlassChipIdle)
-                            .border(0.75.dp, GlassChipBorderIdle, CircleShape)
+                            .clip(btnShape)
+                            .background(ControlIdle)
+                            .border(0.85.dp, HairlineMedium, btnShape)
                             .testTag("rename_recipe_cancel_button")
                             .clickable(
                                 interactionSource = cancelInteraction,
@@ -6457,9 +5012,9 @@ private fun RenameRecipeLiquidGlassDialog(
                             .weight(1f)
                             .tactileGlassPress(interactionSource = saveInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(StudioAccent.copy(alpha = 0.22f))
-                            .border(0.75.dp, GlassRimAccent, CircleShape)
+                            .clip(btnShape)
+                            .background(StudioAccent)
+                            .border(0.85.dp, StudioAccent, btnShape)
                             .testTag("rename_recipe_confirm_button")
                             .clickable(
                                 interactionSource = saveInteraction,
@@ -6474,16 +5029,16 @@ private fun RenameRecipeLiquidGlassDialog(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                tint = StudioAccent,
-                                modifier = Modifier.size(15.dp)
+                                tint = ControlSelectedInk,
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = "Сохранить",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold
                                 ),
-                                color = StudioAccent
+                                color = ControlSelectedInk
                             )
                         }
                     }

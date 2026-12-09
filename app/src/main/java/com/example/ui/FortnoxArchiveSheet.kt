@@ -77,16 +77,16 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.FilmPreset
 import com.example.PresetCategory
 import com.example.R
-import com.example.ui.theme.CarbonVoid
-import com.example.ui.theme.GlassCardIdleBg
-import com.example.ui.theme.GlassChipBorderIdle
-import com.example.ui.theme.GlassChipBorderSelected
-import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassChipSelected
-import com.example.ui.theme.GlassTroughBg
+import com.example.ui.theme.ControlActive
+import com.example.ui.theme.ControlIdle
+import com.example.ui.theme.ControlSelectedInk
+import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.GridHairline
+import com.example.ui.theme.HairlineMedium
+import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.HalationRed
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.StudioTrough
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -217,15 +217,15 @@ private fun StudioMenuActionCard(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val cardShape = remember { RoundedCornerShape(16.dp) }
+    val cardShape = remember { RoundedCornerShape(14.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .heightIn(min = 54.dp)
+            .heightIn(min = 52.dp)
             .clip(cardShape)
-            .background(GlassCardIdleBg)
-            .border(0.75.dp, GlassChipBorderIdle, cardShape)
+            .background(ControlSubtle)
+            .border(0.85.dp, HairlineSubtle, cardShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -238,16 +238,16 @@ private fun StudioMenuActionCard(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(accentColor.copy(alpha = 0.16f)),
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(ControlActive),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accentColor,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         Column(
@@ -291,15 +291,13 @@ internal fun PresetContextActionDialog(
     onRenameRecipe: (() -> Unit)? = null,
     onDeleteRecipe: (() -> Unit)? = null
 ) {
-    val stockSwatch = Color(preset.accentHex)
-
     Dialog(onDismissRequest = onDismiss) {
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner), isElevated = true)
                     .verticalScroll(rememberScrollState())
                     .testTag("preset_context_menu_dialog")
                     .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -311,20 +309,16 @@ internal fun PresetContextActionDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                StockCodeBadge(
-                    code = preset.stockCode,
-                    swatchColor = stockSwatch,
+                PresetPalettePreviewTile(
+                    preset = preset,
                     isSelected = true,
-                    width = 42.dp,
-                    height = 40.dp,
-                    cornerRadius = 12.dp,
-                    fontScale = 1.08f
+                    modifier = Modifier.size(width = 48.dp, height = 38.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = preset.name,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 15.5.sp
                         ),
                         color = TextPrimary,
@@ -347,8 +341,8 @@ internal fun PresetContextActionDialog(
                 icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 label = if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
                 tint = StudioAccent,
-                backgroundColor = GlassChipIdle,
-                borderColor = GlassChipBorderIdle,
+                backgroundColor = ControlIdle,
+                borderColor = HairlineMedium,
                 testTag = "preset_context_favorite_action",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -360,8 +354,8 @@ internal fun PresetContextActionDialog(
                 icon = Icons.Rounded.Archive,
                 label = stringResource(R.string.archive_action_hide),
                 tint = TextPrimary,
-                backgroundColor = StudioAccent.copy(alpha = 0.16f),
-                borderColor = GlassChipBorderIdle,
+                backgroundColor = ControlActive,
+                borderColor = HairlineMedium,
                 testTag = "preset_context_archive_action",
                 onClick = {
                     FortnoxHaptics.shutterConfirm(hostView)
@@ -374,8 +368,8 @@ internal fun PresetContextActionDialog(
                     icon = Icons.Rounded.Edit,
                     label = "Переименовать или обновить",
                     tint = TextSecondary,
-                    backgroundColor = GlassChipIdle,
-                    borderColor = GlassChipBorderIdle,
+                    backgroundColor = ControlIdle,
+                    borderColor = HairlineMedium,
                     testTag = "preset_context_rename_action",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -390,7 +384,7 @@ internal fun PresetContextActionDialog(
                     label = "Удалить пресет",
                     tint = HalationRed,
                     backgroundColor = HalationRed.copy(alpha = 0.14f),
-                    borderColor = HalationRed.copy(alpha = 0.35f),
+                    borderColor = HalationRed.copy(alpha = 0.40f),
                     testTag = "preset_context_delete_action",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -400,14 +394,15 @@ internal fun PresetContextActionDialog(
             }
 
             val cancelInteraction = remember { MutableInteractionSource() }
+            val cancelShape = remember { RoundedCornerShape(12.dp) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.97f)
                     .height(48.dp)
-                    .clip(CircleShape)
-                    .background(GlassTroughBg)
-                    .border(0.75.dp, GlassChipBorderIdle, CircleShape)
+                    .clip(cancelShape)
+                    .background(StudioTrough)
+                    .border(0.85.dp, HairlineSubtle, cancelShape)
                     .testTag("preset_context_cancel_action")
                     .clickable(
                         interactionSource = cancelInteraction,
@@ -440,7 +435,7 @@ private fun PresetContextActionRow(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val rowShape = remember { RoundedCornerShape(14.dp) }
+    val rowShape = remember { RoundedCornerShape(12.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -448,7 +443,7 @@ private fun PresetContextActionRow(
             .height(48.dp)
             .clip(rowShape)
             .background(backgroundColor)
-            .border(0.75.dp, borderColor, rowShape)
+            .border(0.85.dp, borderColor, rowShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -553,7 +548,7 @@ internal fun PresetArchiveSheetDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CarbonVoid.copy(alpha = 0.62f))
+                .background(Color.Black.copy(alpha = 0.65f))
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 12.dp, vertical = 16.dp)
                 .navigationBarsPadding()
@@ -587,8 +582,9 @@ internal fun PresetArchiveSheetDialog(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(StudioAccent.copy(alpha = 0.16f)),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ControlActive)
+                                .border(0.85.dp, HairlineMedium, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -652,15 +648,15 @@ internal fun PresetArchiveSheetDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Строка поиска
-                val searchShape = remember { RoundedCornerShape(14.dp) }
+                val searchShape = remember { RoundedCornerShape(12.dp) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
                         .height(42.dp)
                         .clip(searchShape)
-                        .background(GlassTroughBg)
-                        .border(0.75.dp, GlassChipBorderIdle, searchShape)
+                        .background(StudioTrough)
+                        .border(0.85.dp, HairlineMedium, searchShape)
                         .padding(start = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -706,7 +702,7 @@ internal fun PresetArchiveSheetDialog(
                                 .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(GlassChipIdle.copy(alpha = 0.6f))
+                                .background(ControlActive)
                                 .testTag("archive_search_clear")
                                 .clickable(
                                     interactionSource = clearInteraction,
@@ -764,13 +760,14 @@ internal fun PresetArchiveSheetDialog(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         val restoreAllInteraction = remember { MutableInteractionSource() }
+                                        val restoreShape = remember { RoundedCornerShape(10.dp) }
                                         Row(
                                             modifier = Modifier
                                                 .tactileGlassPress(interactionSource = restoreAllInteraction, pressedScale = 0.95f)
-                                                .heightIn(min = 36.dp)
-                                                .clip(CircleShape)
-                                                .background(GlassChipSelected)
-                                                .border(0.75.dp, GlassChipBorderSelected, CircleShape)
+                                                .heightIn(min = 34.dp)
+                                                .clip(restoreShape)
+                                                .background(StudioAccent)
+                                                .border(0.85.dp, StudioAccent, restoreShape)
                                                 .testTag("archive_restore_all_button")
                                                 .clickable(
                                                     interactionSource = restoreAllInteraction,
@@ -786,16 +783,16 @@ internal fun PresetArchiveSheetDialog(
                                             Icon(
                                                 imageVector = Icons.Rounded.Unarchive,
                                                 contentDescription = null,
-                                                tint = StudioAccent,
+                                                tint = ControlSelectedInk,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = stringResource(R.string.archive_action_restore_all),
                                                 style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Medium,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     fontSize = 11.5.sp
                                                 ),
-                                                color = StudioAccent
+                                                color = ControlSelectedInk
                                             )
                                         }
                                     }
@@ -916,27 +913,24 @@ private fun ArchivePresetItemRow(
     actionTestTag: String,
     onActionClick: () -> Unit
 ) {
-    val stockSwatch = Color(preset.accentHex)
-    val rowShape = remember { RoundedCornerShape(16.dp) }
+    val rowShape = remember { RoundedCornerShape(14.dp) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(rowShape)
-            .background(if (isArchived) GlassTroughBg else GlassCardIdleBg)
-            .border(0.75.dp, GlassChipBorderIdle, rowShape)
+            .background(if (isArchived) StudioTrough else ControlSubtle)
+            .border(0.85.dp, HairlineSubtle, rowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        StockCodeBadge(
-            code = preset.stockCode,
-            swatchColor = stockSwatch,
+        PresetPalettePreviewTile(
+            preset = preset,
             isSelected = !isArchived,
-            width = 38.dp,
-            height = 34.dp,
-            cornerRadius = 10.dp,
-            modifier = Modifier.alpha(if (isArchived) 0.55f else 1f)
+            modifier = Modifier
+                .size(width = 42.dp, height = 34.dp)
+                .alpha(if (isArchived) 0.55f else 1f)
         )
 
         Column(
@@ -1001,8 +995,8 @@ private fun ArchiveEmptyState(
             modifier = Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .background(GlassChipIdle)
-                .border(0.75.dp, GlassChipBorderIdle, CircleShape),
+                .background(ControlActive)
+                .border(0.85.dp, HairlineMedium, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1034,14 +1028,15 @@ private fun ArchiveEmptyState(
         )
         Spacer(modifier = Modifier.height(16.dp))
         val actionInteraction = remember { MutableInteractionSource() }
+        val actionShape = remember { RoundedCornerShape(12.dp) }
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .tactileGlassPress(interactionSource = actionInteraction, pressedScale = 0.96f)
                 .heightIn(min = 48.dp)
-                .clip(CircleShape)
-                .background(GlassChipSelected)
-                .border(0.75.dp, GlassChipBorderSelected, CircleShape)
+                .clip(actionShape)
+                .background(StudioAccent)
+                .border(0.85.dp, StudioAccent, actionShape)
                 .testTag(actionTag)
                 .clickable(
                     interactionSource = actionInteraction,
@@ -1054,10 +1049,10 @@ private fun ArchiveEmptyState(
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
                 ),
-                color = StudioAccent
+                color = ControlSelectedInk
             )
         }
     }

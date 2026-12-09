@@ -540,8 +540,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("category_favorites").assertIsDisplayed()
         composeTestRule.onNodeWithTag("category_recipes").assertIsDisplayed()
         composeTestRule.onAllNodesWithTag("save_recipe_button").assertCountEquals(0)
-        composeTestRule.onAllNodesWithTag("dehancer_quick_save_preset_button").assertCountEquals(0)
-        composeTestRule.onNodeWithTag("preset_actions_button").performClick()
+        composeTestRule.onAllNodesWithTag("preset_actions_button").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("quick_save_filter_button").assertCountEquals(0)
         composeTestRule.onNodeWithTag("save_custom_preset_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals(1, viewModel.uiState.value.userRecipes.size)
@@ -862,7 +862,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("filter_mode_color_only").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Цвет + оптика").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Свои эффекты").assertCountEquals(0)
-        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Пуш-проявка").assertIsDisplayed()
         assertEquals(FilterApplyMode.WITH_EFFECTS, viewModel.uiState.value.filterApplyMode)
 
@@ -932,7 +932,6 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.presets.size >= 60)
 
         val initialRecipesCount = viewModel.uiState.value.userRecipes.size
-        composeTestRule.onNodeWithTag("preset_actions_button").performClick()
         composeTestRule.onNodeWithTag("save_custom_preset_button").performClick()
         composeTestRule.waitForIdle()
         assertEquals(initialRecipesCount + 1, viewModel.uiState.value.userRecipes.size)
@@ -4473,7 +4472,7 @@ class ExampleRobolectricTest {
         val surfaceLuma = com.example.ui.theme.DarkroomSurface.red
         val sheetLuma = com.example.ui.theme.GlassSheetTop.red
         val chipLuma = com.example.ui.theme.GlassChipIdle.red
-        assertTrue("CarbonVoid should be lifted studio graphite, not pitch black", voidLuma >= 0.07f)
+        assertTrue("CarbonVoid should be lifted studio darkroom graphite, not pitch black", voidLuma >= 0.05f)
         assertTrue("DarkroomSurface must be brighter than CarbonVoid", surfaceLuma > voidLuma)
         assertTrue("GlassSheetTop must elevate clearly above DarkroomSurface", sheetLuma > surfaceLuma)
         assertTrue("GlassChipIdle must elevate clearly above GlassSheetTop", chipLuma > sheetLuma)
@@ -4558,7 +4557,7 @@ class ExampleRobolectricTest {
         assertEquals(SpectrumSubTag.ART, viewModel.uiState.value.selectedSpectrumSubTag)
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_punk_zine_xerox"))
         composeTestRule.onNodeWithTag("filter_punk_zine_xerox").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("spectrum_subtag_strip"))
+        composeTestRule.onNodeWithTag("spectrum_subtag_strip").assertIsDisplayed()
         composeTestRule.onNodeWithTag("spectrum_subtag_all").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
@@ -5533,7 +5532,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("color_group_split_tone").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(ColorSubGroup.SPLIT_TONE, viewModel.uiState.value.selectedColorSubGroup)
+        composeTestRule.onNodeWithTag("split_tone_zone_subtab_0").assertIsDisplayed()
         composeTestRule.onNodeWithTag("shadow_tone_cobalt_blue").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("split_tone_zone_subtab_1").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("highlight_tone_warm_gold").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertTrue(viewModel.uiState.value.params.isColorSubGroupActive(ColorSubGroup.SPLIT_TONE))
@@ -5841,8 +5843,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("archive_close_button").performClick()
         composeTestRule.waitForIdle()
 
-        // Open Archive directly via end-of-strip «Архив» chip
-        composeTestRule.onNodeWithTag("category_archive_button").performScrollTo().performClick()
+        // Open Archive directly from expanded Catalog strip icon («Архив»)
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("catalog_archive_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("preset_archive_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithTag("archive_close_button").performClick()
@@ -6999,7 +7003,7 @@ class ExampleRobolectricTest {
             "toggle_catalog_header_button",
             "quick_prev_preset_button",
             "quick_next_preset_button",
-            "quick_save_filter_button",
+            "save_custom_preset_button",
             "quick_reset_filter_button",
             "studio_menu_button"
         )
@@ -7046,6 +7050,83 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertEquals(0, viewModel.uiState.value.params.diagnosticMode)
         composeTestRule.onAllNodesWithTag("diagnostic_mode_chip").assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h851dp")
+    fun uxRearchitecture_graphiteDarkroom_uniformDock_flatEffectsAndSplitToneZones_workCleanly() {
+        val viewModel = FortnoxViewModel()
+        val plate = Bitmap.createBitmap(480, 360, Bitmap.Config.ARGB_8888)
+        plate.eraseColor(Color.rgb(110, 125, 145))
+        viewModel.setDecodedPlate(plate, "DARKROOM_UX.JPG")
+
+        composeTestRule.setContent {
+            FortnoxLabTheme {
+                FortnoxScreen(viewModel = viewModel)
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Uniform fixed-width dock tabs (must have identical widths & non-overlapping bounds)
+        val dockTags = listOf("tab_filters", "tab_light", "tab_color", "tab_effects", "tab_geometry")
+        val initialWidths = dockTags.map { tag ->
+            val bounds = composeTestRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            bounds.right - bounds.left
+        }
+        val minW = initialWidths.minOrNull() ?: 0.dp
+        val maxW = initialWidths.maxOrNull() ?: 0.dp
+        assertTrue("Dock tabs must share equal width (min=$minW, max=$maxW)", (maxW - minW) <= 2.dp)
+
+        // 2. Flattened Effects section: no cluster tab row, inline header + reset_single_effect_button
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag("effect_cluster_light_and_glass").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("effect_tool_header").assertIsDisplayed()
+
+        // Verify uniform dock widths stay invariant after selecting a different tab
+        val afterEffectsWidths = dockTags.map { tag ->
+            val bounds = composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            bounds.right - bounds.left
+        }
+        initialWidths.zip(afterEffectsWidths).forEach { (w1, w2) ->
+            assertTrue("Dock tab width must not jump on tab switch ($w1 -> $w2)", kotlin.math.abs(w1.value - w2.value) <= 1.5f)
+        }
+
+        viewModel.updateBloomIntensity(0.45f)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("effect_tool_bloom").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reset_single_effect_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0.0f, viewModel.uiState.value.params.bloomIntensity, 1e-5f)
+
+        // 3. Split-Toning zone toggle inside Color
+        composeTestRule.onNodeWithTag("tab_color").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("color_group_split_tone").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("split_tone_zone_subtab_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("split_tone_zone_subtab_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("shadow_tone_cobalt_blue").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("split_tone_zone_subtab_1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("highlight_tone_warm_gold").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.params.hasPureColorTabAdjustments)
+
+        // 4. Filters compact ribbon <-> catalog expansion without duplicated save or dropdown buttons
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag("preset_actions_button").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("quick_save_filter_button").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("save_custom_preset_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_intensity").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_apply_mode_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("catalog_archive_button").assertIsDisplayed()
     }
 }
 

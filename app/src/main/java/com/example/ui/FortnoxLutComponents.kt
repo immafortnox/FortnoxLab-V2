@@ -35,24 +35,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.FortnoxUiState
 import com.example.R
-import com.example.ui.theme.GlassChipActive
-import com.example.ui.theme.GlassChipBorderIdle
-import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassRimAccent
+import com.example.ui.theme.ControlActive
+import com.example.ui.theme.ControlSelectedCard
+import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.HairlineMedium
+import com.example.ui.theme.HairlineStrong
+import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.StudioAccent
-import com.example.ui.theme.StudioAccentSoft
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
 /**
- * Liquid Glass studio panel for 3D LUT (.cube) import, hardware GL_TEXTURE_3D strength blending,
+ * Matte darkroom panel for 3D LUT (.cube) import, hardware GL_TEXTURE_3D strength blending,
  * and 1-tap GPU baking of the active FortnoxLab color grade into a standard 33×33×33 .cube file.
  */
 @Composable
@@ -73,21 +72,21 @@ internal fun Lut3dStudioSection(
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
             .testTag("lut3d_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (activeLut == null) {
             val importInteraction = remember { MutableInteractionSource() }
-            val shape = RoundedCornerShape(16.dp)
+            val shape = RoundedCornerShape(14.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 52.dp)
                     .tactileGlassPress(interactionSource = importInteraction, pressedScale = 0.975f)
                     .clip(shape)
-                    .background(GlassChipIdle)
+                    .background(ControlSubtle)
                     .border(
-                        width = 0.75.dp,
-                        color = GlassChipBorderIdle,
+                        width = 0.85.dp,
+                        color = HairlineSubtle,
                         shape = shape
                     )
                     .testTag("lut3d_import_button")
@@ -99,22 +98,22 @@ internal fun Lut3dStudioSection(
                             onImportCubeLut()
                         }
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(StudioAccentSoft),
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ControlActive),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.FileUpload,
                         contentDescription = null,
                         tint = StudioAccent,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
@@ -124,18 +123,13 @@ internal fun Lut3dStudioSection(
                 )
             }
         } else {
-            val cardShape = RoundedCornerShape(16.dp)
-            val rimBrush = remember {
-                Brush.verticalGradient(
-                    listOf(GlassRimAccent, GlassRimAccent.copy(alpha = 0.25f))
-                )
-            }
+            val cardShape = RoundedCornerShape(14.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(StudioAccent.copy(alpha = 0.14f))
-                    .border(0.75.dp, rimBrush, cardShape)
+                    .background(ControlSelectedCard)
+                    .border(0.85.dp, HairlineStrong, cardShape)
                     .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -147,7 +141,7 @@ internal fun Lut3dStudioSection(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(StudioAccent.copy(alpha = 0.24f)),
+                            .background(ControlActive),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -206,18 +200,18 @@ internal fun Lut3dStudioSection(
 
         // Export current color grade & preset as standard 33×33×33 .cube 3D LUT
         val exportInteraction = remember { MutableInteractionSource() }
-        val exportShape = RoundedCornerShape(16.dp)
+        val exportShape = RoundedCornerShape(14.dp)
         val isExportingLut = uiState.isExportingLut
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 50.dp)
                 .tactileGlassPress(interactionSource = exportInteraction, pressedScale = 0.975f)
                 .clip(exportShape)
-                .background(GlassChipIdle)
+                .background(ControlSubtle)
                 .border(
-                    width = 0.75.dp,
-                    color = GlassChipBorderIdle,
+                    width = 0.85.dp,
+                    color = HairlineSubtle,
                     shape = exportShape
                 )
                 .testTag("lut3d_export_button")
@@ -230,7 +224,7 @@ internal fun Lut3dStudioSection(
                         onExportCubeLut()
                     }
                 )
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -238,7 +232,7 @@ internal fun Lut3dStudioSection(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(GlassChipActive),
+                    .background(ControlActive),
                 contentAlignment = Alignment.Center
             ) {
                 if (isExportingLut) {

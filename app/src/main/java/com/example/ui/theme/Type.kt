@@ -7,7 +7,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Clean system sans-serif family per FORTNOXLAB LIQUID specification
 val ManropeFamily = FontFamily.Default
 val InterFamily = FontFamily.Default
 val JetBrainsMonoFamily = FontFamily.Default
@@ -17,32 +16,32 @@ val Typography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.3).sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false)
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.25).sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     ),
-    titleMedium = TextStyle(
+    headlineSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 20.sp,
+        letterSpacing = (-0.2).sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 19.sp,
         letterSpacing = (-0.15).sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
         letterSpacing = (-0.1).sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     ),

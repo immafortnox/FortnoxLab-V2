@@ -243,17 +243,13 @@ internal fun PresetPalettePreviewTile(
         buildPresetPaletteSwatch(preset)
     }
     val rimColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.20f),
-        animationSpec = tween(150),
+        targetValue = if (isSelected) Color(0xFFF3F4F6) else Color(0xFF2D323D),
+        animationSpec = tween(140),
         label = "preset_swatch_rim"
     )
     val gradientBrush = remember(swatch) {
         Brush.linearGradient(
-            colors = if (swatch.isNeutralBypass) {
-                listOf(swatch.highlightStop, swatch.midStop, swatch.shadowStop)
-            } else {
-                listOf(swatch.highlightStop, swatch.midStop, swatch.shadowStop)
-            },
+            colors = listOf(swatch.highlightStop, swatch.midStop, swatch.shadowStop),
             start = Offset(0f, 0f),
             end = Offset(140f, 140f)
         )
@@ -264,7 +260,7 @@ internal fun PresetPalettePreviewTile(
             .clip(shape)
             .background(gradientBrush)
             .border(
-                width = if (isSelected) 1.75.dp else 0.75.dp,
+                width = if (isSelected) 1.5.dp else 0.85.dp,
                 color = rimColor,
                 shape = shape
             )
@@ -277,8 +273,8 @@ internal fun PresetPalettePreviewTile(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                glow.copy(alpha = 0.58f),
-                                glow.copy(alpha = 0.14f),
+                                glow.copy(alpha = 0.56f),
+                                glow.copy(alpha = 0.12f),
                                 Color.Transparent
                             ),
                             center = Offset(115f, 18f),
@@ -288,20 +284,21 @@ internal fun PresetPalettePreviewTile(
             )
         }
 
-        // Crisp darkroom vignette / specular glass sheen along top bevel
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (abs(preset.params.vignette) > 0.05f) 0.12f else 0.16f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = if (preset.params.vignette < -0.15f) 0.22f else 0.08f)
+        // Subtle shadow vignette only when the preset applies optical vignetting
+        if (preset.params.vignette < -0.15f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.22f)
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
 
         overlayContent()
     }
