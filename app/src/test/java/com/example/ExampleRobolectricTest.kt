@@ -866,10 +866,16 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Пуш-проявка").assertIsDisplayed()
         assertEquals(FilterApplyMode.WITH_EFFECTS, viewModel.uiState.value.filterApplyMode)
 
-        // Verify preset card subtitle stays locked across "+ Эффекты" and "Только цвет" modes
+        // Verify compact ribbon displays clean preset name, and expanded Catalog keeps preset subtitle locked across "+ Эффекты" and "Только цвет" modes
         val portra400Preset = viewModel.presets.first { it.id == "kodak_portra_400" }
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("filter_kodak_portra_400").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithText(portra400Preset.subtitle).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
+        composeTestRule.waitForIdle()
 
         // 2. Selecting Cinestill 800T in "+ Эффекты" mode applies color + halation + grain
         val cine800t = viewModel.presets.first { it.id == "cinestill_800t" }
@@ -891,9 +897,13 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.hasLightAdjustments)
         composeTestRule.onAllNodesWithText("Цвет + оптика").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Свои эффекты").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithText(portra400Preset.subtitle).assertIsDisplayed()
         composeTestRule.onAllNodesWithText(portra400Preset.filterSubtitle).assertCountEquals(0)
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
+        composeTestRule.waitForIdle()
 
         // 4. Custom user effects set in «Эффекты» MUST be preserved when picking another profile in "Только цвет" mode
         viewModel.updateGrainAmount(0.48f)
@@ -7127,6 +7137,55 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("catalog_archive_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h851dp")
+    fun unifiedGeometryAndChromaticPresetSelector_workCleanly() {
+        val viewModel = FortnoxViewModel()
+        val plate = Bitmap.createBitmap(480, 360, Bitmap.Config.ARGB_8888)
+        plate.eraseColor(Color.rgb(128, 122, 118))
+        viewModel.setDecodedPlate(plate, "GEOMETRY_PRESETS.JPG")
+
+        // 1. Unified Shape System tokens sync directly with Material StudioShapes
+        assertEquals(com.example.ui.theme.FortnoxShapes.Panel, com.example.ui.theme.StudioShapes.extraLarge)
+        assertEquals(com.example.ui.theme.FortnoxShapes.Dock, com.example.ui.theme.StudioShapes.large)
+        assertEquals(com.example.ui.theme.FortnoxShapes.Card, com.example.ui.theme.StudioShapes.medium)
+        assertEquals(com.example.ui.theme.FortnoxShapes.SegmentedTrack, com.example.ui.theme.StudioShapes.small)
+        assertEquals(com.example.ui.theme.FortnoxShapes.SegmentedThumb, com.example.ui.theme.StudioShapes.extraSmall)
+
+        composeTestRule.setContent {
+            FortnoxLabTheme {
+                FortnoxScreen(viewModel = viewModel)
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 2. Open Filters ribbon: compact chromatic mood pills <= 44dp height, instant 1-tap switching
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        composeTestRule.waitForIdle()
+
+        val bypassBounds = composeTestRule.onNodeWithTag("filter_bypass_raw").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pillHeight = bypassBounds.bottom - bypassBounds.top
+        assertTrue("Compact preset mood pill height should be <= 44dp, was $pillHeight", pillHeight <= 44.dp)
+
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("kodak_portra_400", viewModel.uiState.value.activePresetId)
+
+        // 3. Switch between prev/next preset stepper smoothly
+        composeTestRule.onNodeWithTag("quick_next_preset_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.activePresetId != "kodak_portra_400")
+
+        // 4. Open Expanded Catalog: chromatic cards show subtitle & 1-tap favorite toggle cleanly
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_cinestill_800t"))
+        composeTestRule.onNodeWithTag("favorite_toggle_cinestill_800t").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.uiState.value.favoritePresetIds.contains("cinestill_800t"))
     }
 }
 

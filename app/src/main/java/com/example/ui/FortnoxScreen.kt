@@ -208,6 +208,7 @@ import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.DarkroomElevated
 import com.example.ui.theme.DarkroomPanel
 import com.example.ui.theme.DarkroomSurface
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.GlassGrabberHandle
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HairlineMedium
@@ -2142,7 +2143,7 @@ private fun StudioFloatingLiquidSheet(
     modifier: Modifier = Modifier,
     hugContent: Boolean = true
 ) {
-    val sheetShape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner)
+    val sheetShape = FortnoxShapes.Panel
     val localContext = LocalContext.current
     var recipeToRename by remember { mutableStateOf<FilmPreset?>(null) }
     var contextMenuPreset by remember { mutableStateOf<FilmPreset?>(null) }
@@ -2405,7 +2406,7 @@ private fun StudioFloatingLiquidSheet(
                                 abs(uiState.params.pushProcess) > 0.01f
                             val prevInteraction = remember { MutableInteractionSource() }
                             val nextInteraction = remember { MutableInteractionSource() }
-                            val stepperShape = remember { RoundedCornerShape(10.dp) }
+                            val stepperShape = FortnoxShapes.Pill
                             Row(
                                 modifier = Modifier
                                     .height(32.dp)
@@ -2665,8 +2666,8 @@ private fun StudioLiquidDock(
     horizontalPadding: Dp = 14.dp
 ) {
     val tabs = LabControlTab.entries
-    val dockShape = remember { RoundedCornerShape(18.dp) }
-    val tabShape = remember { RoundedCornerShape(14.dp) }
+    val dockShape = FortnoxShapes.Dock
+    val tabShape = FortnoxShapes.DockTab
     BoxWithConstraints(
         modifier = modifier
             .widthIn(max = 680.dp)
@@ -3835,9 +3836,9 @@ private fun CurvesInteractiveEditor(
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
                 .height(122.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(FortnoxShapes.Card)
                 .background(StudioTrough)
-                .border(0.85.dp, HairlineMedium, RoundedCornerShape(14.dp))
+                .border(0.85.dp, HairlineMedium, FortnoxShapes.Card)
         ) {
             Canvas(
                 modifier = Modifier
@@ -4135,7 +4136,7 @@ private fun GeometrySubToolbar(
 
         val isEditingFrame = params.isGeometryEditActive
         val cropInteraction = remember { MutableInteractionSource() }
-        val cropShape = remember { RoundedCornerShape(10.dp) }
+        val cropShape = FortnoxShapes.Pill
         Row(
             modifier = Modifier
                 .padding(end = FortnoxGlassMetrics.ContentHorizontalPadding)
@@ -4720,8 +4721,8 @@ private fun UnsavedChangesLiquidGlassDialog(
     onConfirmExit: () -> Unit
 ) {
     Dialog(onDismissRequest = onCancel) {
-        val cardShape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner)
-        val btnShape = RoundedCornerShape(12.dp)
+        val cardShape = FortnoxShapes.Panel
+        val btnShape = FortnoxShapes.Pill
 
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
@@ -4852,8 +4853,8 @@ private fun RenameRecipeLiquidGlassDialog(
 ) {
     var editedName by remember(recipe.id) { mutableStateOf(recipe.name) }
     Dialog(onDismissRequest = onCancel) {
-        val cardShape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner)
-        val btnShape = RoundedCornerShape(12.dp)
+        val cardShape = FortnoxShapes.Panel
+        val btnShape = FortnoxShapes.Pill
 
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
@@ -4901,10 +4902,10 @@ private fun RenameRecipeLiquidGlassDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(FortnoxShapes.Pill)
                         .background(StudioTrough)
-                        .border(0.85.dp, HairlineMedium, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp),
+                        .border(0.85.dp, HairlineMedium, FortnoxShapes.Pill)
+                        .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (editedName.isEmpty()) {

@@ -113,6 +113,7 @@ import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.DarkroomElevated
 import com.example.ui.theme.DarkroomPanel
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.GlassChipDisabled
 import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineStrong
@@ -246,12 +247,13 @@ internal object FortnoxGlassMetrics {
     val ContentHorizontalPadding: Dp = 14.dp
     val ChipSpacing: Dp = 6.dp
     val SectionSpacing: Dp = 8.dp
-    val PanelCorner: Dp = 20.dp
+    val PanelCorner: Dp = 26.dp
+    val DockCorner: Dp = 24.dp
     val DockHeight: Dp @Composable get() = if (compactHeight) 50.dp else 56.dp
     val TopBarHeight: Dp @Composable get() = if (compactHeight) 44.dp else 48.dp
     val OrbSize: Dp @Composable get() = if (compactHeight) 38.dp else 40.dp
-    val ToolCardCorner: Dp = 12.dp
-    val PresetCardCorner: Dp = 10.dp
+    val ToolCardCorner: Dp = 16.dp
+    val PresetCardCorner: Dp = 16.dp
 }
 
 internal object FortnoxMotion {
@@ -733,7 +735,7 @@ internal fun LiquidGlassChip(
         label = "chip_text"
     )
     val dotVisible = isActive && !isSelected && showActiveDot
-    val chipShape = remember { RoundedCornerShape(10.dp) }
+    val chipShape = FortnoxShapes.Pill
 
     Row(
         modifier = modifier
@@ -843,16 +845,17 @@ internal fun LiquidGlassResetButton(
         animationSpec = tween(durationMillis = 130),
         label = "reset_text"
     )
-    val shape = remember { RoundedCornerShape(10.dp) }
+    val compactShape = FortnoxShapes.IconButton
+    val pillShape = FortnoxShapes.Pill
 
     if (compact) {
         Box(
             modifier = modifier
                 .tactileGlassPress(enabled = isActive, pressedScale = 0.92f)
                 .size(FortnoxGlassMetrics.IconButtonSize)
-                .clip(shape)
+                .clip(compactShape)
                 .background(bgColor)
-                .border(0.85.dp, rimColor, shape)
+                .border(0.85.dp, rimColor, compactShape)
                 .testTag(testTag)
                 .clickable(
                     interactionSource = interactionSource,
@@ -874,9 +877,9 @@ internal fun LiquidGlassResetButton(
             modifier = modifier
                 .tactileGlassPress(enabled = isActive)
                 .height(FortnoxGlassMetrics.ChipHeight)
-                .clip(shape)
+                .clip(pillShape)
                 .background(bgColor)
-                .border(0.85.dp, rimColor, shape)
+                .border(0.85.dp, rimColor, pillShape)
                 .testTag(testTag)
                 .clickable(
                     interactionSource = interactionSource,
@@ -948,7 +951,7 @@ internal fun LiquidGlassIconButton(
         animationSpec = FortnoxMotion.pillSpring(),
         label = "icon_btn_rot"
     )
-    val shape = remember { RoundedCornerShape(10.dp) }
+    val shape = FortnoxShapes.IconButton
 
     Box(
         modifier = modifier
@@ -1018,7 +1021,7 @@ internal fun LiquidGlassSwatchChip(
         animationSpec = FortnoxMotion.pillSpring(),
         label = "swatch_dot_scale"
     )
-    val chipShape = remember { RoundedCornerShape(10.dp) }
+    val chipShape = FortnoxShapes.Pill
 
     Row(
         modifier = modifier
@@ -1041,7 +1044,7 @@ internal fun LiquidGlassSwatchChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        val swatchShape = remember { RoundedCornerShape(3.5.dp) }
+        val swatchShape = FortnoxShapes.Pill
         Box(
             modifier = Modifier
                 .size(12.dp)
@@ -1108,8 +1111,8 @@ internal fun LiquidGlassSegmentedRow(
         tabs.maxOf { measurer.measure(it, labelStyle).size.width }.toDp()
     } + 22.dp
 
-    val containerShape = remember { RoundedCornerShape(11.dp) }
-    val thumbShape = remember { RoundedCornerShape(8.5.dp) }
+    val containerShape = FortnoxShapes.SegmentedTrack
+    val thumbShape = FortnoxShapes.SegmentedThumb
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = ((maxWidth - 6.dp + gap) / (minWidth + gap)).toInt().coerceIn(1, tabs.size)
@@ -1236,7 +1239,7 @@ internal fun StockCodeBadge(
     isSelected: Boolean = false,
     width: Dp = 36.dp,
     height: Dp = 32.dp,
-    cornerRadius: Dp = 8.dp,
+    cornerRadius: Dp = 10.dp,
     fontScale: Float = 1.0f,
     modifier: Modifier = Modifier
 ) {

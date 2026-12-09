@@ -69,6 +69,7 @@ import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.StatusActiveGreen
@@ -263,7 +264,7 @@ private fun LiquidEffectToolCard(
     val compactH = FortnoxGlassMetrics.compactHeight
     val cardW = if (compactH) 58.dp else 66.dp
     val cardH = if (compactH) 48.dp else 52.dp
-    val shape = remember { RoundedCornerShape(FortnoxGlassMetrics.ToolCardCorner) }
+    val shape = FortnoxShapes.Card
     val bgColor by animateColorAsState(
         targetValue = when {
             isSelected -> ControlSelectedCard

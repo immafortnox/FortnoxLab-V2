@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -77,8 +76,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.FilmPreset
@@ -91,9 +90,8 @@ import com.example.SpectrumSubTag
 import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedCard
-import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.ControlSubtle
-import com.example.ui.theme.DarkroomElevated
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineStrong
 import com.example.ui.theme.HairlineSubtle
@@ -103,11 +101,12 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Полоса категорий каталога пресетов (Все, Избранное, Мои, Цвет, Кино, Спектр)
- * и компактная кнопка поиска без дублирования выпадающих меню и чипов архива.
+ * и встроенная пилюля поиска без нагромождения дополнительных рядов.
  */
 @Composable
 internal fun PresetCategoryStrip(
@@ -213,7 +212,7 @@ internal fun PresetCategoryStrip(
             exit = fadeOut(tween(100)) + shrinkVertically(animationSpec = FortnoxMotion.sizeSpring()),
             modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.StripHorizontalPadding)
         ) {
-            val searchShape = remember { RoundedCornerShape(12.dp) }
+            val searchShape = FortnoxShapes.Pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -225,7 +224,7 @@ internal fun PresetCategoryStrip(
                         color = if (searchQuery.isNotEmpty()) HairlineStrong else HairlineSubtle,
                         shape = searchShape
                     )
-                    .padding(start = 12.dp, end = 6.dp),
+                    .padding(start = 13.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -281,9 +280,9 @@ internal fun PresetCategoryStrip(
                             ),
                             color = TextPrimary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(FortnoxShapes.Pill)
                                 .background(ControlActive)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                         val clearInteraction = remember { MutableInteractionSource() }
                         Box(
@@ -316,8 +315,8 @@ internal fun PresetCategoryStrip(
 }
 
 /**
- * Однорядная панель подкатегорий спектра — всегда закреплена над лентой / сеткой,
- * а не спрятана сбоку внутри скролла пресетов.
+ * Облегчённый вторичный фильтр подкатегорий для «Спектра».
+ * Визуально подчинён основной строке категорий, чтобы не создавать шума.
  */
 @Composable
 internal fun SpectrumSubTagFlatStrip(
@@ -325,31 +324,82 @@ internal fun SpectrumSubTagFlatStrip(
     hostView: View,
     onSelectSubTag: (SpectrumSubTag) -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: androidx.compose.ui.unit.Dp = FortnoxGlassMetrics.ContentHorizontalPadding
+    horizontalPadding: Dp = FortnoxGlassMetrics.ContentHorizontalPadding
 ) {
-    HorizontalGlassStrip(
-        modifier = modifier,
-        stripTestTag = "spectrum_subtag_strip",
-        horizontalPadding = horizontalPadding,
-        spacing = 6.dp
+    val scrollState = rememberScrollState()
+    EdgeFadedStripContainer(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp),
+        scrollState = scrollState,
+        alwaysFadeRight = false
     ) {
-        SpectrumSubTag.entries.forEach { tag ->
-            LiquidGlassChip(
-                label = tag.label,
-                isSelected = selectedSubTag == tag,
-                horizontalPadding = 10.dp,
-                testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
-                onClick = {
-                    FortnoxHaptics.apertureDetent(hostView)
-                    onSelectSubTag(tag)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+                .padding(horizontal = horizontalPadding)
+                .testTag("spectrum_subtag_strip"),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SpectrumSubTag.entries.forEach { tag ->
+                val isSelected = selectedSubTag == tag
+                val pillInteraction = remember { MutableInteractionSource() }
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) ControlActive else StudioTrough,
+                    animationSpec = tween(130),
+                    label = "subtag_bg"
+                )
+                val pillRim by animateColorAsState(
+                    targetValue = if (isSelected) HairlineStrong else HairlineSubtle.copy(alpha = 0.65f),
+                    animationSpec = tween(130),
+                    label = "subtag_rim"
+                )
+                val textTint by animateColorAsState(
+                    targetValue = if (isSelected) TextPrimary else TextSecondary,
+                    animationSpec = tween(130),
+                    label = "subtag_text"
+                )
+                Box(
+                    modifier = Modifier
+                        .tactileGlassPress(interactionSource = pillInteraction, pressedScale = 0.94f)
+                        .height(26.dp)
+                        .clip(FortnoxShapes.Pill)
+                        .background(pillBg)
+                        .border(0.8.dp, pillRim, FortnoxShapes.Pill)
+                        .testTag("spectrum_subtag_${tag.name.lowercase(Locale.US)}")
+                        .clickable(
+                            interactionSource = pillInteraction,
+                            indication = LocalIndication.current
+                        ) {
+                            FortnoxHaptics.apertureDetent(hostView)
+                            onSelectSubTag(tag)
+                        }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tag.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.2.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = textTint,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
-            )
+            }
         }
     }
 }
 
 /**
- * Переключатель режима применения пресета: «С эффектами» / «Только цвет».
+ * Переключатель режима применения пресета: «+ Эффекты» / «Только цвет».
+ * Использует концентрические радиусы SegmentedTrack (14.dp) / SegmentedThumb (11.dp).
  */
 @Composable
 internal fun FilterApplyModeBar(
@@ -359,12 +409,12 @@ internal fun FilterApplyModeBar(
     modifier: Modifier = Modifier
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val segmentHeight = if (compactH) 26.dp else 28.dp
+    val segmentHeight = if (compactH) 25.dp else 27.dp
     val modes = FilterApplyMode.entries
     val selectedModeIndex = modes.indexOf(applyMode).coerceAtLeast(0)
     val gap = 3.dp
-    val containerShape = remember { RoundedCornerShape(10.dp) }
-    val thumbShape = remember { RoundedCornerShape(8.dp) }
+    val containerShape = FortnoxShapes.SegmentedTrack
+    val thumbShape = FortnoxShapes.SegmentedThumb
 
     BoxWithConstraints(
         modifier = modifier
@@ -433,7 +483,7 @@ internal fun FilterApplyModeBar(
                         text = mode.label,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 12.sp,
+                            fontSize = 11.8.sp,
                             lineHeight = 14.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
@@ -448,10 +498,10 @@ internal fun FilterApplyModeBar(
 }
 
 /**
- * Основная рабочая область пресетов:
- * — В свёрнутом состоянии: плоский 1-рядный фильтр спектра (если выбран «Спектр»),
- *   чистая горизонтальная лента читаемых карточек, сила фильтра и push/pull, режим применения.
- * — В развёрнутом («Каталог»): полноразмерная адаптивная сетка с подкатегориями и управлением.
+ * Новая архитектура выбора пресетов:
+ * — В ленте: компактные пилюли с цветовым индикатором настроения (18 dp), полным читаемым названием
+ *   и мгновенным переключением в 1 касание без громоздких превью-прямоугольников.
+ * — В каталоге: чистый адаптивный список компактных карточек с индикатором, названием, подписью и звёздочкой.
  */
 @Composable
 internal fun FiltersControlSection(
@@ -526,7 +576,7 @@ internal fun FiltersControlSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(if (compactH) 3.dp else 4.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 3.dp)
                     ) {
                         StudioParameterSlider(
                             label = stringResource(R.string.param_filter_intensity),
@@ -697,8 +747,8 @@ private fun PresetsCompactHorizontalStrip(
             .fillMaxWidth()
             .testTag("presets_lazy_grid"),
         contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         if (trimmedQuery.isNotEmpty() && filteredPresets.isEmpty()) {
             item(key = "search_empty_state", contentType = "empty_state") {
@@ -734,7 +784,7 @@ private fun PresetsCompactHorizontalStrip(
                 key = { it.id },
                 contentType = { if (it.isUserRecipe) "recipe" else "preset" }
             ) { preset ->
-                PresetCompactFilmCard(
+                PresetMoodPill(
                     preset = preset,
                     isSelected = activeItemId == preset.id,
                     activeIntensity = activeFilterIntensity,
@@ -758,10 +808,10 @@ private fun EmptyPresetStripBanner(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    val shape = remember { RoundedCornerShape(12.dp) }
+    val shape = FortnoxShapes.Card
     Row(
         modifier = Modifier
-            .height(68.dp)
+            .height(42.dp)
             .clip(shape)
             .background(ControlSubtle)
             .border(0.85.dp, HairlineSubtle, shape)
@@ -775,14 +825,15 @@ private fun EmptyPresetStripBanner(
                 imageVector = icon,
                 contentDescription = null,
                 tint = TextSecondary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
             color = TextPrimary,
-            maxLines = 2
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         if (actionLabel != null && onAction != null) {
             LiquidGlassChip(
@@ -795,14 +846,14 @@ private fun EmptyPresetStripBanner(
 }
 
 /**
- * Чистая читаемая карточка плёнки в ленте (~104 dp):
- * — Сверху только калиброванный цветовой градиент (никаких кнопок, закрывающих углы превью).
- * — Снизу 2 строки названия без обрезок + подпись типа плёнки.
- * — Для пользовательских пресетов — аккуратная иконка редактирования в подвале карточки.
+ * Лёгкая горизонтальная пилюля пресета:
+ * — Цветовой индикатор настроения (18 dp) слева.
+ * — Читаемое 1-строчное название без обрезок.
+ * — Мгновенное переключение в 1 касание; долгое нажатие — быстрые действия.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PresetCompactFilmCard(
+private fun PresetMoodPill(
     preset: FilmPreset,
     isSelected: Boolean,
     activeIntensity: Float,
@@ -814,42 +865,39 @@ private fun PresetCompactFilmCard(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val tileW = if (compactH) 90.dp else 94.dp
-    val tileH = if (compactH) 34.dp else 38.dp
-    val cardW = tileW + 8.dp
-    val cardShape = remember { RoundedCornerShape(12.dp) }
-    val thumbShape = remember { RoundedCornerShape(8.dp) }
-    val cardInteraction = remember { MutableInteractionSource() }
-    val cardBg by animateColorAsState(
+    val pillHeight = if (compactH) 36.dp else 40.dp
+    val pillShape = FortnoxShapes.Pill
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pillBg by animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
         animationSpec = tween(140),
-        label = "compact_preset_card_bg"
+        label = "preset_pill_bg"
     )
-    val cardRim by animateColorAsState(
+    val pillRim by animateColorAsState(
         targetValue = if (isSelected) StudioAccent else HairlineSubtle,
         animationSpec = tween(140),
-        label = "compact_preset_card_rim"
+        label = "preset_pill_rim"
     )
     val labelColor by animateColorAsState(
         targetValue = if (isSelected) TextPrimary else TextSecondary,
         animationSpec = tween(140),
-        label = "compact_preset_label"
+        label = "preset_pill_label"
     )
 
-    Column(
+    Row(
         modifier = Modifier
-            .width(cardW)
-            .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.96f)
-            .clip(cardShape)
-            .background(cardBg)
+            .height(pillHeight)
+            .tactileGlassPress(interactionSource = pillInteraction, pressedScale = 0.96f)
+            .clip(pillShape)
+            .background(pillBg)
             .border(
-                width = if (isSelected) 1.25.dp else 0.75.dp,
-                color = cardRim,
-                shape = cardShape
+                width = if (isSelected) 1.25.dp else 0.85.dp,
+                color = pillRim,
+                shape = pillShape
             )
             .testTag("${testTagPrefix}_${preset.id}")
             .combinedClickable(
-                interactionSource = cardInteraction,
+                interactionSource = pillInteraction,
                 indication = LocalIndication.current,
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -864,128 +912,83 @@ private fun PresetCompactFilmCard(
                     null
                 }
             )
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(
+                start = if (compactH) 9.dp else 10.dp,
+                end = if (preset.isUserRecipe) 7.dp else if (compactH) 11.dp else 13.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        PresetPalettePreviewTile(
+        PresetMoodIndicator(
             preset = preset,
             isSelected = isSelected,
-            shape = thumbShape,
-            modifier = Modifier.size(width = tileW, height = tileH)
-        ) {
-            if (isFavorite && preset.id != "bypass_raw") {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(15.dp)
-                        .clip(CircleShape)
-                        .background(DarkroomElevated.copy(alpha = 0.85f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = StudioAccent,
-                        modifier = Modifier.size(9.5.dp)
-                    )
-                }
-            }
+            size = if (compactH) 16.dp else 18.dp,
+            showSelectedHalo = true
+        )
 
-            if (isSelected && preset.id != "bypass_raw" && kotlin.math.abs(activeIntensity - 1.0f) > 0.015f) {
-                Text(
-                    text = "${(activeIntensity * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum",
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    color = ControlSelectedInk,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(StudioAccent)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+        Text(
+            text = preset.name,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = if (compactH) 12.2.sp else 12.8.sp,
+                lineHeight = 15.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both
                 )
-            }
-        }
+            ),
+            color = labelColor,
+            maxLines = 1,
+            softWrap = false
+        )
 
-        Spacer(modifier = Modifier.height(if (compactH) 4.dp else 5.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (compactH) 25.dp else 28.dp)
-                .padding(horizontal = 2.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = if (compactH) 10.5.sp else 11.2.sp,
-                    lineHeight = if (compactH) 12.sp else 13.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both
-                    )
-                ),
-                color = labelColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+        if (isFavorite && preset.id != "bypass_raw") {
+            Icon(
+                imageVector = Icons.Rounded.Star,
+                contentDescription = null,
+                tint = StudioAccent,
+                modifier = Modifier.size(11.5.dp)
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp, vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
+        if (isSelected && preset.id != "bypass_raw" && abs(activeIntensity - 1.0f) > 0.015f) {
             Text(
-                text = preset.subtitle,
+                text = "${(activeIntensity * 100).roundToInt()}%",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = if (compactH) 9.sp else 9.5.sp,
-                    lineHeight = 11.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both
-                    )
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = if (isSelected) TextSecondary else TextMuted,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = !preset.isUserRecipe)
+                color = TextPrimary,
+                modifier = Modifier
+                    .clip(FortnoxShapes.Pill)
+                    .background(ControlActive)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
             )
-            if (preset.isUserRecipe) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(ControlIdle)
-                        .testTag("rename_recipe_${preset.id}")
-                        .clickable {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onRenameRecipe(preset)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Изменить пресет",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(10.5.dp)
-                    )
-                }
+        }
+
+        if (preset.isUserRecipe) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(ControlIdle)
+                    .testTag("rename_recipe_${preset.id}")
+                    .clickable {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onRenameRecipe(preset)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Изменить пресет",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(12.dp)
+                )
             }
         }
     }
@@ -1043,14 +1046,14 @@ internal fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 158.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+        columns = GridCells.Adaptive(minSize = 160.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
             .testTag("presets_lazy_grid"),
         contentPadding = PaddingValues(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         if (headerSliders != null) {
             item(
@@ -1068,7 +1071,7 @@ internal fun PresetsGridSection(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "empty_state"
             ) {
-                val emptyShape = remember { RoundedCornerShape(12.dp) }
+                val emptyShape = FortnoxShapes.Card
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1106,7 +1109,7 @@ internal fun PresetsGridSection(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "empty_state"
             ) {
-                val emptyShape = remember { RoundedCornerShape(12.dp) }
+                val emptyShape = FortnoxShapes.Card
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1139,7 +1142,7 @@ internal fun PresetsGridSection(
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "empty_state"
             ) {
-                val emptyShape = remember { RoundedCornerShape(12.dp) }
+                val emptyShape = FortnoxShapes.Card
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1201,8 +1204,7 @@ private fun PresetGridCard(
     onToggleFavorite: (String) -> Unit,
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
-    val cardShape = remember { RoundedCornerShape(12.dp) }
-    val thumbShape = remember { RoundedCornerShape(9.dp) }
+    val cardShape = FortnoxShapes.Card
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
@@ -1219,7 +1221,7 @@ private fun PresetGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.97f)
-            .heightIn(min = 62.dp)
+            .heightIn(min = 50.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
@@ -1244,16 +1246,16 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 7.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 11.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PresetPalettePreviewTile(
+        PresetMoodIndicator(
             preset = preset,
             isSelected = isSelected,
-            shape = thumbShape,
-            modifier = Modifier.size(46.dp)
+            size = 22.dp,
+            showSelectedHalo = true
         )
-        Spacer(modifier = Modifier.width(9.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1262,8 +1264,8 @@ private fun PresetGridCard(
                 text = preset.name,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 12.5.sp,
-                    lineHeight = 15.5.sp,
+                    fontSize = 12.6.sp,
+                    lineHeight = 15.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = TextPrimary,
@@ -1274,7 +1276,7 @@ private fun PresetGridCard(
                 text = preset.subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 10.5.sp,
-                    lineHeight = 13.sp,
+                    lineHeight = 12.5.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 color = if (isSelected) TextPrimary.copy(alpha = 0.78f) else TextSecondary,

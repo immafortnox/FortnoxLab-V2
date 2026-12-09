@@ -58,6 +58,7 @@ import com.example.io.RecentPlateItem
 import com.example.io.RecentPlatesStore
 import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedInk
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.StudioAccent
@@ -82,7 +83,7 @@ internal fun StudioGallerySourceDialog(
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
-                    .liquidGlassSurface(shape = RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                    .liquidGlassSurface(shape = FortnoxShapes.Panel)
                     .testTag("gallery_source_sheet")
                     .padding(16.dp)
             ) {
@@ -109,7 +110,7 @@ internal fun StudioGallerySourceDialog(
 
                 Spacer(Modifier.height(8.dp))
                 val visualGalleryInteraction = remember { MutableInteractionSource() }
-                val ctaShape = remember { RoundedCornerShape(12.dp) }
+                val ctaShape = FortnoxShapes.Pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -202,8 +203,8 @@ private fun RecentPlateRow(
         }
     }
 
-        val rowShape = remember { RoundedCornerShape(14.dp) }
-        val thumbShape = remember { RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner) }
+        val rowShape = FortnoxShapes.Card
+        val thumbShape = FortnoxShapes.InnerTile
         val interaction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier

@@ -81,6 +81,7 @@ import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineSubtle
@@ -120,7 +121,7 @@ internal fun StudioMenuSheetDialog(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                    .studioPane(FortnoxShapes.Panel)
                     .testTag("studio_menu_dialog")
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 14.dp),
@@ -217,7 +218,7 @@ private fun StudioMenuActionCard(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val cardShape = remember { RoundedCornerShape(14.dp) }
+    val cardShape = FortnoxShapes.Card
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,7 +240,7 @@ private fun StudioMenuActionCard(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(FortnoxShapes.InnerTile)
                 .background(ControlActive),
             contentAlignment = Alignment.Center
         ) {
@@ -297,7 +298,7 @@ internal fun PresetContextActionDialog(
                 modifier = Modifier
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner), isElevated = true)
+                    .studioPane(FortnoxShapes.Panel, isElevated = true)
                     .verticalScroll(rememberScrollState())
                     .testTag("preset_context_menu_dialog")
                     .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -309,10 +310,10 @@ internal fun PresetContextActionDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                PresetPalettePreviewTile(
+                PresetMoodIndicator(
                     preset = preset,
                     isSelected = true,
-                    modifier = Modifier.size(width = 48.dp, height = 38.dp)
+                    size = 32.dp
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -394,7 +395,7 @@ internal fun PresetContextActionDialog(
             }
 
             val cancelInteraction = remember { MutableInteractionSource() }
-            val cancelShape = remember { RoundedCornerShape(12.dp) }
+            val cancelShape = FortnoxShapes.Pill
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -435,7 +436,7 @@ private fun PresetContextActionRow(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val rowShape = remember { RoundedCornerShape(12.dp) }
+    val rowShape = FortnoxShapes.Card
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -561,7 +562,7 @@ internal fun PresetArchiveSheetDialog(
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .fillMaxHeight(0.84f)
-                        .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                        .studioPane(FortnoxShapes.Panel)
                         .testTag("preset_archive_dialog")
                         .clickable(enabled = false) {}
                         .padding(top = 16.dp, bottom = 14.dp)
@@ -582,9 +583,9 @@ internal fun PresetArchiveSheetDialog(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(FortnoxShapes.InnerTile)
                                 .background(ControlActive)
-                                .border(0.85.dp, HairlineMedium, RoundedCornerShape(10.dp)),
+                                .border(0.85.dp, HairlineMedium, FortnoxShapes.InnerTile),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -648,7 +649,7 @@ internal fun PresetArchiveSheetDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Строка поиска
-                val searchShape = remember { RoundedCornerShape(12.dp) }
+                val searchShape = FortnoxShapes.Pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -760,7 +761,7 @@ internal fun PresetArchiveSheetDialog(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         val restoreAllInteraction = remember { MutableInteractionSource() }
-                                        val restoreShape = remember { RoundedCornerShape(10.dp) }
+                                        val restoreShape = FortnoxShapes.Pill
                                         Row(
                                             modifier = Modifier
                                                 .tactileGlassPress(interactionSource = restoreAllInteraction, pressedScale = 0.95f)
@@ -913,7 +914,7 @@ private fun ArchivePresetItemRow(
     actionTestTag: String,
     onActionClick: () -> Unit
 ) {
-    val rowShape = remember { RoundedCornerShape(14.dp) }
+    val rowShape = FortnoxShapes.Card
 
     Row(
         modifier = Modifier
@@ -923,14 +924,14 @@ private fun ArchivePresetItemRow(
             .border(0.85.dp, HairlineSubtle, rowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        PresetPalettePreviewTile(
+        PresetMoodIndicator(
             preset = preset,
             isSelected = !isArchived,
-            modifier = Modifier
-                .size(width = 42.dp, height = 34.dp)
-                .alpha(if (isArchived) 0.55f else 1f)
+            size = 24.dp,
+            showSelectedHalo = !isArchived,
+            modifier = Modifier.alpha(if (isArchived) 0.55f else 1f)
         )
 
         Column(
@@ -1028,7 +1029,7 @@ private fun ArchiveEmptyState(
         )
         Spacer(modifier = Modifier.height(16.dp))
         val actionInteraction = remember { MutableInteractionSource() }
-        val actionShape = remember { RoundedCornerShape(12.dp) }
+        val actionShape = FortnoxShapes.Pill
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()

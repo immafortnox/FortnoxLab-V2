@@ -43,6 +43,7 @@ import com.example.R
 import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineStrong
 import com.example.ui.theme.HairlineSubtle
@@ -76,7 +77,7 @@ internal fun Lut3dStudioSection(
     ) {
         if (activeLut == null) {
             val importInteraction = remember { MutableInteractionSource() }
-            val shape = RoundedCornerShape(14.dp)
+            val shape = FortnoxShapes.Card
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -105,7 +106,7 @@ internal fun Lut3dStudioSection(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(FortnoxShapes.InnerTile)
                         .background(ControlActive),
                     contentAlignment = Alignment.Center
                 ) {
@@ -123,7 +124,7 @@ internal fun Lut3dStudioSection(
                 )
             }
         } else {
-            val cardShape = RoundedCornerShape(14.dp)
+            val cardShape = FortnoxShapes.Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -140,7 +141,7 @@ internal fun Lut3dStudioSection(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(FortnoxShapes.InnerTile)
                             .background(ControlActive),
                         contentAlignment = Alignment.Center
                     ) {
@@ -200,7 +201,7 @@ internal fun Lut3dStudioSection(
 
         // Export current color grade & preset as standard 33×33×33 .cube 3D LUT
         val exportInteraction = remember { MutableInteractionSource() }
-        val exportShape = RoundedCornerShape(14.dp)
+        val exportShape = FortnoxShapes.Card
         val isExportingLut = uiState.isExportingLut
         Row(
             modifier = Modifier
@@ -231,7 +232,7 @@ internal fun Lut3dStudioSection(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(FortnoxShapes.InnerTile)
                     .background(ControlActive),
                 contentAlignment = Alignment.Center
             ) {

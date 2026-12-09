@@ -1,11 +1,25 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+
+object FortnoxShapes {
+    val Panel = RoundedCornerShape(26.dp)
+    val Dock = RoundedCornerShape(24.dp)
+    val DockTab = RoundedCornerShape(20.dp)
+    val Card = RoundedCornerShape(16.dp)
+    val SegmentedTrack = RoundedCornerShape(14.dp)
+    val IconButton = RoundedCornerShape(14.dp)
+    val InnerTile = RoundedCornerShape(12.dp)
+    val SegmentedThumb = RoundedCornerShape(11.dp)
+    val Badge = RoundedCornerShape(8.dp)
+    val Pill = CircleShape
+}
 
 private val StudioColorScheme = darkColorScheme(
     primary = StudioAccent,
@@ -34,11 +48,11 @@ private val StudioColorScheme = darkColorScheme(
 )
 
 val StudioShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(22.dp)
+    extraSmall = FortnoxShapes.SegmentedThumb,
+    small = FortnoxShapes.SegmentedTrack,
+    medium = FortnoxShapes.Card,
+    large = FortnoxShapes.Dock,
+    extraLarge = FortnoxShapes.Panel
 )
 
 @Composable

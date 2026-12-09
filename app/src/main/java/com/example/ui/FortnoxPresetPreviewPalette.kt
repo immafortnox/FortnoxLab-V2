@@ -2,13 +2,14 @@ package com.example.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -17,8 +18,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.AuraHaloPalette
 import com.example.ChannelShiftMode
@@ -28,7 +33,10 @@ import com.example.FilmPreset
 import com.example.FortnoxParams
 import com.example.HologramPalette
 import com.example.ZineColorMode
-import kotlin.math.abs
+import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.FortnoxShapes
+import com.example.ui.theme.HairlineMedium
+import com.example.ui.theme.StudioAccent
 
 /**
  * Calibrated multi-stop color representation of a [FilmPreset] derived directly
@@ -122,7 +130,7 @@ internal fun buildPresetPaletteSwatch(preset: FilmPreset): PresetPaletteSwatch {
     )
 
     // Highlight anchor driven by highlight split-tone + highlight curves + paper cream
-    var hiBase = rgbClamped(
+    val hiBase = rgbClamped(
         0.86f + p.highlightTintR * 0.42f + p.warmthShift * 0.09f + p.highlights * 0.04f,
         0.85f + p.highlightTintG * 0.42f - p.tintShift * 0.06f + p.highlights * 0.04f,
         0.84f + p.highlightTintB * 0.42f - p.warmthShift * 0.09f + p.highlights * 0.04f
@@ -228,14 +236,111 @@ private fun shiftColor(base: Color, dr: Float, dg: Float, db: Float): Color = Co
 )
 
 /**
- * Compact calibrated tonal color square / gradient swatch representing the preset's
- * true shader look instead of an approximated bitmap ColorMatrix filter.
+ * Compact circular chromatic mood indicator representing the authentic tonal palette
+ * and optical accent of a [FilmPreset] without bulky thumbnail boxes.
+ */
+@Composable
+internal fun PresetMoodIndicator(
+    preset: FilmPreset,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    showSelectedHalo: Boolean = true
+) {
+    val swatch = remember(preset.id, preset.accentHex, preset.params) {
+        buildPresetPaletteSwatch(preset)
+    }
+    val rimColor by animateColorAsState(
+        targetValue = when {
+            isSelected && showSelectedHalo -> StudioAccent
+            else -> HairlineMedium.copy(alpha = 0.72f)
+        },
+        animationSpec = tween(140),
+        label = "mood_indicator_rim"
+    )
+
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+    ) {
+        val radius = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+
+        if (swatch.isNeutralBypass) {
+            val circleClip = Path().apply {
+                addOval(
+                    androidx.compose.ui.geometry.Rect(
+                        center = center,
+                        radius = radius
+                    )
+                )
+            }
+            clipPath(circleClip) {
+                drawRect(color = swatch.shadowStop)
+                val upperTriangle = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(this@Canvas.size.width, 0f)
+                    lineTo(0f, this@Canvas.size.height)
+                    close()
+                }
+                drawPath(path = upperTriangle, color = swatch.highlightStop)
+            }
+        } else {
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(swatch.highlightStop, swatch.midStop, swatch.shadowStop),
+                    start = Offset(0f, 0f),
+                    end = Offset(this.size.width, this.size.height)
+                ),
+                radius = radius,
+                center = center
+            )
+
+            swatch.opticalGlowStop?.let { glow ->
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glow.copy(alpha = 0.72f),
+                            glow.copy(alpha = 0.16f),
+                            Color.Transparent
+                        ),
+                        center = Offset(this.size.width * 0.76f, this.size.height * 0.24f),
+                        radius = radius * 0.95f
+                    ),
+                    radius = radius,
+                    center = center
+                )
+            }
+        }
+
+        // Crisp inner dark separation stroke so light/cream palettes keep sharp silhouettes
+        drawCircle(
+            color = CarbonVoid.copy(alpha = 0.45f),
+            radius = (radius - 0.7.dp.toPx()).coerceAtLeast(1f),
+            center = center,
+            style = Stroke(width = 0.9.dp.toPx())
+        )
+
+        if (isSelected && showSelectedHalo) {
+            drawCircle(
+                color = rimColor,
+                radius = (radius - 0.75.dp.toPx()).coerceAtLeast(1f),
+                center = center,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+    }
+}
+
+/**
+ * Compact calibrated tonal color swatch preserved for callers needing a surface-based tile.
  */
 @Composable
 internal fun PresetPalettePreviewTile(
     preset: FilmPreset,
     isSelected: Boolean,
-    shape: Shape = RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner),
+    shape: Shape = FortnoxShapes.Card,
     modifier: Modifier = Modifier,
     overlayContent: @Composable BoxScope.() -> Unit = {}
 ) {
@@ -265,7 +370,6 @@ internal fun PresetPalettePreviewTile(
                 shape = shape
             )
     ) {
-        // Subtle optical glow / halation corner bloom if the preset employs halation, leaks, or corona
         swatch.opticalGlowStop?.let { glow ->
             Box(
                 modifier = Modifier
@@ -284,7 +388,6 @@ internal fun PresetPalettePreviewTile(
             )
         }
 
-        // Subtle shadow vignette only when the preset applies optical vignetting
         if (preset.params.vignette < -0.15f) {
             Box(
                 modifier = Modifier
