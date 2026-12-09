@@ -234,7 +234,7 @@ private fun LensCoreOpticSliders(
     when (mode) {
         VintageOpticMode.FISHEYE -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             HorizontalGlassStrip(stripTestTag = "fisheye_lens_strip") {
                 FisheyeLensType.entries.forEach { lens ->
@@ -327,7 +327,7 @@ private fun LensCoreOpticSliders(
         }
         VintageOpticMode.SPECTRAL_FRINGE -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_spectral_fringe_intensity),
@@ -366,7 +366,7 @@ private fun LensCoreOpticSliders(
         }
         VintageOpticMode.VASELINE_GLOW -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_vaseline_softness),
@@ -428,7 +428,7 @@ private fun LensCreativeOpticSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_silk_net_intensity),
@@ -468,12 +468,12 @@ private fun LensCreativeOpticSliders(
         VintageOpticMode.CCD_FLASH -> {
             val toneLabel = when {
                 params.ccdFlashTone < -0.18f -> "Ксенон"
-                params.ccdFlashTone > 0.18f -> "Тёплая"
+                params.ccdFlashTone > 0.18f -> "Тёплый"
                 else -> "Нейтральный"
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_ccd_flash_intensity),
@@ -523,7 +523,7 @@ private fun LensCreativeOpticSliders(
         }
         VintageOpticMode.ICM_SHUTTER -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_icm_shutter),
@@ -602,7 +602,7 @@ private fun PrismOpticModeSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_fx_prism_edge),
@@ -642,7 +642,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.FRACTAL_ECHO -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_fractal_echo),
@@ -669,7 +669,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.SPLIT_PRISM -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_split_prism),
@@ -697,7 +697,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.HALO_PRISM -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_halo_prism),
@@ -724,7 +724,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.SPECTRAL_PRISM -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_spectral_prism),
@@ -837,7 +837,7 @@ private fun LabPrintPrimarySliders(
     when (mode) {
         VintageOpticMode.OFFSET_SCREEN -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_print_intensity),

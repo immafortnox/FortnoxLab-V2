@@ -111,7 +111,7 @@
     <string name="param_fx_chem_contrast">Контраст проявки</string>
     <string name="param_fx_fade">Матовость</string>
     <string name="param_fx_warmth">Температура</string>
-    <string name="param_light_tint">Зелёный ↔ пурпурный</string>
+    <string name="param_light_tint">Зелёный ↔ Пурпурный</string>
     <string name="param_geom_straighten">Горизонт</string>
     <string name="param_geom_vertical">Вертикаль</string>
     <string name="param_geom_horizontal">Горизонталь</string>

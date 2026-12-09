@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -44,9 +46,11 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,13 +78,15 @@ import com.example.FilmPreset
 import com.example.PresetCategory
 import com.example.R
 import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.GlassCardIdleBg
+import com.example.ui.theme.GlassChipBorderIdle
+import com.example.ui.theme.GlassChipBorderSelected
 import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassRimTop
+import com.example.ui.theme.GlassChipSelected
 import com.example.ui.theme.GlassTroughBg
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HalationRed
 import com.example.ui.theme.StudioAccent
-import com.example.ui.theme.StudioAccentSoft
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -125,42 +131,23 @@ internal fun StudioMenuSheetDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Студия",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 17.sp
-                        ),
-                        color = TextPrimary
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .testTag("studio_menu_close_button")
-                        .clickable {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onDismiss()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(GlassChipIdle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.action_cancel),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                Text(
+                    text = "Студия",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.action_cancel),
+                    isActive = false,
+                    testTag = "studio_menu_close_button",
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onDismiss()
                     }
-                }
+                )
             }
 
             StudioMenuActionCard(
@@ -191,7 +178,7 @@ internal fun StudioMenuSheetDialog(
                 }
             )
 
-            androidx.compose.material3.HorizontalDivider(color = GlassRimTop)
+            HorizontalDivider(color = GridHairline)
 
             StudioMenuActionCard(
                 icon = Icons.Rounded.FileUpload,
@@ -230,26 +217,29 @@ private fun StudioMenuActionCard(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val cardShape = remember { RoundedCornerShape(16.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(16.dp))
-
+            .heightIn(min = 54.dp)
+            .clip(cardShape)
+            .background(GlassCardIdleBg)
+            .border(0.75.dp, GlassChipBorderIdle, cardShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(accentColor.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
@@ -270,13 +260,17 @@ private fun StudioMenuActionCard(
                     fontWeight = FontWeight.Medium,
                     fontSize = 13.5.sp
                 ),
-                color = TextPrimary
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = TextSecondary
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -305,12 +299,12 @@ internal fun PresetContextActionDialog(
                 modifier = Modifier
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
-                .verticalScroll(rememberScrollState())
-                .testTag("preset_context_menu_dialog")
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                    .verticalScroll(rememberScrollState())
+                    .testTag("preset_context_menu_dialog")
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // Шапка пресета
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -347,18 +341,14 @@ internal fun PresetContextActionDialog(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(GridHairline.copy(alpha = 0.45f))
-            )
+            HorizontalDivider(color = GridHairline)
 
             PresetContextActionRow(
                 icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 label = if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
                 tint = StudioAccent,
                 backgroundColor = GlassChipIdle,
+                borderColor = GlassChipBorderIdle,
                 testTag = "preset_context_favorite_action",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -371,6 +361,7 @@ internal fun PresetContextActionDialog(
                 label = stringResource(R.string.archive_action_hide),
                 tint = TextPrimary,
                 backgroundColor = StudioAccent.copy(alpha = 0.16f),
+                borderColor = GlassChipBorderIdle,
                 testTag = "preset_context_archive_action",
                 onClick = {
                     FortnoxHaptics.shutterConfirm(hostView)
@@ -384,6 +375,7 @@ internal fun PresetContextActionDialog(
                     label = "Переименовать или обновить",
                     tint = TextSecondary,
                     backgroundColor = GlassChipIdle,
+                    borderColor = GlassChipBorderIdle,
                     testTag = "preset_context_rename_action",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -398,6 +390,7 @@ internal fun PresetContextActionDialog(
                     label = "Удалить пресет",
                     tint = HalationRed,
                     backgroundColor = HalationRed.copy(alpha = 0.14f),
+                    borderColor = HalationRed.copy(alpha = 0.35f),
                     testTag = "preset_context_delete_action",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -406,14 +399,20 @@ internal fun PresetContextActionDialog(
                 )
             }
 
+            val cancelInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.97f)
                     .height(48.dp)
                     .clip(CircleShape)
                     .background(GlassTroughBg)
+                    .border(0.75.dp, GlassChipBorderIdle, CircleShape)
                     .testTag("preset_context_cancel_action")
-                    .clickable {
+                    .clickable(
+                        interactionSource = cancelInteraction,
+                        indication = LocalIndication.current
+                    ) {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onDismiss()
                     },
@@ -436,17 +435,20 @@ private fun PresetContextActionRow(
     label: String,
     tint: Color,
     backgroundColor: Color,
+    borderColor: Color,
     testTag: String,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val rowShape = remember { RoundedCornerShape(14.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(rowShape)
             .background(backgroundColor)
+            .border(0.75.dp, borderColor, rowShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -563,12 +565,12 @@ internal fun PresetArchiveSheetDialog(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                    .fillMaxHeight(0.84f)
-                    .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
-                    .testTag("preset_archive_dialog")
-                    .clickable(enabled = false) {}
-                    .padding(top = 16.dp, bottom = 14.dp)
-            ) {
+                        .fillMaxHeight(0.84f)
+                        .studioPane(RoundedCornerShape(FortnoxGlassMetrics.PanelCorner))
+                        .testTag("preset_archive_dialog")
+                        .clickable(enabled = false) {}
+                        .padding(top = 16.dp, bottom = 14.dp)
+                ) {
                 // Шапка окна
                 Row(
                     modifier = Modifier
@@ -616,32 +618,17 @@ internal fun PresetArchiveSheetDialog(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .testTag("archive_close_button")
-                            .clickable {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onDismiss()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(GlassChipIdle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.action_cancel),
-                                tint = TextSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
+                    LiquidGlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_cancel),
+                        isActive = false,
+                        testTag = "archive_close_button",
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onDismiss()
                         }
-                    }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -665,14 +652,16 @@ internal fun PresetArchiveSheetDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Строка поиска
+                val searchShape = remember { RoundedCornerShape(14.dp) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
                         .height(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(searchShape)
                         .background(GlassTroughBg)
-                        .padding(horizontal = 12.dp),
+                        .border(0.75.dp, GlassChipBorderIdle, searchShape)
+                        .padding(start = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -711,12 +700,18 @@ internal fun PresetArchiveSheetDialog(
                         )
                     }
                     if (searchQuery.isNotEmpty()) {
+                        val clearInteraction = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
+                                .size(30.dp)
                                 .clip(CircleShape)
+                                .background(GlassChipIdle.copy(alpha = 0.6f))
                                 .testTag("archive_search_clear")
-                                .clickable {
+                                .clickable(
+                                    interactionSource = clearInteraction,
+                                    indication = LocalIndication.current
+                                ) {
                                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     searchQuery = ""
                                 },
@@ -768,13 +763,19 @@ internal fun PresetArchiveSheetDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
+                                        val restoreAllInteraction = remember { MutableInteractionSource() }
                                         Row(
                                             modifier = Modifier
-                                                .height(34.dp)
+                                                .tactileGlassPress(interactionSource = restoreAllInteraction, pressedScale = 0.95f)
+                                                .heightIn(min = 36.dp)
                                                 .clip(CircleShape)
-                                                .background(StudioAccent.copy(alpha = 0.20f))
+                                                .background(GlassChipSelected)
+                                                .border(0.75.dp, GlassChipBorderSelected, CircleShape)
                                                 .testTag("archive_restore_all_button")
-                                                .clickable {
+                                                .clickable(
+                                                    interactionSource = restoreAllInteraction,
+                                                    indication = LocalIndication.current
+                                                ) {
                                                     FortnoxHaptics.shutterConfirm(hostView)
                                                     onRestoreAll()
                                                 }
@@ -792,7 +793,7 @@ internal fun PresetArchiveSheetDialog(
                                                 text = stringResource(R.string.archive_action_restore_all),
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = FontWeight.Medium,
-                                                    fontSize = 11.sp
+                                                    fontSize = 11.5.sp
                                                 ),
                                                 color = StudioAccent
                                             )
@@ -916,12 +917,14 @@ private fun ArchivePresetItemRow(
     onActionClick: () -> Unit
 ) {
     val stockSwatch = Color(preset.accentHex)
+    val rowShape = remember { RoundedCornerShape(16.dp) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (isArchived) GlassTroughBg else GlassChipIdle)
+            .clip(rowShape)
+            .background(if (isArchived) GlassTroughBg else GlassCardIdleBg)
+            .border(0.75.dp, GlassChipBorderIdle, rowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -948,18 +951,26 @@ private fun ArchivePresetItemRow(
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp
                 ),
-                color = TextPrimary
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${preset.category.label} · ${preset.subtitle}",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                color = TextSecondary
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
+        val actionInteraction = remember { MutableInteractionSource() }
         androidx.compose.material3.IconButton(
             onClick = onActionClick,
-            modifier = Modifier.testTag(actionTestTag)
+            interactionSource = actionInteraction,
+            modifier = Modifier
+                .tactileGlassPress(interactionSource = actionInteraction, pressedScale = 0.90f)
+                .testTag(actionTestTag)
         ) {
             Icon(
                 imageVector = if (isArchived) Icons.Rounded.Unarchive else Icons.Rounded.VisibilityOff,
@@ -990,7 +1001,8 @@ private fun ArchiveEmptyState(
             modifier = Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .background(GlassChipIdle),
+                .background(GlassChipIdle)
+                .border(0.75.dp, GlassChipBorderIdle, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1021,21 +1033,29 @@ private fun ArchiveEmptyState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
+        val actionInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .height(40.dp)
+                .minimumInteractiveComponentSize()
+                .tactileGlassPress(interactionSource = actionInteraction, pressedScale = 0.96f)
+                .heightIn(min = 48.dp)
                 .clip(CircleShape)
-                .background(StudioAccent.copy(alpha = 0.20f))
+                .background(GlassChipSelected)
+                .border(0.75.dp, GlassChipBorderSelected, CircleShape)
                 .testTag(actionTag)
-                .clickable(onClick = onAction)
-                .padding(horizontal = 18.dp),
+                .clickable(
+                    interactionSource = actionInteraction,
+                    indication = LocalIndication.current,
+                    onClick = onAction
+                )
+                .padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp
+                    fontSize = 12.5.sp
                 ),
                 color = StudioAccent
             )

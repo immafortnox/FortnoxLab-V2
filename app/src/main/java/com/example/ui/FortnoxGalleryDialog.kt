@@ -50,12 +50,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.io.RecentPlateItem
 import com.example.io.RecentPlatesStore
+import com.example.ui.theme.GlassChipBorderIdle
+import com.example.ui.theme.GlassChipBorderSelected
 import com.example.ui.theme.GlassChipIdle
+import com.example.ui.theme.GlassChipSelected
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -111,8 +115,8 @@ internal fun StudioGallerySourceDialog(
                         .minimumInteractiveComponentSize()
                         .tactileGlassPress(interactionSource = visualGalleryInteraction, pressedScale = 0.97f)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f))
-                        .border(0.85.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                        .background(GlassChipSelected)
+                        .border(0.85.dp, GlassChipBorderSelected, CircleShape)
                         .testTag("gallery_open_visual_albums")
                         .clickable(
                             interactionSource = visualGalleryInteraction,
@@ -197,44 +201,55 @@ private fun RecentPlateRow(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .testTag("recent_plate_${item.id}")
-            .clickable(role = Role.Button) {
-                FortnoxHaptics.apertureDetent(hostView)
-                onClick()
-            }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
+        val rowShape = remember { RoundedCornerShape(14.dp) }
+        val thumbShape = remember { RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner) }
+        val interaction = remember { MutableInteractionSource() }
+        Row(
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(FortnoxGlassMetrics.PresetCardCorner))
-                .background(GlassChipIdle),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .tactileGlassPress(interactionSource = interaction, pressedScale = 0.985f)
+                .clip(rowShape)
+                .testTag("recent_plate_${item.id}")
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button
+                ) {
+                    FortnoxHaptics.apertureDetent(hostView)
+                    onClick()
+                }
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val bitmap = thumbnail
-            if (bitmap != null && !bitmap.isRecycled) {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextSecondary)
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(thumbShape)
+                    .background(GlassChipIdle)
+                    .border(0.75.dp, GlassChipBorderIdle, thumbShape),
+                contentAlignment = Alignment.Center
+            ) {
+                val bitmap = thumbnail
+                if (bitmap != null && !bitmap.isRecycled) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextSecondary)
+                }
             }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                item.displayName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             if (item.width > 0 && item.height > 0) {
                 Text(
                     "${item.width} × ${item.height}",

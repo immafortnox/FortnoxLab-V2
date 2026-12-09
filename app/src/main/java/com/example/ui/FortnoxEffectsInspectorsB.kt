@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -153,7 +153,7 @@ internal fun GrainEffectInspector(
             label = "Узор",
             isSelected = false,
             showActiveDot = false,
-            icon = Icons.Default.Refresh,
+            icon = Icons.Rounded.Refresh,
             testTag = "reseed_grain_button",
             onClick = {
                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

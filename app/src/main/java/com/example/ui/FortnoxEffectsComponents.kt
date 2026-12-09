@@ -1,8 +1,14 @@
 package com.example.ui
 
+import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +38,7 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.LensBlur
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Vignette
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Icon
@@ -58,6 +65,13 @@ import androidx.compose.ui.unit.sp
 import com.example.EffectToolItem
 import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
+import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.GlassCardActiveBg
+import com.example.ui.theme.GlassCardIdleBg
+import com.example.ui.theme.GlassChipBorderActive
+import com.example.ui.theme.GlassChipBorderIdle
+import com.example.ui.theme.GlassSelectedCardBottom
+import com.example.ui.theme.GlassSelectedCardTop
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -87,53 +101,85 @@ fun EffectsStudioSection(
 
     val isCompactH = FortnoxGlassMetrics.compactHeight
 
+    val isSelectedToolActive = params.isEffectActive(selectedTool)
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if (isCompactH) 2.dp else 4.dp)
     ) {
         if (!isCompactH) {
-            // Уровень 1: Кластеры во всю ширину панели без тесноты и обрезания
+            // Уровень 1: Кластеры + быстрый сброс только выбранного активного эффекта
             val clusterScrollState = rememberScrollState()
-            EdgeFadedStripContainer(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(FortnoxGlassMetrics.StripHeight),
-                scrollState = clusterScrollState,
-                alwaysFadeRight = false
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                EdgeFadedStripContainer(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(clusterScrollState)
-                        .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1f)
+                        .height(FortnoxGlassMetrics.StripHeight),
+                    scrollState = clusterScrollState,
+                    alwaysFadeRight = false
                 ) {
-                    EffectCluster.entries.forEach { cluster ->
-                        val isClusterSelected = cluster == activeCluster
-                        val hasClusterActive = cluster.tools.any { params.isEffectActive(it) }
-                        LiquidGlassChip(
-                            label = cluster.title,
-                            isSelected = isClusterSelected,
-                            isActive = hasClusterActive,
-                            horizontalPadding = 10.dp,
-                            testTag = "effect_cluster_${cluster.name.lowercase(Locale.US)}",
-                            onClick = {
-                                FortnoxHaptics.apertureDetent(hostView)
-                                val targetTool = if (selectedTool in cluster.tools) {
-                                    selectedTool
-                                } else {
-                                    cluster.tools.first()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(clusterScrollState)
+                            .padding(
+                                start = FortnoxGlassMetrics.ContentHorizontalPadding,
+                                end = if (isSelectedToolActive) 10.dp else FortnoxGlassMetrics.ContentHorizontalPadding
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        EffectCluster.entries.forEach { cluster ->
+                            val isClusterSelected = cluster == activeCluster
+                            val hasClusterActive = cluster.tools.any { params.isEffectActive(it) }
+                            LiquidGlassChip(
+                                label = cluster.title,
+                                isSelected = isClusterSelected,
+                                isActive = hasClusterActive,
+                                horizontalPadding = 10.dp,
+                                testTag = "effect_cluster_${cluster.name.lowercase(Locale.US)}",
+                                onClick = {
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    val targetTool = if (selectedTool in cluster.tools) {
+                                        selectedTool
+                                    } else {
+                                        cluster.tools.first()
+                                    }
+                                    viewModel.selectEffectTool(targetTool)
+                                    val targetIdx = EffectToolItem.entries.indexOf(targetTool).coerceAtLeast(0)
+                                    val approxPx = with(density) { (targetIdx * 70).dp.roundToPx() }
+                                    coroutineScope.launch {
+                                        toolsScrollState.animateScrollTo(approxPx.coerceIn(0, toolsScrollState.maxValue))
+                                    }
                                 }
-                                viewModel.selectEffectTool(targetTool)
-                                val targetIdx = EffectToolItem.entries.indexOf(targetTool).coerceAtLeast(0)
-                                val approxPx = with(density) { (targetIdx * 70).dp.roundToPx() }
-                                coroutineScope.launch {
-                                    toolsScrollState.animateScrollTo(approxPx.coerceIn(0, toolsScrollState.maxValue))
-                                }
-                            }
-                        )
+                            )
+                        }
                     }
+                }
+                AnimatedVisibility(
+                    visible = isSelectedToolActive,
+                    enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.85f, animationSpec = FortnoxMotion.pillSpring()),
+                    exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.85f)
+                ) {
+                    LiquidGlassChip(
+                        label = "Сбр.",
+                        isSelected = false,
+                        isActive = true,
+                        showActiveDot = false,
+                        icon = Icons.Rounded.RestartAlt,
+                        horizontalPadding = 8.dp,
+                        testTag = "reset_single_effect_button",
+                        modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
+                        onClick = {
+                            FortnoxHaptics.heavyReset(hostView)
+                            viewModel.resetSingleEffect(selectedTool)
+                        }
+                    )
                 }
             }
         }
@@ -174,7 +220,7 @@ fun EffectsStudioSection(
                 }
             }
 
-            // Уровень 3: Чистая рабочая зона выбранного эффекта
+            // Уровень 3: Чистая рабочая зона выбранного эффекта без дублирования заголовка карточки
             DirectionalGlassSubpanelTransition(
                 targetKey = selectedTool,
                 ordinalOf = { it.ordinal },
@@ -186,24 +232,10 @@ fun EffectsStudioSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = if (isCompactH) 1.dp else 2.dp)
+                            .padding(top = 1.dp)
                             .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 4.dp else 6.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 3.dp else 5.dp)
                     ) {
-                        if (!isCompactH) {
-                            Text(
-                                text = tool.label,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    lineHeight = 18.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                            )
-                        }
                         if (tool == EffectToolItem.VINTAGE_OPTICS) {
                             VintageOpticsEffectInspector(uiState, viewModel, hostView)
                         } else {
@@ -216,24 +248,10 @@ fun EffectsStudioSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(inspectorScroll)
-                            .padding(top = if (isCompactH) 1.dp else 2.dp, bottom = 2.dp)
+                            .padding(top = 1.dp, bottom = 2.dp)
                             .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 4.dp else 6.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactH) 3.dp else 5.dp)
                     ) {
-                        if (!isCompactH) {
-                            Text(
-                                text = tool.label,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    lineHeight = 18.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                            )
-                        }
                         when (tool) {
                             EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
                             EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
@@ -269,21 +287,21 @@ private fun LiquidEffectToolCard(
     val bgBrush = remember(isSelected, isActive) {
         when {
             isSelected -> Brush.verticalGradient(
-                listOf(Color(0x666E89AD), Color(0x552E3645))
+                listOf(GlassSelectedCardTop, GlassSelectedCardBottom)
             )
             isActive -> Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f))
+                listOf(GlassCardActiveBg, GlassCardIdleBg)
             )
             else -> Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f))
+                listOf(GlassCardIdleBg, GlassCardIdleBg.copy(alpha = 0.04f))
             )
         }
     }
     val borderColor by animateColorAsState(
         targetValue = when {
             isSelected -> TextPrimary
-            isActive -> Color.White.copy(alpha = 0.24f)
-            else -> Color.White.copy(alpha = 0.12f)
+            isActive -> GlassChipBorderActive
+            else -> GlassChipBorderIdle
         },
         animationSpec = tween(150),
         label = "effect_card_border"
@@ -325,10 +343,11 @@ private fun LiquidEffectToolCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 1.dp, end = 1.dp)
-                    .size(5.dp)
+                    .padding(top = 3.dp, end = 3.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(StatusActiveGreen)
+                    .border(0.75.dp, CarbonVoid.copy(alpha = 0.85f), CircleShape)
             )
         }
 

@@ -52,7 +52,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -109,14 +109,28 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.EffectToolItem
 import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.GlassChipActive
+import com.example.ui.theme.GlassChipBorderActive
+import com.example.ui.theme.GlassChipBorderIdle
+import com.example.ui.theme.GlassChipBorderSelected
+import com.example.ui.theme.GlassChipDisabled
 import com.example.ui.theme.GlassChipIdle
+import com.example.ui.theme.GlassChipSelected
+import com.example.ui.theme.GlassChipSubtle
 import com.example.ui.theme.GlassFillBottom
 import com.example.ui.theme.GlassFillTop
 import com.example.ui.theme.GlassOrbBottom
 import com.example.ui.theme.GlassOrbTop
 import com.example.ui.theme.GlassRimAccent
 import com.example.ui.theme.GlassRimBottom
+import com.example.ui.theme.GlassRimSelectedBottom
 import com.example.ui.theme.GlassRimTop
+import com.example.ui.theme.GlassSegmentedPillBottom
+import com.example.ui.theme.GlassSegmentedPillTop
+import com.example.ui.theme.GlassSegmentedRimBottom
+import com.example.ui.theme.GlassSegmentedRimTop
+import com.example.ui.theme.GlassSelectedFillBottom
+import com.example.ui.theme.GlassSelectedFillTop
 import com.example.ui.theme.GlassSheetTop
 import com.example.ui.theme.GlassSpecularSheen
 import com.example.ui.theme.GlassTroughBg
@@ -138,12 +152,12 @@ internal fun Modifier.liquidGlassSurface(
     borderWidth: Dp = 0.85.dp
 ): Modifier = composed {
     val fillTop = when {
-        isSelected -> Color(0xD8383E4B)
+        isSelected -> GlassSelectedFillTop
         isElevated -> GlassOrbTop
         else -> GlassFillTop
     }
     val fillBottom = when {
-        isSelected -> Color(0xE8242934)
+        isSelected -> GlassSelectedFillBottom
         isElevated -> GlassOrbBottom
         else -> GlassFillBottom
     }
@@ -151,7 +165,7 @@ internal fun Modifier.liquidGlassSurface(
         Brush.verticalGradient(
             listOf(
                 if (isSelected) GlassRimAccent else GlassRimTop,
-                if (isSelected) Color.White.copy(alpha = 0.22f) else GlassRimBottom
+                if (isSelected) GlassRimSelectedBottom else GlassRimBottom
             )
         )
     }
@@ -669,10 +683,10 @@ internal fun LiquidGlassChip(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val targetBg = when {
-        !enabled -> GlassChipIdle.copy(alpha = 0.35f)
-        isSelected -> Color.White.copy(alpha = 0.24f)
-        isActive -> Color.White.copy(alpha = 0.14f)
-        else -> Color.White.copy(alpha = 0.04f)
+        !enabled -> GlassChipDisabled
+        isSelected -> GlassChipSelected
+        isActive -> GlassChipActive
+        else -> GlassChipSubtle
     }
     val bgColor by animateColorAsState(
         targetValue = targetBg,
@@ -682,9 +696,9 @@ internal fun LiquidGlassChip(
     val rimColor by animateColorAsState(
         targetValue = when {
             !enabled -> Color.Transparent
-            isSelected -> Color.White.copy(alpha = 0.34f)
-            isActive -> Color.White.copy(alpha = 0.18f)
-            else -> Color.White.copy(alpha = 0.07f)
+            isSelected -> GlassChipBorderSelected
+            isActive -> GlassChipBorderActive
+            else -> GlassChipBorderIdle
         },
         animationSpec = tween(durationMillis = 150),
         label = "chip_rim"
@@ -802,12 +816,12 @@ internal fun LiquidGlassResetButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
+        targetValue = if (isActive) GlassChipActive else GlassChipSubtle,
         animationSpec = tween(durationMillis = 150),
         label = "reset_bg"
     )
     val rimColor by animateColorAsState(
-        targetValue = if (isActive) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+        targetValue = if (isActive) GlassChipBorderActive else GlassChipBorderIdle,
         animationSpec = tween(durationMillis = 150),
         label = "reset_rim"
     )
@@ -840,7 +854,7 @@ internal fun LiquidGlassResetButton(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.RestartAlt,
+                imageVector = Icons.Rounded.RestartAlt,
                 contentDescription = contentDescription,
                 tint = iconTint,
                 modifier = Modifier.size(16.dp)
@@ -866,7 +880,7 @@ internal fun LiquidGlassResetButton(
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
             Icon(
-                imageVector = Icons.Default.RestartAlt,
+                imageVector = Icons.Rounded.RestartAlt,
                 contentDescription = contentDescription,
                 tint = iconTint,
                 modifier = Modifier.size(14.5.dp)
@@ -902,12 +916,12 @@ internal fun LiquidGlassIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive && enabled) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f),
+        targetValue = if (isActive && enabled) GlassChipActive else GlassChipSubtle,
         animationSpec = tween(durationMillis = 150),
         label = "icon_btn_bg"
     )
     val rimColor by animateColorAsState(
-        targetValue = if (isActive && enabled) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.10f),
+        targetValue = if (isActive && enabled) GlassChipBorderActive else GlassChipBorderIdle,
         animationSpec = tween(durationMillis = 150),
         label = "icon_btn_rim"
     )
@@ -971,7 +985,7 @@ internal fun LiquidGlassSwatchChip(
         targetValue = when {
             isSelected -> activeAccent.copy(alpha = 0.24f)
             isActive -> activeAccent.copy(alpha = 0.14f)
-            else -> Color.White.copy(alpha = 0.06f)
+            else -> GlassChipSubtle
         },
         animationSpec = tween(durationMillis = 150),
         label = "swatch_chip_bg"
@@ -980,7 +994,7 @@ internal fun LiquidGlassSwatchChip(
         targetValue = when {
             isSelected -> activeAccent.copy(alpha = 0.48f)
             isActive -> activeAccent.copy(alpha = 0.22f)
-            else -> Color.White.copy(alpha = 0.10f)
+            else -> GlassChipBorderIdle
         },
         animationSpec = tween(durationMillis = 150),
         label = "swatch_chip_rim"
@@ -1095,7 +1109,7 @@ internal fun LiquidGlassSegmentedRow(
                     .height(if (FortnoxGlassMetrics.compactHeight) 30.dp else 33.dp)
                     .clip(CircleShape)
                     .background(GlassTroughBg)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                    .border(0.75.dp, GlassChipBorderIdle, CircleShape)
                     .padding(3.dp)
             ) {
                 val segWidth = maxWidth / tabs.size
@@ -1112,13 +1126,16 @@ internal fun LiquidGlassSegmentedRow(
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.26f),
-                                    Color.White.copy(alpha = 0.13f)
-                                )
+                                listOf(GlassSegmentedPillTop, GlassSegmentedPillBottom)
                             )
                         )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+                        .border(
+                            width = 0.75.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(GlassSegmentedRimTop, GlassSegmentedRimBottom)
+                            ),
+                            shape = CircleShape
+                        )
                 )
                 Row(modifier = Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { idx, label ->
@@ -1161,7 +1178,7 @@ internal fun LiquidGlassSegmentedRow(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(GlassTroughBg)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                    .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                     .padding(4.dp),
                 verticalArrangement = Arrangement.spacedBy(gap)
             ) {
@@ -1170,7 +1187,7 @@ internal fun LiquidGlassSegmentedRow(
                         for (idx in first until minOf(tabs.size, first + columns)) {
                             val selected = selectedIndex == idx
                             val fill by animateColorAsState(
-                                if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent,
+                                if (selected) GlassChipSelected else Color.Transparent,
                                 label = "segment_fill"
                             )
                             Row(
@@ -1260,7 +1277,7 @@ internal fun StockCodeBadge(
     }
     val textColor = remember(swatchColor, isSelected) {
         if (isSelected) {
-            Color(0xFFFFFFFF)
+            Color.White
         } else {
             Color(
                 red = (swatchColor.red * 0.45f + 0.55f).coerceIn(0f, 1f),

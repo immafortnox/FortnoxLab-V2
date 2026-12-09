@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -453,7 +453,7 @@ private fun HalationEmulsionSubInspector(
         LiquidGlassChip(
             label = "Карта",
             isSelected = params.diagnosticMode == 1,
-            icon = Icons.Default.Visibility,
+            icon = Icons.Rounded.Visibility,
             testTag = "toggle_diagnostic_map_button",
             modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
             onClick = {
@@ -664,7 +664,7 @@ internal fun BloomEffectInspector(
         LiquidGlassChip(
             label = "Карта",
             isSelected = params.diagnosticMode == 2,
-            icon = Icons.Default.Visibility,
+            icon = Icons.Rounded.Visibility,
             testTag = "toggle_diagnostic_map_button",
             onClick = {
                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)

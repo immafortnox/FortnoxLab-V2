@@ -35,6 +35,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -130,11 +131,12 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -222,14 +224,19 @@ import com.example.io.UprightMode
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.DarkroomElevated
 import com.example.ui.theme.DarkroomSurface
-import com.example.ui.theme.GlassCardBottom
-import com.example.ui.theme.GlassCardTop
+import com.example.ui.theme.GlassCardIdleBg
+import com.example.ui.theme.GlassChipBorderActive
+import com.example.ui.theme.GlassChipBorderIdle
+import com.example.ui.theme.GlassChipBorderSelected
 import com.example.ui.theme.GlassChipIdle
-import com.example.ui.theme.GlassHudPill
+import com.example.ui.theme.GlassGrabberHandle
 import com.example.ui.theme.GlassRimAccent
-import com.example.ui.theme.GlassRimBottom
-import com.example.ui.theme.GlassSheetBottom
-import com.example.ui.theme.GlassSheetTop
+import com.example.ui.theme.GlassSegmentedPillBottom
+import com.example.ui.theme.GlassSegmentedPillTop
+import com.example.ui.theme.GlassSegmentedRimBottom
+import com.example.ui.theme.GlassSegmentedRimTop
+import com.example.ui.theme.GlassSelectedCardBottom
+import com.example.ui.theme.GlassSelectedCardTop
 import com.example.ui.theme.GlassTroughBg
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HalationRed
@@ -528,14 +535,14 @@ fun FortnoxScreen(
         }
         val isExpandedPanel = panelDetent == LiquidPanelDetent.EXPANDED ||
             (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS)
-        val sheetOverhead = if (maxHeight < 600.dp) 186.dp else 252.dp
+        val sheetOverhead = if (maxHeight < 600.dp) 182.dp else 244.dp
         val maxContentForViewport = (maxHeight - sheetOverhead).coerceAtLeast(180.dp)
         val compactTargetHeight = when {
-            maxHeight < 600.dp && uiState.activeTab == LabControlTab.FILTERS -> 260.dp
-            maxHeight < 600.dp -> (maxHeight * 0.40f).coerceIn(196.dp, 240.dp)
-            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.36f).coerceIn(268.dp, 304.dp)
-            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.31f).coerceIn(246.dp, 276.dp)
-            else -> (maxHeight * 0.32f).coerceIn(244.dp, 276.dp)
+            maxHeight < 600.dp && uiState.activeTab == LabControlTab.FILTERS -> 236.dp
+            maxHeight < 600.dp -> (maxHeight * 0.38f).coerceIn(192.dp, 226.dp)
+            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.33f).coerceIn(238.dp, 272.dp)
+            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.29f).coerceIn(222.dp, 250.dp)
+            else -> (maxHeight * 0.30f).coerceIn(220.dp, 252.dp)
         }.coerceAtMost(maxContentForViewport)
         val portraitDeckHeight by animateDpAsState(
             targetValue = if (isExpandedPanel) {
@@ -611,12 +618,17 @@ fun FortnoxScreen(
                             .padding(top = emptyTopClearance, bottom = emptyBottomClearance),
                         contentAlignment = Alignment.Center
                     ) {
+                        val emptyPickerInteraction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .tactileGlassPress(interactionSource = emptyPickerInteraction, pressedScale = 0.94f)
                                 .height(48.dp)
                                 .liquidGlassSurface(shape = CircleShape, isElevated = true)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = emptyPickerInteraction,
+                                    indication = LocalIndication.current
+                                ) {
                                     FortnoxHaptics.apertureDetent(hostView)
                                     openPhoto()
                                 }
@@ -682,6 +694,16 @@ fun FortnoxScreen(
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 viewModel.cycleDiagnosticMode()
                             },
+                            onToggleCompare = {
+                                FortnoxHaptics.zeroDetent(hostView)
+                                val isNowSplit = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
+                                viewModel.setHoldingOriginal(!isNowSplit)
+                            },
+                            onHoldCompareChanged = viewModel::setHoldingOriginal,
+                            onOpenFiltersTab = {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                viewModel.selectTab(LabControlTab.FILTERS)
+                            },
                             onUndo = {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 viewModel.undoLastAction()
@@ -726,6 +748,10 @@ fun FortnoxScreen(
                         onOpenStudioMenu = openStudioMenu,
                         onOpenArchive = {
                             archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
+                            showArchiveSheet = true
+                        },
+                        onOpenManageCatalog = {
+                            archiveSheetInitialTab = ArchiveSheetTab.MANAGE
                             showArchiveSheet = true
                         },
                         onImportCubeLut = launchImportCubeLut,
@@ -779,6 +805,16 @@ fun FortnoxScreen(
                         onCycleDiagnostic = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             viewModel.cycleDiagnosticMode()
+                        },
+                        onToggleCompare = {
+                            FortnoxHaptics.zeroDetent(hostView)
+                            val isNowSplit = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
+                            viewModel.setHoldingOriginal(!isNowSplit)
+                        },
+                        onHoldCompareChanged = viewModel::setHoldingOriginal,
+                        onOpenFiltersTab = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            viewModel.selectTab(LabControlTab.FILTERS)
                         },
                         onUndo = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -882,6 +918,10 @@ fun FortnoxScreen(
                         onOpenStudioMenu = openStudioMenu,
                         onOpenArchive = {
                             archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
+                            showArchiveSheet = true
+                        },
+                        onOpenManageCatalog = {
+                            archiveSheetInitialTab = ArchiveSheetTab.MANAGE
                             showArchiveSheet = true
                         },
                         onImportCubeLut = launchImportCubeLut,
@@ -1526,6 +1566,9 @@ private fun ViewportFloatingHud(
     onUndoArchive: () -> Unit,
     onResetZoom: () -> Unit,
     onCycleDiagnostic: () -> Unit,
+    onToggleCompare: () -> Unit,
+    onHoldCompareChanged: (Boolean) -> Unit,
+    onOpenFiltersTab: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onResetAll: () -> Unit,
@@ -1568,6 +1611,8 @@ private fun ViewportFloatingHud(
                 uiState.params.hasLightAdjustments ||
                 abs(uiState.params.filterIntensity - 1.0f) > 0.01f
             val showLeftHudPill = isDiagnosticOrSplit || hasNamedLook || hasCustomEdits
+            val isLeftPillClickable = uiState.params.diagnosticMode != 0 ||
+                (!uiState.params.isSplitEnabled && uiState.activeTab != LabControlTab.FILTERS && hasNamedLook)
             val diagInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier.weight(1f),
@@ -1582,7 +1627,7 @@ private fun ViewportFloatingHud(
                         modifier = Modifier
                             .tactileGlassPress(
                                 interactionSource = diagInteraction,
-                                enabled = uiState.params.diagnosticMode != 0,
+                                enabled = isLeftPillClickable,
                                 pressedScale = 0.95f
                             )
                             .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
@@ -1594,11 +1639,17 @@ private fun ViewportFloatingHud(
                             )
                             .testTag("diagnostic_mode_chip")
                             .then(
-                                if (uiState.params.diagnosticMode != 0) {
+                                if (isLeftPillClickable) {
                                     Modifier.clickable(
                                         interactionSource = diagInteraction,
                                         indication = LocalIndication.current,
-                                        onClick = onCycleDiagnostic
+                                        onClick = {
+                                            if (uiState.params.diagnosticMode != 0) {
+                                                onCycleDiagnostic()
+                                            } else {
+                                                onOpenFiltersTab()
+                                            }
+                                        }
                                     )
                                 } else {
                                     Modifier
@@ -1653,13 +1704,15 @@ private fun ViewportFloatingHud(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
+            val hasPhotoLoaded = uiState.bitmap != null
             if (uiState.canUndo || uiState.canRedo || hasCustomEdits || hasNamedLook ||
-                isDiagnosticOrSplit || uiState.params.zoom > 1.01f) {
+                isDiagnosticOrSplit || uiState.params.zoom > 1.01f || hasPhotoLoaded) {
+                val isComparing = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     AnimatedVisibility(
                         visible = uiState.params.zoom > 1.01f,
@@ -1682,7 +1735,7 @@ private fun ViewportFloatingHud(
                                     indication = LocalIndication.current,
                                     onClick = onResetZoom
                                 )
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -1701,6 +1754,59 @@ private fun ViewportFloatingHud(
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
                                 color = TextPrimary
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = hasPhotoLoaded && (hasCustomEdits || hasNamedLook),
+                        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.85f, animationSpec = FortnoxMotion.pillSpring()),
+                        exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.85f)
+                    ) {
+                        val compareInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .tactileGlassPress(interactionSource = compareInteraction, pressedScale = 0.90f)
+                                .size(32.dp)
+                                .liquidGlassSurface(shape = CircleShape, isElevated = true, isSelected = isComparing)
+                                .testTag("compare_original_button")
+                                .pointerInput(Unit) {
+                                    var holdStarted = false
+                                    detectTapGestures(
+                                        onTap = {
+                                            FortnoxHaptics.apertureDetent(hostView)
+                                            onToggleCompare()
+                                        },
+                                        onLongPress = {
+                                            holdStarted = true
+                                            FortnoxHaptics.zeroDetent(hostView)
+                                            onHoldCompareChanged(true)
+                                        },
+                                        onPress = { pressOffset ->
+                                            holdStarted = false
+                                            val press = PressInteraction.Press(pressOffset)
+                                            compareInteraction.tryEmit(press)
+                                            val released = try {
+                                                tryAwaitRelease()
+                                            } finally {
+                                                if (holdStarted) {
+                                                    holdStarted = false
+                                                    onHoldCompareChanged(false)
+                                                }
+                                            }
+                                            compareInteraction.tryEmit(
+                                                if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press)
+                                            )
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Compare,
+                                contentDescription = "Сравнить с оригиналом",
+                                tint = if (isComparing) Color.White else TextPrimary,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -1728,7 +1834,7 @@ private fun ViewportFloatingHud(
                         Box(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = undoInteraction, enabled = canUndo, pressedScale = 0.88f)
-                                .size(width = 34.dp, height = 32.dp)
+                                .size(width = 33.dp, height = 32.dp)
                                 .testTag("undo_button")
                                 .clickable(
                                     interactionSource = undoInteraction,
@@ -1754,7 +1860,7 @@ private fun ViewportFloatingHud(
                         Box(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = redoInteraction, enabled = canRedo, pressedScale = 0.88f)
-                                .size(width = 34.dp, height = 32.dp)
+                                .size(width = 33.dp, height = 32.dp)
                                 .testTag("redo_button")
                                 .clickable(
                                     interactionSource = redoInteraction,
@@ -1839,7 +1945,7 @@ private fun CollapsedCanvasLiquidHudRow(
         modifier = modifier
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LiquidGlassOrbButton(
@@ -2058,6 +2164,7 @@ private fun StudioFloatingLiquidSheet(
     onTogglePresetsCatalogExpanded: () -> Unit,
     onOpenStudioMenu: () -> Unit,
     onOpenArchive: () -> Unit,
+    onOpenManageCatalog: () -> Unit,
     onImportCubeLut: () -> Unit,
     onExportCubeLut: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2165,7 +2272,7 @@ private fun StudioFloatingLiquidSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (compactSheet) 14.dp else 18.dp)
+                    .height(if (compactSheet) 12.dp else 15.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -2183,9 +2290,9 @@ private fun StudioFloatingLiquidSheet(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 38.dp, height = 4.dp)
+                        .size(width = 36.dp, height = 4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.34f))
+                        .background(GlassGrabberHandle)
                 )
             }
 
@@ -2207,21 +2314,20 @@ private fun StudioFloatingLiquidSheet(
                         style = (if (compactSheet) {
                             MaterialTheme.typography.titleMedium
                         } else {
-                            MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 22.sp)
+                            MaterialTheme.typography.titleLarge.copy(fontSize = 17.5.sp, lineHeight = 21.sp)
                         }),
                         color = TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (uiState.activeTab == LabControlTab.FILTERS) {
                         LiquidGlassChip(
-                            label = if (isPresetsCatalogExpanded) "Лента" else "Каталог",
+                            label = if (isPresetsCatalogExpanded) "Лента" else "Сетка",
                             isSelected = isPresetsCatalogExpanded,
                             isActive = !isPresetsCatalogExpanded,
                             showActiveDot = false,
                             icon = if (isPresetsCatalogExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.GridView,
-                            horizontalPadding = 8.dp,
+                            horizontalPadding = 7.dp,
                             testTag = "toggle_catalog_header_button",
                             onClick = {
                                 FortnoxHaptics.apertureDetent(hostView)
@@ -2233,7 +2339,7 @@ private fun StudioFloatingLiquidSheet(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(
-                        if (uiState.activeTab == LabControlTab.FILTERS || compactSheet) 4.dp else 6.dp
+                        if (uiState.activeTab == LabControlTab.FILTERS || compactSheet) 3.dp else 6.dp
                     )
                 ) {
                     when (uiState.activeTab) {
@@ -2326,48 +2432,89 @@ private fun StudioFloatingLiquidSheet(
                             val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
                                 uiState.activeFilterId != "bypass_raw" ||
                                 abs(uiState.params.pushProcess) > 0.01f
-                            LiquidGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Предыдущий фильтр",
-                                isActive = false,
-                                testTag = "quick_prev_preset_button",
-                                onClick = {
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    viewModel.stepActivePreset(-1)
-                                    presetStepCounter++
+                            val prevInteraction = remember { MutableInteractionSource() }
+                            val nextInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .liquidGlassSurface(shape = CircleShape, isElevated = true),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .tactileGlassPress(interactionSource = prevInteraction, pressedScale = 0.88f)
+                                        .size(width = 28.dp, height = 30.dp)
+                                        .testTag("quick_prev_preset_button")
+                                        .clickable(
+                                            interactionSource = prevInteraction,
+                                            indication = LocalIndication.current
+                                        ) {
+                                            FortnoxHaptics.apertureDetent(hostView)
+                                            viewModel.stepActivePreset(-1)
+                                            presetStepCounter++
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        contentDescription = "Предыдущий фильтр",
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            )
-                            LiquidGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Следующий фильтр",
-                                isActive = false,
-                                testTag = "quick_next_preset_button",
-                                onClick = {
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    viewModel.stepActivePreset(1)
-                                    presetStepCounter++
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.75.dp)
+                                        .height(14.dp)
+                                        .background(GridHairline)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .tactileGlassPress(interactionSource = nextInteraction, pressedScale = 0.88f)
+                                        .size(width = 28.dp, height = 30.dp)
+                                        .testTag("quick_next_preset_button")
+                                        .clickable(
+                                            interactionSource = nextInteraction,
+                                            indication = LocalIndication.current
+                                        ) {
+                                            FortnoxHaptics.apertureDetent(hostView)
+                                            viewModel.stepActivePreset(1)
+                                            presetStepCounter++
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = "Следующий фильтр",
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            )
+                            }
                             if (hasActiveFilter) {
-                                LiquidGlassIconButton(
+                                LiquidGlassOrbButton(
                                     icon = Icons.Rounded.BookmarkAdd,
                                     contentDescription = stringResource(R.string.action_save_preset),
-                                    isActive = true,
-                                    testTag = "quick_save_filter_button",
                                     onClick = {
                                         FortnoxHaptics.shutterConfirm(hostView)
                                         viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                    }
+                                    },
+                                    size = 30.dp,
+                                    enforceMinTouchTarget = false,
+                                    isSelected = true,
+                                    testTag = "quick_save_filter_button"
                                 )
-                                LiquidGlassIconButton(
+                                LiquidGlassOrbButton(
                                     icon = Icons.Rounded.RestartAlt,
                                     contentDescription = "Сбросить фильтр",
-                                    isActive = true,
-                                    testTag = "quick_reset_filter_button",
                                     onClick = {
                                         FortnoxHaptics.heavyReset(hostView)
                                         presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
-                                    }
+                                    },
+                                    size = 30.dp,
+                                    enforceMinTouchTarget = false,
+                                    isSelected = true,
+                                    testTag = "quick_reset_filter_button"
                                 )
                             }
                         }
@@ -2376,7 +2523,7 @@ private fun StudioFloatingLiquidSheet(
                         icon = Icons.Rounded.MoreHoriz,
                         contentDescription = stringResource(R.string.cd_studio_menu),
                         onClick = onOpenStudioMenu,
-                        size = FortnoxGlassMetrics.IconButtonSize,
+                        size = if (uiState.activeTab == LabControlTab.FILTERS) 30.dp else FortnoxGlassMetrics.IconButtonSize,
                         enforceMinTouchTarget = false,
                         isSelected = uiState.archivedPresetIds.isNotEmpty(),
                         showStatusDot = uiState.archivedPresetIds.isNotEmpty(),
@@ -2442,19 +2589,13 @@ private fun StudioFloatingLiquidSheet(
                                 searchQuery = uiState.presetSearchQuery,
                                 searchResultsCount = visiblePresetsCount,
                                 isCatalogExpanded = isPresetsCatalogExpanded,
-                                hasActiveFilter = hasActiveFilter,
                                 hostView = hostView,
                                 onSelectCategory = viewModel::selectPresetCategory,
                                 onToggleSearch = viewModel::togglePresetSearch,
                                 onSearchQueryChange = viewModel::updatePresetSearchQuery,
                                 onQuickSavePreset = { viewModel.quickSaveCurrentAsUserPreset(localContext) },
-                                onToggleCatalogExpanded = onTogglePresetsCatalogExpanded,
-                                onResetFilter = { presets.firstOrNull()?.let(viewModel::applyFilterOrPreset) },
-                                onStepPreset = { delta ->
-                                    viewModel.stepActivePreset(delta)
-                                    presetStepCounter++
-                                },
-                                onOpenArchive = onOpenArchive
+                                onOpenArchive = onOpenArchive,
+                                onOpenManageCatalog = onOpenManageCatalog
                             )
                         }
                         LabControlTab.LIGHT -> LightQuickModeStrip(
@@ -2635,19 +2776,13 @@ private fun StudioLiquidDock(
                     .clip(CircleShape)
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                Color.White.copy(alpha = 0.09f)
-                            )
+                            listOf(GlassSegmentedPillTop, GlassSegmentedPillBottom)
                         )
                     )
                     .border(
                         width = 0.75.dp,
                         brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.36f),
-                                Color.White.copy(alpha = 0.08f)
-                            )
+                            listOf(GlassSegmentedRimTop, GlassSegmentedRimBottom)
                         ),
                         shape = CircleShape
                     )
@@ -2757,7 +2892,7 @@ private fun FilterApplyModeBar(
     modifier: Modifier = Modifier
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val segmentHeight = if (compactH) 24.dp else 28.dp
+    val segmentHeight = if (compactH) 23.dp else 26.dp
     val modes = FilterApplyMode.entries
     val selectedModeIndex = modes.indexOf(applyMode).coerceAtLeast(0)
     val gap = 2.dp
@@ -2768,7 +2903,7 @@ private fun FilterApplyModeBar(
             .height(segmentHeight + 4.dp)
             .clip(CircleShape)
             .background(GlassTroughBg)
-            .border(0.75.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+            .border(0.75.dp, GlassChipBorderIdle, CircleShape)
             .testTag("filter_apply_mode_toggle")
             .padding(2.dp),
         contentAlignment = Alignment.CenterStart
@@ -2788,16 +2923,13 @@ private fun FilterApplyModeBar(
                     .clip(CircleShape)
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.14f)
-                            )
+                            listOf(GlassSegmentedPillTop, GlassSegmentedPillBottom)
                         )
                     )
                     .border(
                         width = 0.75.dp,
                         brush = Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))
+                            listOf(GlassSegmentedRimTop, GlassSegmentedRimBottom)
                         ),
                         shape = CircleShape
                     )
@@ -2842,8 +2974,8 @@ private fun FilterApplyModeBar(
                         text = mode.label,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 12.5.sp,
-                            lineHeight = 16.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
                         color = textTint,
@@ -2866,20 +2998,17 @@ private fun PresetCategoryStrip(
     searchQuery: String,
     searchResultsCount: Int,
     isCatalogExpanded: Boolean,
-    hasActiveFilter: Boolean,
     hostView: View,
     onSelectCategory: (PresetCategory) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onQuickSavePreset: () -> Unit,
-    onToggleCatalogExpanded: () -> Unit,
-    onResetFilter: () -> Unit,
-    onStepPreset: (Int) -> Unit,
-    onOpenArchive: () -> Unit
+    onOpenArchive: () -> Unit,
+    onOpenManageCatalog: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             modifier = Modifier
@@ -2922,7 +3051,7 @@ private fun PresetCategoryStrip(
                         )
                     }
 
-                    // Кнопка-чип «Архив» в самом конце ленты категорий
+                    // Кнопка-чип «Архив» в конце ленты категорий
                     LiquidGlassChip(
                         label = if (archivedCount > 0) "Архив · $archivedCount" else "Архив",
                         isSelected = false,
@@ -2961,15 +3090,42 @@ private fun PresetCategoryStrip(
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
                     LiquidGlassIconButton(
-                        icon = Icons.Rounded.GridView,
+                        icon = Icons.Rounded.Tune,
                         contentDescription = "Действия с пресетами",
                         isActive = menuOpen || isCatalogExpanded,
                         testTag = "preset_actions_button",
-                        onClick = { menuOpen = true }
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            menuOpen = true
+                        }
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = DarkroomElevated.copy(alpha = 0.96f),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 12.dp,
+                        border = BorderStroke(0.75.dp, GlassChipBorderIdle)
+                    ) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_save_preset)) },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.action_save_preset),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.BookmarkAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = MenuDefaults.itemColors(
+                                textColor = TextPrimary,
+                                leadingIconColor = StudioAccent
+                            ),
                             modifier = Modifier.testTag("save_custom_preset_button"),
                             onClick = {
                                 menuOpen = false
@@ -2978,36 +3134,51 @@ private fun PresetCategoryStrip(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (isCatalogExpanded) "Свернуть каталог" else "Развернуть каталог") },
-                            modifier = Modifier.testTag("expand_presets_catalog_button"),
+                            text = {
+                                Text(
+                                    text = "Управление каталогом",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = MenuDefaults.itemColors(
+                                textColor = TextPrimary,
+                                leadingIconColor = TextSecondary
+                            ),
                             onClick = {
                                 menuOpen = false
-                                onToggleCatalogExpanded()
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onOpenManageCatalog()
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Следующий фильтр") },
-                            modifier = Modifier.testTag("next_preset_button"),
+                            text = {
+                                Text(
+                                    text = if (archivedCount > 0) "Архив скрытых · $archivedCount" else "Архив скрытых",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Inventory2,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = MenuDefaults.itemColors(
+                                textColor = TextPrimary,
+                                leadingIconColor = TextSecondary
+                            ),
                             onClick = {
                                 menuOpen = false
-                                onStepPreset(1)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Предыдущий фильтр") },
-                            modifier = Modifier.testTag("prev_preset_button"),
-                            onClick = {
-                                menuOpen = false
-                                onStepPreset(-1)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Сбросить фильтр") },
-                            modifier = Modifier.testTag("reset_filter_mode_button"),
-                            enabled = hasActiveFilter,
-                            onClick = {
-                                menuOpen = false
-                                onResetFilter()
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onOpenArchive()
                             }
                         )
                     }
@@ -3027,7 +3198,11 @@ private fun PresetCategoryStrip(
                     .height(34.dp)
                     .clip(CircleShape)
                     .background(GlassTroughBg)
-                    .border(0.75.dp, GlassRimAccent.copy(alpha = 0.26f), CircleShape)
+                    .border(
+                        width = 0.75.dp,
+                        color = if (searchQuery.isNotEmpty()) GlassRimAccent.copy(alpha = 0.42f) else GlassChipBorderIdle,
+                        shape = CircleShape
+                    )
                     .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3277,7 +3452,7 @@ private fun PresetsGridSection(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 152.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+        columns = GridCells.Adaptive(minSize = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
@@ -3316,7 +3491,8 @@ private fun PresetsGridSection(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(GlassChipIdle)
+                        .background(GlassCardIdleBg)
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                         .testTag("search_empty_state")
                 ) {
                     Row(
@@ -3358,7 +3534,8 @@ private fun PresetsGridSection(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(GlassChipIdle)
+                        .background(GlassCardIdleBg)
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                         .testTag("favorites_empty_state")
                 ) {
                     Row(
@@ -3392,7 +3569,8 @@ private fun PresetsGridSection(
                         .fillMaxWidth()
                         .padding(top = 4.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(GlassChipIdle)
+                        .background(GlassCardIdleBg)
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                         .testTag("recipes_empty_state")
                 ) {
                     Row(
@@ -3455,12 +3633,12 @@ private fun PresetGridCard(
     val cardShape = remember { RoundedCornerShape(13.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
-        targetValue = if (isSelected) Color.White.copy(alpha = 0.22f) else GlassChipIdle.copy(alpha = 0.56f),
+        targetValue = if (isSelected) GlassSelectedCardTop else GlassCardIdleBg,
         animationSpec = tween(150),
         label = "preset_card_bg"
     )
     val cardRimColor by animateColorAsState(
-        targetValue = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.14f),
+        targetValue = if (isSelected) GlassChipBorderSelected else GlassChipBorderIdle,
         animationSpec = tween(150),
         label = "preset_card_rim"
     )
@@ -3649,7 +3827,8 @@ private fun PresetsCompactHorizontalStrip(
                     modifier = Modifier
                         .height(60.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(GlassChipIdle)
+                        .background(GlassCardIdleBg)
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                         .testTag("search_empty_state")
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3677,7 +3856,8 @@ private fun PresetsCompactHorizontalStrip(
                     modifier = Modifier
                         .height(60.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(GlassChipIdle)
+                        .background(GlassCardIdleBg)
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                         .testTag("favorites_empty_state")
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3703,7 +3883,8 @@ private fun PresetsCompactHorizontalStrip(
                     modifier = Modifier
                         .height(60.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(GlassChipIdle)
+                        .background(GlassCardIdleBg)
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(16.dp))
                         .testTag("recipes_empty_state")
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3763,19 +3944,19 @@ private fun PresetCompactFilmCard(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val compactH = FortnoxGlassMetrics.compactHeight
-    val tileW = if (compactH) 72.dp else 80.dp
-    val tileH = if (compactH) 36.dp else 42.dp
+    val tileW = if (compactH) 88.dp else 96.dp
+    val tileH = if (compactH) 34.dp else 38.dp
     val cardW = tileW + 8.dp
     val cardShape = remember { RoundedCornerShape(13.dp) }
     val thumbShape = remember { RoundedCornerShape(9.dp) }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
-        targetValue = if (isSelected) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.055f),
+        targetValue = if (isSelected) GlassSelectedCardTop else GlassCardIdleBg,
         animationSpec = tween(150),
         label = "compact_preset_card_bg"
     )
     val cardRim by animateColorAsState(
-        targetValue = if (isSelected) GlassRimAccent else Color.White.copy(alpha = 0.11f),
+        targetValue = if (isSelected) GlassChipBorderSelected else GlassChipBorderIdle,
         animationSpec = tween(150),
         label = "compact_preset_card_rim"
     )
@@ -3901,26 +4082,31 @@ private fun PresetCompactFilmCard(
 
         Spacer(modifier = Modifier.height(if (compactH) 3.dp else 4.dp))
 
-        Text(
-            text = preset.name,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = if (compactH) 10.sp else 11.sp,
-                lineHeight = if (compactH) 12.5.sp else 13.5.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both
-                )
-            ),
-            color = labelColor,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 1.dp)
-        )
+                .heightIn(min = if (compactH) 23.dp else 25.dp)
+                .padding(horizontal = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = preset.name,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = if (compactH) 10.sp else 10.8.sp,
+                    lineHeight = if (compactH) 11.5.sp else 12.5.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                ),
+                color = labelColor,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Text(
             text = preset.subtitle,
             style = MaterialTheme.typography.labelSmall.copy(
@@ -3938,7 +4124,7 @@ private fun PresetCompactFilmCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 1.dp)
+                .padding(horizontal = 2.dp)
         )
     }
 }
@@ -3978,14 +4164,14 @@ private fun FiltersControlSection(
         val compactScroll = rememberScrollState()
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(if (compactH) 3.dp else 5.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 4.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(compactScroll),
-                verticalArrangement = Arrangement.spacedBy(if (compactH) 3.dp else 5.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 4.dp)
             ) {
                 PresetsCompactHorizontalStrip(
                     filteredPresets = visiblePresets,
@@ -4011,15 +4197,18 @@ private fun FiltersControlSection(
                             Column(
                                 modifier = Modifier
                                     .testTag("spectrum_subtag_strip")
-                                    .padding(vertical = 2.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(GlassTroughBg)
+                                    .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     tags.take(splitIdx).forEach { tag ->
                                         LiquidGlassChip(
                                             label = tag.label,
                                             isSelected = uiState.selectedSpectrumSubTag == tag,
-                                            horizontalPadding = 10.dp,
+                                            horizontalPadding = 9.dp,
                                             testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
                                             onClick = {
                                                 FortnoxHaptics.apertureDetent(hostView)
@@ -4028,12 +4217,12 @@ private fun FiltersControlSection(
                                         )
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     tags.drop(splitIdx).forEach { tag ->
                                         LiquidGlassChip(
                                             label = tag.label,
                                             isSelected = uiState.selectedSpectrumSubTag == tag,
-                                            horizontalPadding = 10.dp,
+                                            horizontalPadding = 9.dp,
                                             testTag = "spectrum_subtag_${tag.name.lowercase(Locale.US)}",
                                             onClick = {
                                                 FortnoxHaptics.apertureDetent(hostView)
@@ -5398,14 +5587,24 @@ private fun GeometrySubToolbar(
         Spacer(modifier = Modifier.width(6.dp))
 
         val isEditingFrame = params.isGeometryEditActive
+        val cropInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .padding(end = FortnoxGlassMetrics.ContentHorizontalPadding)
+                .tactileGlassPress(interactionSource = cropInteraction, pressedScale = 0.94f)
                 .height(FortnoxGlassMetrics.ChipHeight)
                 .clip(CircleShape)
                 .background(if (isEditingFrame) StudioAccent else GlassChipIdle)
+                .border(
+                    width = 0.75.dp,
+                    color = if (isEditingFrame) GlassChipBorderSelected else GlassChipBorderIdle,
+                    shape = CircleShape
+                )
                 .testTag("confirm_crop_button")
-                .clickable {
+                .clickable(
+                    interactionSource = cropInteraction,
+                    indication = LocalIndication.current
+                ) {
                     FortnoxHaptics.shutterConfirm(hostView)
                     if (isEditingFrame) {
                         onConfirmCrop()
@@ -5457,7 +5656,7 @@ private fun GeometryControlSection(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(if (FortnoxGlassMetrics.compactHeight) 3.dp else 4.dp)
     ) {
         // 1. Закреплённый переключатель режимов: Горизонт | Верт. | Гориз. | Рамка
         LiquidGlassSegmentedRow(
@@ -5975,6 +6174,7 @@ private fun UnsavedChangesLiquidGlassDialog(
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .liquidGlassSurface(cardShape, isElevated = true)
                     .verticalScroll(rememberScrollState())
@@ -6028,15 +6228,20 @@ private fun UnsavedChangesLiquidGlassDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val cancelInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(GlassChipIdle)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .border(0.75.dp, GlassChipBorderIdle, CircleShape)
                             .testTag("discard_dialog_cancel_button")
-                            .clickable {
+                            .clickable(
+                                interactionSource = cancelInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onCancel()
                             },
@@ -6051,15 +6256,20 @@ private fun UnsavedChangesLiquidGlassDialog(
                         )
                     }
 
+                    val confirmInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .tactileGlassPress(interactionSource = confirmInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(HalationRed.copy(alpha = 0.22f))
                             .border(0.75.dp, HalationRed.copy(alpha = 0.45f), CircleShape)
                             .testTag("discard_dialog_confirm_button")
-                            .clickable {
+                            .clickable(
+                                interactionSource = confirmInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 onConfirmExit()
                             },
@@ -6095,6 +6305,7 @@ private fun RenameRecipeLiquidGlassDialog(
             Column(
                 modifier = Modifier
                     .imePadding()
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .liquidGlassSurface(cardShape, isElevated = true)
                     .testTag("rename_recipe_dialog")
@@ -6134,10 +6345,10 @@ private fun RenameRecipeLiquidGlassDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
+                        .height(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(GlassTroughBg)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        .border(0.75.dp, GlassChipBorderIdle, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -6166,15 +6377,20 @@ private fun RenameRecipeLiquidGlassDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                val updateInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 42.dp)
+                        .tactileGlassPress(interactionSource = updateInteraction, pressedScale = 0.97f)
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .background(GlassChipIdle)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                        .border(0.75.dp, GlassChipBorderIdle, CircleShape)
                         .testTag("dialog_update_recipe_button")
-                        .clickable {
+                        .clickable(
+                            interactionSource = updateInteraction,
+                            indication = LocalIndication.current
+                        ) {
                             FortnoxHaptics.shutterConfirm(hostView)
                             onUpdateWithCurrentParams()
                         }
@@ -6207,15 +6423,20 @@ private fun RenameRecipeLiquidGlassDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val cancelInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(GlassChipIdle)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .border(0.75.dp, GlassChipBorderIdle, CircleShape)
                             .testTag("rename_recipe_cancel_button")
-                            .clickable {
+                            .clickable(
+                                interactionSource = cancelInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onCancel()
                             },
@@ -6230,15 +6451,20 @@ private fun RenameRecipeLiquidGlassDialog(
                         )
                     }
 
+                    val saveInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .tactileGlassPress(interactionSource = saveInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .background(StudioAccent.copy(alpha = 0.22f))
                             .border(0.75.dp, GlassRimAccent, CircleShape)
                             .testTag("rename_recipe_confirm_button")
-                            .clickable {
+                            .clickable(
+                                interactionSource = saveInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 FortnoxHaptics.shutterConfirm(hostView)
                                 onConfirmRename(editedName)
                             },

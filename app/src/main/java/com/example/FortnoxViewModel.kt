@@ -486,7 +486,7 @@ enum class VintageOpticMode(
     val lensGroup: LensOpticsGroup? = null
 ) {
     ANAMORPHIC("Анаморфот", "Горизонтальный блик", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
-    FISHEYE("Фишай", "Имитация широкоугольного объектива", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
+    FISHEYE("Фишай", "Сверхширокоугольная проекция", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     HELIOS_SWIRL("Гелиос", "Вихревое портретное боке", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     CHROMATIC("Хроматика", "Спектральная дисперсия краёв", isLabPrint = false, lensGroup = LensOpticsGroup.LENS),
     RADIAL_ZOOM("Радиал", "Динамика от центра к краям", isLabPrint = false, lensGroup = LensOpticsGroup.MOTION),
@@ -7656,7 +7656,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        postTransientBanner("Рыбий глаз: ${lensType.label}", 1300L)
+        postTransientBanner("Фишай: ${lensType.label}", 1300L)
     }
 
     fun updateFisheyeStrength(value: Float) {

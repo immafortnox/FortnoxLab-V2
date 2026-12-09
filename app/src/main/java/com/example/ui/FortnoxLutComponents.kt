@@ -20,27 +20,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.FortnoxUiState
 import com.example.R
+import com.example.ui.theme.GlassChipActive
+import com.example.ui.theme.GlassChipBorderIdle
 import com.example.ui.theme.GlassChipIdle
 import com.example.ui.theme.GlassRimAccent
 import com.example.ui.theme.StudioAccent
@@ -85,7 +87,7 @@ internal fun Lut3dStudioSection(
                     .background(GlassChipIdle)
                     .border(
                         width = 0.75.dp,
-                        color = Color.White.copy(alpha = 0.09f),
+                        color = GlassChipBorderIdle,
                         shape = shape
                     )
                     .testTag("lut3d_import_button")
@@ -109,7 +111,7 @@ internal fun Lut3dStudioSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.FileUpload,
+                        imageVector = Icons.Rounded.FileUpload,
                         contentDescription = null,
                         tint = StudioAccent,
                         modifier = Modifier.size(19.dp)
@@ -149,7 +151,7 @@ internal fun Lut3dStudioSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.GridOn,
+                            imageVector = Icons.Rounded.GridOn,
                             contentDescription = null,
                             tint = StudioAccent,
                             modifier = Modifier.size(17.dp)
@@ -162,58 +164,28 @@ internal fun Lut3dStudioSection(
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .testTag("lut3d_replace_button")
-                            .clickable {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onImportCubeLut()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(GlassChipIdle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = stringResource(R.string.cd_lut3d_replace),
-                                tint = TextPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    LiquidGlassIconButton(
+                        icon = Icons.Rounded.SwapHoriz,
+                        contentDescription = stringResource(R.string.cd_lut3d_replace),
+                        isActive = true,
+                        testTag = "lut3d_replace_button",
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onImportCubeLut()
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .testTag("lut3d_clear_button")
-                            .clickable {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                onClearLut()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(GlassChipIdle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.cd_lut3d_clear),
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    )
+                    LiquidGlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_lut3d_clear),
+                        isActive = false,
+                        testTag = "lut3d_clear_button",
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            onClearLut()
                         }
-                    }
+                    )
                 }
 
                 Box(modifier = Modifier.padding(end = 6.dp)) {
@@ -245,7 +217,7 @@ internal fun Lut3dStudioSection(
                 .background(GlassChipIdle)
                 .border(
                     width = 0.75.dp,
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = GlassChipBorderIdle,
                     shape = exportShape
                 )
                 .testTag("lut3d_export_button")
@@ -266,7 +238,7 @@ internal fun Lut3dStudioSection(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(GlassChipActive),
                 contentAlignment = Alignment.Center
             ) {
                 if (isExportingLut) {
@@ -277,7 +249,7 @@ internal fun Lut3dStudioSection(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.Download,
+                        imageVector = Icons.Rounded.Download,
                         contentDescription = null,
                         tint = TextPrimary,
                         modifier = Modifier.size(18.dp)
