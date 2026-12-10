@@ -1107,6 +1107,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
     }
 
+    private fun clearOutputBuffer(outputFboId: Int) {
+        // TextureView composites the empty preview pixels over the editor field.
+        if (outputFboId == 0) GLES30.glClearColor(0f, 0f, 0f, 0f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        if (outputFboId == 0) GLES30.glClearColor(0.035f, 0.035f, 0.045f, 1f)
+    }
+
     override fun onDrawFrame(gl: GL10?) {
         val bitmapToUpload: Bitmap?
         val lutToUpload: Lut3dData?
@@ -1141,7 +1148,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         if (sourceTextureId == 0) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            clearOutputBuffer(0)
             return
         }
 
@@ -1757,7 +1764,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
         setOutputViewport(outputFboId, outputWidth, outputHeight)
         if (clearFirst) {
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            clearOutputBuffer(outputFboId)
         }
         GLES30.glUseProgram(progSolidMatte)
         GLES30.glUniform2f(matteU.uScale, quadScaleX, quadScaleY)
@@ -1951,7 +1958,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
         setOutputViewport(outputFboId, outputWidth, outputHeight)
         if (clearOutput) {
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            clearOutputBuffer(outputFboId)
         }
 
         GLES30.glUseProgram(progPassthrough)
@@ -2488,7 +2495,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
         setOutputViewport(outputFboId, outputWidth, outputHeight)
         if (clearOutput) {
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            clearOutputBuffer(outputFboId)
         }
 
         GLES30.glUseProgram(progComposite)

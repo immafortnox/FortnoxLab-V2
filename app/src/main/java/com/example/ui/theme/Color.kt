@@ -3,6 +3,7 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Restrained Graphite Pro Darkroom Palette (neutral chromatic bias for accurate photo grading)
+internal val EditorField = Color(0xFF151515)
 val CarbonVoid = Color(0xFF0D0F12)
 val DarkroomSurface = Color(0xD915181E)
 val DarkroomPanel = Color(0xD1171A20)

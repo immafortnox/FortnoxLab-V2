@@ -171,6 +171,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -208,6 +209,7 @@ import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.DarkroomElevated
+import com.example.ui.theme.EditorField
 import com.example.ui.theme.DarkroomPanel
 import com.example.ui.theme.DarkroomSurface
 import com.example.ui.theme.FortnoxShapes
@@ -498,7 +500,7 @@ fun FortnoxScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(CarbonVoid)
+            .background(EditorField)
     ) {
         val sideBySide = maxWidth >= 560.dp && maxWidth > maxHeight
         val previewSurfaceWidth = maxWidth
@@ -511,7 +513,6 @@ fun FortnoxScreen(
                 minOf(maxHeight * 0.54f, 480.dp, (maxHeight - 228.dp).coerceAtLeast(0.dp))
             isCompactViewport ->
                 minOf((maxHeight * 0.44f).coerceIn(216.dp, 254.dp), (maxHeight - 168.dp).coerceAtLeast(0.dp))
-            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.29f).coerceAtMost(232.dp)
             else -> (maxHeight * 0.23f).coerceAtMost(184.dp)
         }
         val openPhoto = {
@@ -542,15 +543,17 @@ fun FortnoxScreen(
                 }
             )
         }
+        var glPreviewReady by remember { mutableStateOf(false) }
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
-                modifier = frame.background(CarbonVoid)
+                modifier = frame
             ) {
                 OpenGlViewportCanvas(
                     uiState = uiState,
                     hostView = hostView,
                     surfaceWidth = previewSurfaceWidth,
                     surfaceHeight = previewSurfaceHeight,
+                    onGlPreviewReadyChanged = { glPreviewReady = it },
                     onTransformGesture = viewModel::onTransformGesture,
                     onResetZoom = viewModel::resetViewportTransform,
                     onUpdateCropRect = viewModel::updateCropRect,
@@ -561,8 +564,7 @@ fun FortnoxScreen(
                 if (uiState.bitmap == null && !uiState.isLoadingImage) {
                     Box(
                         Modifier
-                            .fillMaxSize()
-                            .background(CarbonVoid),
+                            .fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         val emptyPickerInteraction = remember { MutableInteractionSource() }
@@ -630,9 +632,42 @@ fun FortnoxScreen(
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             viewModel.undoLastArchive(context)
         }
+        val collapsedHud: @Composable (Modifier) -> Unit = { hudModifier ->
+            CollapsedCanvasLiquidHudRow(
+                visible = !isPanelOpen,
+                uiState = uiState,
+                hostView = hostView,
+                onUndo = undo,
+                onRedo = redo,
+                onToggleCompare = toggleCompare,
+                onHoldCompareChanged = viewModel::setHoldingOriginal,
+                onResetZoom = resetZoom,
+                onCycleDiagnostic = cycleDiagnostic,
+                onResetAll = resetAll,
+                modifier = hudModifier
+            )
+        }
+        val hasReset = hasCollapsedHudReset(uiState)
+        val actionCount = 3 + (if (hasReset) 1 else 0) +
+            (if (uiState.params.diagnosticMode != 0) 1 else 0)
+        // Only move the fit-mode row. Zoom and pan can occupy the field below the image.
+        val touchSize = maxOf(FortnoxGlassMetrics.OrbSize, LocalMinimumInteractiveComponentSize.current)
+        val hudBottomPadding = 8.dp
+        val density = LocalDensity.current
+        var previewSize by remember { mutableStateOf(IntSize.Zero) }
+        val hudFitsBelowPhoto = !isPanelOpen && uiState.bitmap != null &&
+            uiState.params.zoom == 1f && uiState.params.panX == 0f && uiState.params.panY == 0f &&
+            !uiState.params.isGeometryEditActive && with(density) {
+                val rowWidth = touchSize.roundToPx() * actionCount + 8.dp.roundToPx() * (actionCount - 1)
+                previewSize.width >= rowWidth &&
+                    previewBottomField(uiState, previewSize, glPreviewReady) >= touchSize.roundToPx() + hudBottomPadding.roundToPx()
+            }
         val photo: @Composable (Modifier) -> Unit = { frame ->
-            Box(frame.clipToBounds()) {
+            Box(frame.clipToBounds().onSizeChanged { previewSize = it }) {
                 preview(Modifier.fillMaxSize())
+                if (hudFitsBelowPhoto) {
+                    collapsedHud(Modifier.align(Alignment.BottomCenter).padding(bottom = hudBottomPadding))
+                }
                 if (isPanelOpen) {
                     ViewportFloatingHud(
                         uiState = uiState,
@@ -695,20 +730,6 @@ fun FortnoxScreen(
                 horizontalPadding = horizontalPadding
             )
         }
-        val collapsedHud: @Composable () -> Unit = {
-            CollapsedCanvasLiquidHudRow(
-                visible = !isPanelOpen,
-                uiState = uiState,
-                hostView = hostView,
-                onUndo = undo,
-                onRedo = redo,
-                onToggleCompare = toggleCompare,
-                onHoldCompareChanged = viewModel::setHoldingOriginal,
-                onResetZoom = resetZoom,
-                onCycleDiagnostic = cycleDiagnostic,
-                onResetAll = resetAll
-            )
-        }
 
         Column(
             modifier = Modifier
@@ -742,7 +763,7 @@ fun FortnoxScreen(
                     }
                 }
                 if (!isPanelOpen) {
-                    collapsedHud()
+                    if (!hudFitsBelowPhoto) collapsedHud(Modifier)
                     dock(14.dp)
                 }
             } else {
@@ -762,7 +783,7 @@ fun FortnoxScreen(
                         onDismissBanner = viewModel::clearStatusBanner,
                         onUndoArchive = undoArchive
                     )
-                    collapsedHud()
+                    if (!hudFitsBelowPhoto) collapsedHud(Modifier)
                     AnimatedVisibility(
                         visible = isPanelOpen,
                         enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
@@ -995,6 +1016,7 @@ private fun OpenGlViewportCanvas(
     hostView: View,
     surfaceWidth: Dp,
     surfaceHeight: Dp,
+    onGlPreviewReadyChanged: (Boolean) -> Unit,
     onTransformGesture: (Float, Float, Float) -> Unit,
     onResetZoom: () -> Unit,
     onUpdateCropRect: (Float, Float, Float, Float) -> Unit,
@@ -1285,6 +1307,7 @@ private fun OpenGlViewportCanvas(
                     context = ctx,
                     renderer = renderer,
                     onGlAvailabilityChanged = { glHealthy ->
+                        onGlPreviewReadyChanged(glHealthy)
                         if (glHealthy) {
                             hasRenderedGlFrame = true
                             glInitFailed = false
@@ -1746,6 +1769,39 @@ private fun ViewportFloatingHud(
     }
 }
 
+private fun hasCollapsedHudReset(uiState: FortnoxUiState): Boolean =
+    uiState.params.diagnosticMode != 0 ||
+        uiState.params.hasAnyEffectOrEdit ||
+        uiState.params.hasLightAdjustments ||
+        uiState.activePresetId != "bypass_raw" ||
+        uiState.activeFilterId != "bypass_raw"
+
+private fun previewBottomField(
+    uiState: FortnoxUiState,
+    viewport: IntSize,
+    glPreviewReady: Boolean
+): Float {
+    if (!glPreviewReady) {
+        // The bitmap fallback fits the uncropped source.
+        val bitmap = uiState.bitmap ?: return 0f
+        return (viewport.height - viewport.width.toFloat() * bitmap.height / bitmap.width) / 2f
+    }
+    val params = uiState.params
+    val frame = if (params.hasGalleryFrame) uiState.effectiveFramedLayout else null
+    val scaleY = if (frame != null) {
+        GeometryMath.computeViewportQuadScaleForCanvas(
+            viewport.width, viewport.height, frame.canvasWidth, frame.canvasHeight
+        ).second
+    } else {
+        GeometryMath.computeViewportQuadScale(
+            viewport.width, viewport.height, uiState.imageWidth, uiState.imageHeight,
+            params.quarterTurns, params.isGeometryEditActive,
+            params.cropLeft, params.cropTop, params.cropRight, params.cropBottom
+        ).second
+    }
+    return viewport.height * (1f - scaleY) / 2f
+}
+
 @Composable
 private fun CollapsedCanvasLiquidHudRow(
     visible: Boolean,
@@ -1761,11 +1817,7 @@ private fun CollapsedCanvasLiquidHudRow(
     modifier: Modifier = Modifier
 ) {
     val isComparing = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
-    val hasEdits = uiState.params.diagnosticMode != 0 ||
-        uiState.params.hasAnyEffectOrEdit ||
-        uiState.params.hasLightAdjustments ||
-        uiState.activePresetId != "bypass_raw" ||
-        uiState.activeFilterId != "bypass_raw"
+    val hasEdits = hasCollapsedHudReset(uiState)
     val isZoomed = uiState.params.zoom > 1.01f
 
     AnimatedVisibility(
@@ -2071,14 +2123,21 @@ private fun StudioFloatingLiquidSheet(
     }
 
     val compactSheet = FortnoxGlassMetrics.compactHeight
+    val topPadding = if (compactSheet) 3.dp else 5.dp
+    val bottomPadding = if (compactSheet) 4.dp else 6.dp
+    val grabberHeight = if (compactSheet) 12.dp else 15.dp
+    val headerHeight = maxOf(FortnoxGlassMetrics.ChipHeight, FortnoxGlassMetrics.IconButtonSize)
+    val panelSize = if (detent == LiquidPanelDetent.COMPACT) {
+        Modifier.height(topPadding + grabberHeight + headerHeight + deckContentHeight + bottomPadding)
+    } else {
+        Modifier
+    }
     Column(
         modifier = modifier
+            .then(panelSize)
             .liquidGlassSurface(shape = sheetShape)
             .testTag("floating_editor_panel")
-            .padding(
-                top = if (compactSheet) 3.dp else 5.dp,
-                bottom = if (compactSheet) 4.dp else 6.dp
-            ),
+            .padding(top = topPadding, bottom = bottomPadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Grabber Handle + Header drag zone (drag up to expand, down to compact/collapse, tap grabber to toggle)
@@ -2117,7 +2176,7 @@ private fun StudioFloatingLiquidSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (compactSheet) 12.dp else 15.dp)
+                    .height(grabberHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -2405,7 +2464,6 @@ private fun StudioFloatingLiquidSheet(
                                 presets,
                                 uiState.userRecipes,
                                 uiState.selectedPresetCategory,
-                                uiState.selectedSpectrumSubTag,
                                 uiState.favoritePresetIds,
                                 uiState.archivedPresetIds,
                                 uiState.presetSearchQuery

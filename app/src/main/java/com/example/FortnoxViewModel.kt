@@ -4794,13 +4794,6 @@ class FortnoxViewModel : ViewModel() {
             PresetCategory.ALL -> combinedAll
             PresetCategory.FAVORITES -> combinedAll.filter { state.favoritePresetIds.contains(it.id) }
             PresetCategory.RECIPES -> visibleRecipes
-            PresetCategory.EXPERIMENTAL -> visibleCatalog.filter { preset ->
-                preset.id == "bypass_raw" || (
-                    preset.category == PresetCategory.EXPERIMENTAL &&
-                        (state.selectedSpectrumSubTag == SpectrumSubTag.ALL ||
-                            SpectrumSubTag.forPreset(preset) == state.selectedSpectrumSubTag)
-                    )
-            }
             else -> visibleCatalog.filter { it.category == state.selectedPresetCategory || it.id == "bypass_raw" }
         }
         val query = state.presetSearchQuery.trim()
@@ -4816,7 +4809,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     /**
-     * Steps to the previous or next preset/filter in the currently visible category/sub-tag/search list.
+     * Steps to the previous or next preset/filter in the currently visible category/search list.
      */
     fun stepActivePreset(delta: Int) {
         val state = _uiState.value

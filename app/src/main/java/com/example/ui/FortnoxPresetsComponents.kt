@@ -87,7 +87,6 @@ import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
 import com.example.PresetCategory
 import com.example.R
-import com.example.SpectrumSubTag
 import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedCard
@@ -315,89 +314,6 @@ internal fun PresetCategoryStrip(
 }
 
 /**
- * Облегчённый вторичный фильтр подкатегорий для «Спектра».
- * Визуально подчинён основной строке категорий, чтобы не создавать шума.
- */
-@Composable
-internal fun SpectrumSubTagFlatStrip(
-    selectedSubTag: SpectrumSubTag,
-    hostView: View,
-    onSelectSubTag: (SpectrumSubTag) -> Unit,
-    modifier: Modifier = Modifier,
-    horizontalPadding: Dp = FortnoxGlassMetrics.ContentHorizontalPadding
-) {
-    val scrollState = rememberScrollState()
-    EdgeFadedStripContainer(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(28.dp),
-        scrollState = scrollState,
-        alwaysFadeRight = false
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(scrollState)
-                .padding(horizontal = horizontalPadding)
-                .testTag("spectrum_subtag_strip"),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SpectrumSubTag.entries.forEach { tag ->
-                val isSelected = selectedSubTag == tag
-                val pillInteraction = remember { MutableInteractionSource() }
-                val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
-                    animationSpec = tween(130),
-                    label = "subtag_bg"
-                )
-                val pillRim by animateColorAsState(
-                    targetValue = if (isSelected) HairlineStrong else HairlineSubtle,
-                    animationSpec = tween(130),
-                    label = "subtag_rim"
-                )
-                val textTint by animateColorAsState(
-                    targetValue = if (isSelected) TextPrimary else TextSecondary,
-                    animationSpec = tween(130),
-                    label = "subtag_text"
-                )
-                Box(
-                    modifier = Modifier
-                        .tactileGlassPress(interactionSource = pillInteraction, pressedScale = 0.94f)
-                        .height(26.dp)
-                        .clip(FortnoxShapes.Pill)
-                        .background(pillBg)
-                        .border(0.8.dp, pillRim, FortnoxShapes.Pill)
-                        .testTag("spectrum_subtag_${tag.name.lowercase(Locale.US)}")
-                        .clickable(
-                            interactionSource = pillInteraction,
-                            indication = LocalIndication.current
-                        ) {
-                            FortnoxHaptics.apertureDetent(hostView)
-                            onSelectSubTag(tag)
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tag.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.2.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = textTint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * Переключатель режима применения пресета: «+ Эффекты» / «Только цвет».
  * Использует концентрические радиусы SegmentedTrack (14.dp) / SegmentedThumb (11.dp).
  */
@@ -523,7 +439,6 @@ internal fun FiltersControlSection(
         presets,
         uiState.userRecipes,
         uiState.selectedPresetCategory,
-        uiState.selectedSpectrumSubTag,
         uiState.favoritePresetIds,
         uiState.archivedPresetIds,
         uiState.presetSearchQuery
@@ -540,14 +455,6 @@ internal fun FiltersControlSection(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)
         ) {
-            if (uiState.selectedPresetCategory == PresetCategory.EXPERIMENTAL && !uiState.isPresetSearchVisible) {
-                SpectrumSubTagFlatStrip(
-                    selectedSubTag = uiState.selectedSpectrumSubTag,
-                    hostView = hostView,
-                    onSelectSubTag = viewModel::selectSpectrumSubTag
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -624,14 +531,6 @@ internal fun FiltersControlSection(
             modifier = modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (uiState.selectedPresetCategory == PresetCategory.EXPERIMENTAL && !uiState.isPresetSearchVisible) {
-                SpectrumSubTagFlatStrip(
-                    selectedSubTag = uiState.selectedSpectrumSubTag,
-                    hostView = hostView,
-                    onSelectSubTag = viewModel::selectSpectrumSubTag
-                )
-            }
-
             PresetsGridSection(
                 gridState = catalogState,
                 filteredPresets = visiblePresets,
