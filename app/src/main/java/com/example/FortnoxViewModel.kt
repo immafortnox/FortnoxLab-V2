@@ -1828,6 +1828,27 @@ data class FortnoxUiState(
     val lastSavedPresetId: String = "bypass_raw",
     val lastSavedCustomLutId: String? = null
 ) {
+    internal val focusedLensOpticMode: VintageOpticMode
+        get() {
+            val modes = VintageOpticMode.modesForLensGroup(selectedLensOpticsGroup)
+            return selectedVintageOpticMode.takeIf { it in modes } ?: modes.first()
+        }
+
+    internal val focusedLabPrintMode: VintageOpticMode
+        get() = selectedLabPrintMode.takeIf { it in VintageOpticMode.unifiedPrintModes }
+            ?: VintageOpticMode.OFFSET_SCREEN
+
+    internal fun focusedOpticMode(tool: EffectToolItem): VintageOpticMode? = when (tool) {
+        EffectToolItem.VINTAGE_OPTICS -> focusedLensOpticMode
+        EffectToolItem.LAB_PRINT -> focusedLabPrintMode
+        else -> null
+    }
+
+    internal fun isFocusedEffectActive(tool: EffectToolItem): Boolean {
+        val mode = focusedOpticMode(tool)
+        return if (mode == null) params.isEffectActive(tool) else params.isVintageOpticActive(mode)
+    }
+
     val hasUnsavedChanges: Boolean
         get() {
             if (bitmap == null) return false
@@ -3228,12 +3249,12 @@ class FortnoxViewModel : ViewModel() {
 
     /**
      * Выбор эффекта на плоской панели «Эффекты».
-     * Повторное нажатие на уже выбранный и активный эффект отключает его (сбрасывает в 0%).
+     * Повторное нажатие отключает выбранный эффект или текущий режим оптики/печати.
      */
     fun selectEffectTool(tool: EffectToolItem) {
         val state = _uiState.value
-        if (state.selectedEffectTool == tool && state.params.isEffectActive(tool)) {
-            resetSingleEffect(tool)
+        if (state.selectedEffectTool == tool && state.isFocusedEffectActive(tool)) {
+            resetFocusedEffect()
             return
         }
         _uiState.update { cur ->
@@ -3334,7 +3355,7 @@ class FortnoxViewModel : ViewModel() {
             VintageOpticMode.HELIOS_SWIRL -> arrayOf("heliosSwirl")
             VintageOpticMode.TELECINE_PRINT -> arrayOf("telecineTexture")
             VintageOpticMode.OFFSET_SCREEN -> arrayOf("offsetPrintScreen", "risoMisregistration")
-            VintageOpticMode.ZINE_COPY -> arrayOf("zineCopyPrint")
+            VintageOpticMode.ZINE_COPY -> arrayOf("zineCopyPrint", "zineColorMode")
             VintageOpticMode.EDGE_CORONA -> arrayOf("edgeGlowIntensity", "edgeGlowStyle")
             VintageOpticMode.RETRO_PIXEL -> arrayOf("retroPixelIntensity", "retroPixelScale", "retroPixelDither", "retroPixelPalette")
             VintageOpticMode.CRT_MONITOR -> arrayOf("crtIntensity", "crtPitch", "crtGlow", "crtStyle")
@@ -3398,7 +3419,10 @@ class FortnoxViewModel : ViewModel() {
                     offsetPrintScreen = 0.0f,
                     editorial = editorial.copy(risoMisregistration = 0.0f)
                 )
-                VintageOpticMode.ZINE_COPY -> copy(zineCopyPrint = 0.0f)
+                VintageOpticMode.ZINE_COPY -> copy(
+                    zineCopyPrint = 0.0f,
+                    zineColorMode = ZineColorMode.CLASSIC_BLACK
+                )
                 VintageOpticMode.EDGE_CORONA -> copy(edgeGlowIntensity = 0.0f, edgeGlowStyle = 0)
                 VintageOpticMode.RETRO_PIXEL -> copy(
                     editorial = editorial.copy(
@@ -3437,6 +3461,14 @@ class FortnoxViewModel : ViewModel() {
             }
         }
         postTransientBanner("${mode.label} выключен", 1100L)
+    }
+
+    internal fun resetFocusedEffect() {
+        val state = _uiState.value
+        val tool = state.selectedEffectTool
+        if (!state.isFocusedEffectActive(tool)) return
+        val mode = state.focusedOpticMode(tool)
+        if (mode == null) resetSingleEffect(tool) else resetVintageOpticMode(mode)
     }
 
     /**

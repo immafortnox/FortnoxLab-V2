@@ -95,7 +95,7 @@ fun EffectsStudioSection(
     val selectedTool = uiState.selectedEffectTool
     val toolsScrollState = rememberScrollState()
     val isCompactH = FortnoxGlassMetrics.compactHeight
-    val isSelectedToolActive = params.isEffectActive(selectedTool)
+    val isSelectedToolActive = uiState.isFocusedEffectActive(selectedTool)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -196,7 +196,7 @@ fun EffectsStudioSection(
                     testTag = "reset_single_effect_button",
                     onClick = {
                         FortnoxHaptics.heavyReset(hostView)
-                        viewModel.resetSingleEffect(selectedTool)
+                        viewModel.resetFocusedEffect()
                     }
                 )
             }

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.CrtMonitorStyle
 import com.example.DreamcoreAuraStyle
 import com.example.EdgeCoronaStyle
+import com.example.EditorialEffectsParams
 import com.example.FisheyeLensType
 import com.example.FortnoxParams
 import com.example.FortnoxUiState
@@ -38,6 +39,8 @@ import com.example.ui.theme.StudioAccent
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private val printEffectDefaults = EditorialEffectsParams()
+
 @Composable
 internal fun ColumnScope.VintageOpticsEffectInspector(
     uiState: FortnoxUiState,
@@ -47,11 +50,7 @@ internal fun ColumnScope.VintageOpticsEffectInspector(
     val params = uiState.params
     val selectedGroup = uiState.selectedLensOpticsGroup
     val groupModes = VintageOpticMode.modesForLensGroup(selectedGroup)
-    val selectedOptic = if (uiState.selectedVintageOpticMode in groupModes) {
-        uiState.selectedVintageOpticMode
-    } else {
-        groupModes.firstOrNull() ?: VintageOpticMode.FISHEYE
-    }
+    val selectedOptic = uiState.focusedLensOpticMode
     LiquidGlassSegmentedRow(
         tabs = LensOpticsGroup.entries.map { it.label },
         selectedIndex = LensOpticsGroup.entries.indexOf(selectedGroup).coerceAtLeast(0),
@@ -109,11 +108,7 @@ internal fun ColumnScope.LabPrintEffectInspector(
 ) {
     val params = uiState.params
     val unifiedModes = VintageOpticMode.unifiedPrintModes
-    val selectedPrint = if (uiState.selectedLabPrintMode in unifiedModes) {
-        uiState.selectedLabPrintMode
-    } else {
-        unifiedModes.firstOrNull() ?: VintageOpticMode.OFFSET_SCREEN
-    }
+    val selectedPrint = uiState.focusedLabPrintMode
     VintageOpticModeStrip(
         modes = unifiedModes,
         selectedMode = selectedPrint,
@@ -1071,7 +1066,7 @@ private fun LabPrintProcessSliders(
                 StudioParameterSlider(
                     label = stringResource(R.string.param_retro_pixel_scale),
                     value = params.retroPixelScale,
-                    defaultValue = 0.50f,
+                    defaultValue = printEffectDefaults.retroPixelScale,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.retroPixelScale * 100).roundToInt()}%",
                     accentColor = StudioAccent,
@@ -1205,7 +1200,7 @@ private fun LabPrintProcessSliders(
                 StudioParameterSlider(
                     label = stringResource(R.string.param_y2k_lcd_scale),
                     value = params.y2kLcdScale,
-                    defaultValue = 0.50f,
+                    defaultValue = printEffectDefaults.y2kLcdScale,
                     valueRange = 0.00f..1.00f,
                     formattedValue = "${(params.y2kLcdScale * 100).roundToInt()}%",
                     accentColor = StudioAccent,
