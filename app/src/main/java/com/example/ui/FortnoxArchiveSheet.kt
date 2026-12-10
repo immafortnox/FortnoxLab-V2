@@ -59,7 +59,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -87,6 +86,7 @@ import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.HalationRed
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.StudioActionFill
 import com.example.ui.theme.StudioTrough
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -549,7 +549,6 @@ internal fun PresetArchiveSheetDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f))
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 12.dp, vertical = 16.dp)
                 .navigationBarsPadding()
@@ -767,7 +766,7 @@ internal fun PresetArchiveSheetDialog(
                                                 .tactileGlassPress(interactionSource = restoreAllInteraction, pressedScale = 0.95f)
                                                 .heightIn(min = 34.dp)
                                                 .clip(restoreShape)
-                                                .background(StudioAccent)
+                                                .background(StudioActionFill)
                                                 .border(0.85.dp, StudioAccent, restoreShape)
                                                 .testTag("archive_restore_all_button")
                                                 .clickable(
@@ -930,14 +929,11 @@ private fun ArchivePresetItemRow(
             preset = preset,
             isSelected = !isArchived,
             size = 24.dp,
-            showSelectedHalo = !isArchived,
-            modifier = Modifier.alpha(if (isArchived) 0.55f else 1f)
+            showSelectedHalo = !isArchived
         )
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .alpha(if (isArchived) 0.65f else 1f),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -1036,7 +1032,7 @@ private fun ArchiveEmptyState(
                 .tactileGlassPress(interactionSource = actionInteraction, pressedScale = 0.96f)
                 .heightIn(min = 48.dp)
                 .clip(actionShape)
-                .background(StudioAccent)
+                .background(StudioActionFill)
                 .border(0.85.dp, StudioAccent, actionShape)
                 .testTag(actionTag)
                 .clickable(

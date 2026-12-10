@@ -1,6 +1,5 @@
 package com.example.ui
 
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
@@ -107,25 +106,25 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.example.EffectToolItem
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.ControlActive
-import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedCard
-import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.DarkroomElevated
 import com.example.ui.theme.DarkroomPanel
 import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.GlassChipDisabled
+import com.example.ui.theme.HairlineDisabled
 import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineStrong
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.HudScrim
 import com.example.ui.theme.HudScrimBorder
+import com.example.ui.theme.HudScrimDisabledBorder
 import com.example.ui.theme.HudScrimSelected
 import com.example.ui.theme.HudScrimSelectedBorder
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.StudioAccent
 import com.example.ui.theme.StudioTrough
-import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextDisabled
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Job
@@ -154,8 +153,8 @@ internal fun Modifier.liquidGlassSurface(
         .shadow(
             elevation = if (isElevated) 10.dp else 14.dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.45f),
-            spotColor = Color.Black.copy(alpha = 0.60f)
+            ambientColor = Color.Black.copy(alpha = 0.24f),
+            spotColor = Color.Black.copy(alpha = 0.32f)
         )
         .clip(shape)
         .background(fillColor)
@@ -168,19 +167,24 @@ internal fun Modifier.liquidGlassSurface(
 internal fun Modifier.studioHudSurface(
     shape: Shape = CircleShape,
     isSelected: Boolean = false,
-    borderWidth: Dp = 0.85.dp
+    borderWidth: Dp = 0.85.dp,
+    enabled: Boolean = true
 ): Modifier = this
     .shadow(
         elevation = 8.dp,
         shape = shape,
-        ambientColor = Color.Black.copy(alpha = 0.42f),
-        spotColor = Color.Black.copy(alpha = 0.56f)
+        ambientColor = Color.Black.copy(alpha = 0.24f),
+        spotColor = Color.Black.copy(alpha = 0.32f)
     )
     .clip(shape)
-    .background(if (isSelected) HudScrimSelected else HudScrim)
+    .background(if (isSelected && enabled) HudScrimSelected else HudScrim)
     .border(
         width = borderWidth,
-        color = if (isSelected) HudScrimSelectedBorder else HudScrimBorder,
+        color = when {
+            !enabled -> HudScrimDisabledBorder
+            isSelected -> HudScrimSelectedBorder
+            else -> HudScrimBorder
+        },
         shape = shape
     )
 
@@ -457,29 +461,21 @@ internal fun LiquidGlassOrbButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val fillColor by animateColorAsState(
-        targetValue = when {
-            !enabled -> HudScrim.copy(alpha = 0.55f)
-            isSelected -> StudioAccent
-            else -> HudScrim
-        },
+        targetValue = if (isSelected && enabled) HudScrimSelected else HudScrim,
         animationSpec = tween(140),
         label = "orb_bg"
     )
     val rimColor by animateColorAsState(
         targetValue = when {
-            !enabled -> HudScrimBorder.copy(alpha = 0.5f)
-            isSelected -> StudioAccent
+            !enabled -> HudScrimDisabledBorder
+            isSelected -> HudScrimSelectedBorder
             else -> HudScrimBorder
         },
         animationSpec = tween(140),
         label = "orb_rim"
     )
     val iconTint by animateColorAsState(
-        targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.70f)
-            isSelected -> ControlSelectedInk
-            else -> TextPrimary
-        },
+        targetValue = if (enabled) TextPrimary else TextDisabled,
         animationSpec = tween(140),
         label = "orb_tint"
     )
@@ -490,7 +486,7 @@ internal fun LiquidGlassOrbButton(
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .tactileGlassPress(interactionSource = interaction, enabled = enabled, pressedScale = 0.92f)
             .size(size)
-            .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.40f), spotColor = Color.Black.copy(alpha = 0.52f))
+            .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.32f))
             .clip(CircleShape)
             .background(fillColor)
             .border(0.85.dp, rimColor, CircleShape)
@@ -527,28 +523,17 @@ internal fun LiquidGlassDialogEntrance(
     fromBottom: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val radius = with(LocalDensity.current) { 12.dp.roundToPx() }
-        DisposableEffect(window, radius) {
-            val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            val previous = window?.attributes
-            val previousRadius = previous?.blurBehindRadius ?: 0
-            val hadBlur = previous != null && (previous.flags and flag) != 0
-            if (window != null) {
-                window.attributes = window.attributes.apply {
-                    flags = flags or flag
-                    blurBehindRadius = radius
-                }
-            }
-            onDispose {
-                if (window != null) {
-                    window.attributes = window.attributes.apply {
-                        if (!hadBlur) flags = flags and flag.inv()
-                        blurBehindRadius = previousRadius
-                    }
-                }
-            }
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    DisposableEffect(window) {
+        val previous = window?.attributes
+        val previousDim = previous?.dimAmount
+        val dimFlag = WindowManager.LayoutParams.FLAG_DIM_BEHIND
+        val hadDim = previous != null && (previous.flags and dimFlag) != 0
+        window?.addFlags(dimFlag)
+        window?.setDimAmount(0.28f)
+        onDispose {
+            if (previousDim != null) window?.setDimAmount(previousDim)
+            if (!hadDim) window?.clearFlags(dimFlag)
         }
     }
     val progress = remember { Animatable(0f) }
@@ -695,7 +680,7 @@ internal fun LiquidGlassChip(
     val interactionSource = remember { MutableInteractionSource() }
     val targetBg = when {
         !enabled -> GlassChipDisabled
-        isSelected -> StudioAccent
+        isSelected -> ControlSelectedCard
         isActive -> ControlActive
         else -> ControlSubtle
     }
@@ -706,8 +691,8 @@ internal fun LiquidGlassChip(
     )
     val rimColor by animateColorAsState(
         targetValue = when {
-            !enabled -> HairlineSubtle.copy(alpha = 0.4f)
-            isSelected -> StudioAccent
+            !enabled -> HairlineDisabled
+            isSelected -> HairlineStrong
             isActive -> HairlineMedium
             else -> HairlineSubtle
         },
@@ -716,9 +701,8 @@ internal fun LiquidGlassChip(
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.70f)
-            isSelected -> ControlSelectedInk
-            isActive -> TextPrimary
+            !enabled -> TextDisabled
+            isSelected || isActive -> TextPrimary
             else -> TextSecondary
         },
         animationSpec = tween(durationMillis = 130),
@@ -726,9 +710,8 @@ internal fun LiquidGlassChip(
     )
     val textColor by animateColorAsState(
         targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.70f)
-            isSelected -> ControlSelectedInk
-            isActive -> TextPrimary
+            !enabled -> TextDisabled
+            isSelected || isActive -> TextPrimary
             else -> TextSecondary
         },
         animationSpec = tween(durationMillis = 130),
@@ -822,28 +805,32 @@ internal fun LiquidGlassResetButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String = label,
-    compact: Boolean = false
+    compact: Boolean = false,
+    overPhoto: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive) ControlIdle else ControlSubtle,
+        targetValue = when {
+            overPhoto -> HudScrim
+            isActive -> ControlActive
+            else -> GlassChipDisabled
+        },
         animationSpec = tween(durationMillis = 140),
         label = "reset_bg"
     )
     val rimColor by animateColorAsState(
-        targetValue = if (isActive) HairlineMedium else HairlineSubtle,
+        targetValue = if (overPhoto) {
+            if (isActive) HudScrimBorder else HudScrimDisabledBorder
+        } else {
+            if (isActive) HairlineMedium else HairlineDisabled
+        },
         animationSpec = tween(durationMillis = 140),
         label = "reset_rim"
     )
-    val iconTint by animateColorAsState(
-        targetValue = if (isActive) TextPrimary else TextMuted,
+    val contentTint by animateColorAsState(
+        targetValue = if (isActive) TextPrimary else TextDisabled,
         animationSpec = tween(durationMillis = 130),
-        label = "reset_icon"
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (isActive) TextPrimary else TextMuted,
-        animationSpec = tween(durationMillis = 130),
-        label = "reset_text"
+        label = "reset_content"
     )
     val compactShape = FortnoxShapes.IconButton
     val pillShape = FortnoxShapes.Pill
@@ -868,7 +855,7 @@ internal fun LiquidGlassResetButton(
             Icon(
                 imageVector = Icons.Rounded.RestartAlt,
                 contentDescription = contentDescription,
-                tint = iconTint,
+                tint = contentTint,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -894,7 +881,7 @@ internal fun LiquidGlassResetButton(
             Icon(
                 imageVector = Icons.Rounded.RestartAlt,
                 contentDescription = contentDescription,
-                tint = iconTint,
+                tint = contentTint,
                 modifier = Modifier.size(14.5.dp)
             )
             Text(
@@ -906,7 +893,7 @@ internal fun LiquidGlassResetButton(
                     fontFeatureSettings = "tnum",
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = labelColor,
+                color = contentTint,
                 maxLines = 1,
                 softWrap = false
             )
@@ -928,18 +915,26 @@ internal fun LiquidGlassIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
-        targetValue = if (isActive && enabled) ControlActive else ControlSubtle,
+        targetValue = when {
+            !enabled -> GlassChipDisabled
+            isActive -> ControlSelectedCard
+            else -> ControlSubtle
+        },
         animationSpec = tween(durationMillis = 140),
         label = "icon_btn_bg"
     )
     val rimColor by animateColorAsState(
-        targetValue = if (isActive && enabled) HairlineMedium else HairlineSubtle,
+        targetValue = when {
+            !enabled -> HairlineDisabled
+            isActive -> HairlineStrong
+            else -> HairlineSubtle
+        },
         animationSpec = tween(durationMillis = 140),
         label = "icon_btn_rim"
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            !enabled -> TextMuted
+            !enabled -> TextDisabled
             isActive -> accentColor
             else -> TextSecondary
         },
@@ -1004,7 +999,7 @@ internal fun LiquidGlassSwatchChip(
     )
     val rimColor by animateColorAsState(
         targetValue = when {
-            isSelected -> StudioAccent
+            isSelected -> HairlineStrong
             isActive -> HairlineMedium
             else -> HairlineSubtle
         },
@@ -1138,8 +1133,8 @@ internal fun LiquidGlassSegmentedRow(
                         .width(segWidth)
                         .fillMaxHeight()
                         .clip(thumbShape)
-                        .background(ControlActive)
-                        .border(0.85.dp, HairlineMedium, thumbShape)
+                        .background(ControlSelectedCard)
+                        .border(0.85.dp, HairlineStrong, thumbShape)
                 )
                 Row(modifier = Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { idx, label ->
@@ -1191,7 +1186,7 @@ internal fun LiquidGlassSegmentedRow(
                         for (idx in first until minOf(tabs.size, first + columns)) {
                             val selected = selectedIndex == idx
                             val fill by animateColorAsState(
-                                if (selected) ControlActive else Color.Transparent,
+                                if (selected) ControlSelectedCard else Color.Transparent,
                                 label = "segment_fill"
                             )
                             Row(
@@ -1200,7 +1195,7 @@ internal fun LiquidGlassSegmentedRow(
                                     .clip(thumbShape)
                                     .background(fill)
                                     .then(
-                                        if (selected) Modifier.border(0.85.dp, HairlineMedium, thumbShape) else Modifier
+                                        if (selected) Modifier.border(0.85.dp, HairlineStrong, thumbShape) else Modifier
                                     )
                                     .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
                                     .selectable(selected = selected, role = Role.Tab) {

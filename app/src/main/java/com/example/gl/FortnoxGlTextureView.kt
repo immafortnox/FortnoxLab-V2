@@ -42,6 +42,8 @@ class FortnoxGlTextureView(
     private var pendingSurfaceTexture: SurfaceTexture? = null
     private var surfaceWidth: Int = 1
     private var surfaceHeight: Int = 1
+    private var previewWidth: Int = 1
+    private var previewHeight: Int = 1
     private var surfaceAvailable: Boolean = false
     private var paused: Boolean = false
     private var renderRequested: Boolean = false
@@ -125,6 +127,16 @@ class FortnoxGlTextureView(
         synchronized(lock) {
             if (isShutDown) return
             renderRequested = true
+            lock.notifyAll()
+        }
+    }
+
+    fun setPreviewSize(width: Int, height: Int) {
+        synchronized(lock) {
+            if (isShutDown || (previewWidth == width && previewHeight == height)) return
+            previewWidth = width
+            previewHeight = height
+            sizeChanged = true
             lock.notifyAll()
         }
     }
@@ -242,6 +254,8 @@ class FortnoxGlTextureView(
                     var currentSt: SurfaceTexture? = null
                     var w = 1
                     var h = 1
+                    var visibleWidth = 1
+                    var visibleHeight = 1
                     var doSizeChanged = false
 
                     synchronized(lock) {
@@ -278,6 +292,8 @@ class FortnoxGlTextureView(
                                 currentSt = pendingSurfaceTexture
                                 w = surfaceWidth
                                 h = surfaceHeight
+                                visibleWidth = previewWidth.coerceIn(1, w)
+                                visibleHeight = previewHeight.coerceIn(1, h)
                                 doSizeChanged = sizeChanged || !hasEglSurface
                                 renderRequested = false
                                 sizeChanged = false
@@ -333,7 +349,12 @@ class FortnoxGlTextureView(
                     }
 
                     if (doSizeChanged) {
-                        renderer.onSurfaceChanged(null, w, h)
+                        renderer.setPreviewViewport(
+                            width = visibleWidth,
+                            height = visibleHeight,
+                            x = (w - visibleWidth) / 2,
+                            y = (h - visibleHeight + 1) / 2
+                        )
                     }
 
                     renderer.onDrawFrame(null)

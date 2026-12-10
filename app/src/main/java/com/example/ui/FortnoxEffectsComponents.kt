@@ -71,6 +71,7 @@ import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.HairlineMedium
+import com.example.ui.theme.HairlineStrong
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.StudioAccent
@@ -276,7 +277,7 @@ private fun LiquidEffectToolCard(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            isSelected -> StudioAccent
+            isSelected -> HairlineStrong
             isActive -> HairlineMedium
             else -> HairlineSubtle
         },

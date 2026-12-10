@@ -959,6 +959,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
     private var viewportWidth: Int = 1
     private var viewportHeight: Int = 1
+    private var viewportX: Int = 0
+    private var viewportY: Int = 0
 
     private val fboFisheye = FboTarget()
     private val fboHalationA = FboTarget()
@@ -1087,9 +1089,22 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        setPreviewViewport(width, height, 0, 0)
+    }
+
+    internal fun setPreviewViewport(width: Int, height: Int, x: Int, y: Int) {
         viewportWidth = max(1, width)
         viewportHeight = max(1, height)
-        GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
+        viewportX = x
+        viewportY = y
+    }
+
+    private fun setOutputViewport(outputFboId: Int, width: Int, height: Int) {
+        if (outputFboId == 0) {
+            GLES30.glViewport(viewportX, viewportY, width, height)
+        } else {
+            GLES30.glViewport(0, 0, width, height)
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -1126,7 +1141,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         if (sourceTextureId == 0) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             return
         }
@@ -1741,7 +1755,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         GLES30.glBindVertexArray(vaoId)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
-        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        setOutputViewport(outputFboId, outputWidth, outputHeight)
         if (clearFirst) {
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         }
@@ -1790,7 +1804,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         GLES30.glBindVertexArray(vaoId)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
-        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        setOutputViewport(outputFboId, outputWidth, outputHeight)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         GLES30.glUseProgram(progFrameOverlay)
@@ -1935,7 +1949,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         if (checkGlErrors) drainGlErrors()
         GLES30.glBindVertexArray(vaoId)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
-        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        setOutputViewport(outputFboId, outputWidth, outputHeight)
         if (clearOutput) {
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         }
@@ -2472,7 +2486,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         // 4. FINAL PASS: Homography + Filter Grading + Halation + Bloom + Optical FX + Grain
         // =========================================================================
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outputFboId)
-        GLES30.glViewport(0, 0, outputWidth, outputHeight)
+        setOutputViewport(outputFboId, outputWidth, outputHeight)
         if (clearOutput) {
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         }

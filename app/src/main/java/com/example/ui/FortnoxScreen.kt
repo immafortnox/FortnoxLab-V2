@@ -74,6 +74,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -203,6 +204,7 @@ import com.example.io.UprightMode
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlIdle
+import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.DarkroomElevated
@@ -217,7 +219,9 @@ import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.HalationRed
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.StudioActionFill
 import com.example.ui.theme.StudioTrough
+import com.example.ui.theme.TextDisabled
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -497,6 +501,8 @@ fun FortnoxScreen(
             .background(CarbonVoid)
     ) {
         val sideBySide = maxWidth >= 560.dp && maxWidth > maxHeight
+        val previewSurfaceWidth = maxWidth
+        val previewSurfaceHeight = maxHeight
         val landscapeDeckHeight = (maxHeight - 120.dp).coerceAtLeast(0.dp)
         val isExpandedPanel = panelDetent == LiquidPanelDetent.EXPANDED
         val isCompactViewport = maxHeight < 600.dp
@@ -543,6 +549,8 @@ fun FortnoxScreen(
                 OpenGlViewportCanvas(
                     uiState = uiState,
                     hostView = hostView,
+                    surfaceWidth = previewSurfaceWidth,
+                    surfaceHeight = previewSurfaceHeight,
                     onTransformGesture = viewModel::onTransformGesture,
                     onResetZoom = viewModel::resetViewportTransform,
                     onUpdateCropRect = viewModel::updateCropRect,
@@ -985,6 +993,8 @@ private fun StudioTopBar(
 private fun OpenGlViewportCanvas(
     uiState: FortnoxUiState,
     hostView: View,
+    surfaceWidth: Dp,
+    surfaceHeight: Dp,
     onTransformGesture: (Float, Float, Float) -> Unit,
     onResetZoom: () -> Unit,
     onUpdateCropRect: (Float, Float, Float, Float) -> Unit,
@@ -1068,6 +1078,7 @@ private fun OpenGlViewportCanvas(
             .onSizeChanged { size ->
                 canvasWidthPx = size.width.coerceAtLeast(1)
                 canvasHeightPx = size.height.coerceAtLeast(1)
+                glViewRef[0]?.setPreviewSize(canvasWidthPx, canvasHeightPx)
             }
             .pointerInput(uiState.params.isGeometryEditActive) {
                 if (uiState.params.isGeometryEditActive) {
@@ -1282,6 +1293,7 @@ private fun OpenGlViewportCanvas(
                         }
                     }
                 ).apply {
+                    setPreviewSize(canvasWidthPx, canvasHeightPx)
                     syncRenderState(uiState.bitmap, uiState.params, uiState.customLut)
                     requestRender()
                     glViewRef[0] = this
@@ -1292,7 +1304,12 @@ private fun OpenGlViewportCanvas(
                 // Dirty-checked GPU sync: skips redundant OpenGL renders on UI-only recompositions
                 view.syncRenderState(uiState.bitmap, uiState.params, uiState.customLut)
             },
-            modifier = Modifier.fillMaxSize()
+            // The panel resizes the clip, not the TextureView. A buffer still on screen
+            // during the resize keeps its original pixel scale until the next GL draw.
+            modifier = Modifier
+                .fillMaxSize()
+                .wrapContentSize(Alignment.Center, unbounded = true)
+                .size(surfaceWidth, surfaceHeight)
         )
 
         if (uiState.params.isGeometryEditActive && currentImageW > 0 && currentImageH > 0) {
@@ -1632,12 +1649,12 @@ private fun ViewportFloatingHud(
                     val canUndo = uiState.canUndo
                     val canRedo = uiState.canRedo
                     val undoTint by animateColorAsState(
-                        targetValue = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.28f),
+                        targetValue = if (canUndo) TextPrimary else TextDisabled,
                         animationSpec = tween(150),
                         label = "undo_tint"
                     )
                     val redoTint by animateColorAsState(
-                        targetValue = if (canRedo) TextPrimary else TextSecondary.copy(alpha = 0.28f),
+                        targetValue = if (canRedo) TextPrimary else TextDisabled,
                         animationSpec = tween(150),
                         label = "redo_tint"
                     )
@@ -1646,7 +1663,7 @@ private fun ViewportFloatingHud(
                     Row(
                         modifier = Modifier
                             .height(32.dp)
-                            .studioHudSurface(shape = CircleShape),
+                            .studioHudSurface(shape = CircleShape, enabled = canUndo || canRedo),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1707,6 +1724,7 @@ private fun ViewportFloatingHud(
                         label = "Сброс",
                         isActive = hasEdits,
                         compact = true,
+                        overPhoto = true,
                         testTag = "reset_parameters_button",
                         contentDescription = stringResource(R.string.cd_reset_params),
                         onClick = onResetAll
@@ -1941,7 +1959,7 @@ private fun ViewportStatusBannerPill(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(StudioAccent)
+                        .background(StudioActionFill)
                         .testTag("undo_archive_banner_button")
                         .clickable(onClick = onUndoArchive)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -2568,8 +2586,8 @@ private fun StudioLiquidDock(
                     .fillMaxHeight()
                     .graphicsLayer { alpha = pillAlpha }
                     .clip(tabShape)
-                    .background(ControlActive)
-                    .border(width = 0.85.dp, color = HairlineMedium, shape = tabShape)
+                    .background(ControlSelectedCard)
+                    .border(width = 0.85.dp, color = HairlineStrong, shape = tabShape)
             )
 
             Row(
@@ -3992,10 +4010,10 @@ private fun GeometrySubToolbar(
                 .tactileGlassPress(interactionSource = cropInteraction, pressedScale = 0.94f)
                 .height(FortnoxGlassMetrics.ChipHeight)
                 .clip(cropShape)
-                .background(if (isEditingFrame) StudioAccent else ControlIdle)
+                .background(if (isEditingFrame) StudioActionFill else ControlSubtle)
                 .border(
                     width = 0.85.dp,
-                    color = if (isEditingFrame) StudioAccent else HairlineMedium,
+                    color = if (isEditingFrame) StudioAccent else HairlineSubtle,
                     shape = cropShape
                 )
                 .testTag("confirm_crop_button")
@@ -4290,7 +4308,7 @@ internal fun StudioParameterSlider(
         label = "slider_label_color"
     )
     val valueColor by animateColorAsState(
-        targetValue = if (isModified) accentColor else TextSecondary,
+        targetValue = if (isModified) accentColor else TextPrimary,
         animationSpec = tween(durationMillis = 150),
         label = "slider_value_color"
     )
@@ -4378,7 +4396,7 @@ internal fun StudioParameterSlider(
                 val defaultX = defaultFraction * trackW
 
                 drawRoundRect(
-                    color = Color(0xFF2D323E),
+                    color = HairlineStrong,
                     topLeft = Offset(0f, centerY - trackStroke * 0.5f),
                     size = Size(trackW, trackStroke),
                     cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
@@ -4400,7 +4418,7 @@ internal fun StudioParameterSlider(
                     val tickW = 1.5.dp.toPx()
                     val tickH = 8.dp.toPx()
                     drawRoundRect(
-                        color = Color(0xFF6B7384),
+                        color = TextMuted,
                         topLeft = Offset(defaultX - tickW * 0.5f, centerY - tickH * 0.5f),
                         size = Size(tickW, tickH),
                         cornerRadius = CornerRadius(tickW * 0.5f, tickW * 0.5f)
@@ -4863,7 +4881,7 @@ private fun RenameRecipeLiquidGlassDialog(
                             .tactileGlassPress(interactionSource = saveInteraction, pressedScale = 0.96f)
                             .heightIn(min = 48.dp)
                             .clip(btnShape)
-                            .background(StudioAccent)
+                            .background(StudioActionFill)
                             .border(0.85.dp, StudioAccent, btnShape)
                             .testTag("rename_recipe_confirm_button")
                             .clickable(

@@ -347,12 +347,12 @@ internal fun SpectrumSubTagFlatStrip(
                 val isSelected = selectedSubTag == tag
                 val pillInteraction = remember { MutableInteractionSource() }
                 val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) ControlActive else StudioTrough,
+                    targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
                     animationSpec = tween(130),
                     label = "subtag_bg"
                 )
                 val pillRim by animateColorAsState(
-                    targetValue = if (isSelected) HairlineStrong else HairlineSubtle.copy(alpha = 0.65f),
+                    targetValue = if (isSelected) HairlineStrong else HairlineSubtle,
                     animationSpec = tween(130),
                     label = "subtag_rim"
                 )
@@ -440,8 +440,8 @@ internal fun FilterApplyModeBar(
                     .width(segWidth)
                     .height(segmentHeight)
                     .clip(thumbShape)
-                    .background(ControlActive)
-                    .border(0.85.dp, HairlineMedium, thumbShape)
+                    .background(ControlSelectedCard)
+                    .border(0.85.dp, HairlineStrong, thumbShape)
             )
         }
         Row(
@@ -869,14 +869,9 @@ private fun PresetMoodPill(
         label = "preset_pill_bg"
     )
     val pillRim by animateColorAsState(
-        targetValue = if (isSelected) StudioAccent else HairlineSubtle,
+        targetValue = if (isSelected) HairlineStrong else HairlineSubtle,
         animationSpec = tween(140),
         label = "preset_pill_rim"
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (isSelected) TextPrimary else TextSecondary,
-        animationSpec = tween(140),
-        label = "preset_pill_label"
     )
 
     Row(
@@ -933,7 +928,7 @@ private fun PresetMoodPill(
                     trim = LineHeightStyle.Trim.Both
                 )
             ),
-            color = labelColor,
+            color = TextPrimary,
             maxLines = 1,
             softWrap = false
         )
@@ -1199,12 +1194,12 @@ private fun PresetGridCard(
     val cardShape = FortnoxShapes.Card
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
-        targetValue = if (isSelected) ControlSelectedCard else ControlSubtle.copy(alpha = 0.65f),
+        targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
         animationSpec = tween(140),
         label = "preset_card_bg"
     )
     val cardRimColor by animateColorAsState(
-        targetValue = if (isSelected) HairlineMedium else HairlineSubtle.copy(alpha = 0f),
+        targetValue = if (isSelected) HairlineStrong else HairlineSubtle,
         animationSpec = tween(140),
         label = "preset_card_rim"
     )

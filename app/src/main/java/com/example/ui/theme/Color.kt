@@ -4,32 +4,35 @@ import androidx.compose.ui.graphics.Color
 
 // Restrained Graphite Pro Darkroom Palette (neutral chromatic bias for accurate photo grading)
 val CarbonVoid = Color(0xFF0D0F12)
-val DarkroomSurface = Color(0xF515181E)
-val DarkroomPanel = Color(0xF2171A20)
-val DarkroomElevated = Color(0xF21F232B)
-val StudioTrough = Color(0xFF101217)
+val DarkroomSurface = Color(0xD915181E)
+val DarkroomPanel = Color(0xD1171A20)
+val DarkroomElevated = Color(0xD91F232B)
+val StudioTrough = Color(0xD9101217)
 
 val GridHairline = Color(0xFF272B34)
 val HairlineSubtle = Color(0xFF2A2E38)
 val HairlineMedium = Color(0xFF393F4D)
 val HairlineStrong = Color(0xFF555D70)
+val HairlineDisabled = Color(0xFF242730)
 
 val StudioAccent = Color(0xFFF3F4F6)
+val StudioActionFill = Color(0xEBF3F4F6)
 val StudioAccentBright = Color(0xFFFFFFFF)
 val StudioAccentSoft = Color(0x22FFFFFF)
-val StudioAccentDim = Color(0xF22B303B)
+val StudioAccentDim = Color(0xD92B303B)
 
-val ControlSubtle = Color(0xF21B1E25)
-val ControlIdle = Color(0xF222262F)
-val ControlActive = Color(0xF22B303B)
-val ControlSelectedCard = Color(0xF2272C36)
+val ControlSubtle = Color(0xA61B1E25)
+val ControlIdle = Color(0xD122262F)
+val ControlActive = Color(0xD9323844)
+val ControlSelectedCard = Color(0xD93A414F)
 val ControlSelectedInk = Color(0xFF0D0F12)
 
-// Translucent scrim reserved strictly for floating viewport HUD over the photograph
-val HudScrim = Color(0xD814171D)
-val HudScrimSelected = Color(0xE8242933)
-val HudScrimBorder = Color(0x2BFFFFFF)
-val HudScrimSelectedBorder = Color(0x66FFFFFF)
+// Keep the same dark backing for enabled and disabled HUD items over bright photos.
+val HudScrim = Color(0xD614171D)
+val HudScrimSelected = Color(0xDC29313D)
+val HudScrimDisabledBorder = Color(0x14FFFFFF)
+val HudScrimBorder = Color(0x2EFFFFFF)
+val HudScrimSelectedBorder = Color(0x59FFFFFF)
 
 // Legacy compatibility aliases mapped cleanly to restrained matte graphite tones
 val GlassFillTop = DarkroomPanel
@@ -48,19 +51,19 @@ val GlassSelectedCardBottom = ControlSelectedCard
 val GlassChipIdle = ControlIdle
 val GlassChipSubtle = ControlSubtle
 val GlassChipActive = ControlActive
-val GlassChipSelected = Color(0xFF323846)
-val GlassChipDisabled = Color(0xFF14161B)
+val GlassChipSelected = ControlSelectedCard
+val GlassChipDisabled = Color(0xC914161B)
 val GlassTroughBg = StudioTrough
 val GlassChipBorderIdle = HairlineSubtle
 val GlassChipBorderActive = HairlineMedium
-val GlassChipBorderSelected = Color(0xFFE6E8EC)
+val GlassChipBorderSelected = HairlineStrong
 
 val GlassCardIdleBg = ControlSubtle
 val GlassCardActiveBg = ControlIdle
 val GlassCardSelectedBg = ControlSelectedCard
 
-val GlassSegmentedPillTop = Color(0xFF2F3542)
-val GlassSegmentedPillBottom = Color(0xFF2A2F3B)
+val GlassSegmentedPillTop = ControlSelectedCard
+val GlassSegmentedPillBottom = ControlSelectedCard
 val GlassSegmentedRimTop = HairlineMedium
 val GlassSegmentedRimBottom = HairlineSubtle
 
@@ -77,5 +80,6 @@ val GrainSilver = Color(0xFFE4E7EE)
 val StatusActiveGreen = Color(0xFF38C964)
 
 val TextPrimary = Color(0xFFF3F4F6)
-val TextSecondary = Color(0xFF9EA4B0)
-val TextMuted = Color(0xFF949BA8)
+val TextSecondary = Color(0xFFB7BDC8)
+val TextMuted = Color(0xFFA4ACBA)
+val TextDisabled = Color(0xFF949BA8)

@@ -62,6 +62,7 @@ import com.example.ui.theme.FortnoxShapes
 import com.example.ui.theme.GridHairline
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.StudioActionFill
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
@@ -117,7 +118,7 @@ internal fun StudioGallerySourceDialog(
                         .minimumInteractiveComponentSize()
                         .tactileGlassPress(interactionSource = visualGalleryInteraction, pressedScale = 0.97f)
                         .clip(ctaShape)
-                        .background(StudioAccent)
+                        .background(StudioActionFill)
                         .border(0.85.dp, StudioAccent, ctaShape)
                         .testTag("gallery_open_visual_albums")
                         .clickable(
