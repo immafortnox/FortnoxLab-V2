@@ -4,9 +4,9 @@ import androidx.compose.ui.graphics.Color
 
 // Restrained Graphite Pro Darkroom Palette (neutral chromatic bias for accurate photo grading)
 val CarbonVoid = Color(0xFF0D0F12)
-val DarkroomSurface = Color(0xFF15181E)
-val DarkroomPanel = Color(0xFF171A20)
-val DarkroomElevated = Color(0xFF1F232B)
+val DarkroomSurface = Color(0xF515181E)
+val DarkroomPanel = Color(0xF2171A20)
+val DarkroomElevated = Color(0xF21F232B)
 val StudioTrough = Color(0xFF101217)
 
 val GridHairline = Color(0xFF272B34)
@@ -17,12 +17,12 @@ val HairlineStrong = Color(0xFF555D70)
 val StudioAccent = Color(0xFFF3F4F6)
 val StudioAccentBright = Color(0xFFFFFFFF)
 val StudioAccentSoft = Color(0x22FFFFFF)
-val StudioAccentDim = Color(0xFF2B303B)
+val StudioAccentDim = Color(0xF22B303B)
 
-val ControlSubtle = Color(0xFF1B1E25)
-val ControlIdle = Color(0xFF22262F)
-val ControlActive = Color(0xFF2B303B)
-val ControlSelectedCard = Color(0xFF272C36)
+val ControlSubtle = Color(0xF21B1E25)
+val ControlIdle = Color(0xF222262F)
+val ControlActive = Color(0xF22B303B)
+val ControlSelectedCard = Color(0xF2272C36)
 val ControlSelectedInk = Color(0xFF0D0F12)
 
 // Translucent scrim reserved strictly for floating viewport HUD over the photograph
@@ -78,4 +78,4 @@ val StatusActiveGreen = Color(0xFF38C964)
 
 val TextPrimary = Color(0xFFF3F4F6)
 val TextSecondary = Color(0xFF9EA4B0)
-val TextMuted = Color(0xFF6B7280)
+val TextMuted = Color(0xFF949BA8)

@@ -1559,7 +1559,7 @@ private fun ViewportFloatingHud(
                             Icon(
                                 imageVector = Icons.Rounded.ZoomOutMap,
                                 contentDescription = "Сбросить масштаб",
-                                tint = ControlSelectedInk,
+                                tint = TextPrimary,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -1571,7 +1571,7 @@ private fun ViewportFloatingHud(
                                     fontFeatureSettings = "tnum",
                                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                                 ),
-                                color = ControlSelectedInk
+                                color = TextPrimary
                             )
                         }
                     }
@@ -1623,7 +1623,7 @@ private fun ViewportFloatingHud(
                             Icon(
                                 imageVector = Icons.Rounded.Compare,
                                 contentDescription = "Сравнить с оригиналом",
-                                tint = if (isComparing) ControlSelectedInk else TextPrimary,
+                                tint = TextPrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -1825,7 +1825,7 @@ private fun CollapsedCanvasLiquidHudRow(
                 Icon(
                     imageVector = Icons.Rounded.Compare,
                     contentDescription = "Сравнить с оригиналом",
-                    tint = if (isComparing) ControlSelectedInk else TextPrimary,
+                    tint = TextPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }

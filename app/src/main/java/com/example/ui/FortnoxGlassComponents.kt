@@ -476,7 +476,7 @@ internal fun LiquidGlassOrbButton(
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.35f)
+            !enabled -> TextSecondary.copy(alpha = 0.70f)
             isSelected -> ControlSelectedInk
             else -> TextPrimary
         },
@@ -716,7 +716,7 @@ internal fun LiquidGlassChip(
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.38f)
+            !enabled -> TextSecondary.copy(alpha = 0.70f)
             isSelected -> ControlSelectedInk
             isActive -> TextPrimary
             else -> TextSecondary
@@ -726,7 +726,7 @@ internal fun LiquidGlassChip(
     )
     val textColor by animateColorAsState(
         targetValue = when {
-            !enabled -> TextSecondary.copy(alpha = 0.42f)
+            !enabled -> TextSecondary.copy(alpha = 0.70f)
             isSelected -> ControlSelectedInk
             isActive -> TextPrimary
             else -> TextSecondary
