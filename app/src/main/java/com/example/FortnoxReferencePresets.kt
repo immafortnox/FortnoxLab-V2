@@ -174,31 +174,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "domestic_window_spectrum",
-        name = "Витражный луч",
-        subtitle = "Радуга на стенах",
-        filterSubtitle = "Индиго и тёплый луч",
-        stockCode = "WNDS",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFA568F7,
-        params = FortnoxParams(
-            spectralProfile = 98,
-            exposure = 0.01f,
-            contrast = 0.09f,
-            shadows = -0.055f,
-            highlights = -0.05f,
-            filmRollOff = 0.26f,
-            dreamcorePrismIntensity = 0.91f,
-            dreamcorePrismAngle = 139f,
-            bloomGlowMode = BloomGlowMode.SPECTRAL_BLEED,
-            bloomThreshold = 0.60f,
-            bloomIntensity = 0.19f,
-            bloomRadius = 5.9f,
-            grainAmount = 0.16f,
-            grainSize = 0.19f
-        )
-    ),
-    FilmPreset(
         id = "acid_lacquer_portrait",
         name = "Кислотный лак",
         subtitle = "Лайм и жидкий кобальт",
@@ -319,30 +294,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "garnet_herbarium",
-        name = "Гранатовый плющ",
-        subtitle = "Гранат и лимон",
-        filterSubtitle = "Гранатовая листва",
-        stockCode = "GNIV",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFBE426A,
-        params = FortnoxParams(
-            spectralProfile = 103,
-            contrast = 0.09f,
-            filmRollOff = 0.28f,
-            colorDensity = 0.12f,
-            bloomGlowMode = BloomGlowMode.ORTON_DREAM,
-            bloomThreshold = 0.65f,
-            bloomIntensity = 0.16f,
-            bloomRadius = 4.7f,
-            halationColorMode = HalationColorMode.NEON_MAGENTA,
-            halationIntensity = 0.13f,
-            grainAmount = 0.22f,
-            grainSize = 0.25f,
-            editorial = EditorialEffectsParams(ortonSpillIntensity = 0.17f, ortonSpillTone = 0.77f)
-        )
-    ),
-    FilmPreset(
         id = "glacial_fern",
         name = "Ледяной папоротник",
         subtitle = "Бирюза и иней",
@@ -386,31 +337,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
             grainSize = 0.34f,
             grainRoughness = 0.56f,
             editorial = EditorialEffectsParams(risoMisregistration = 0.24f)
-        )
-    ),
-    FilmPreset(
-        id = "jade_carmine_stage",
-        name = "Нефрит и кармин",
-        subtitle = "Кармин и зелёный гель",
-        filterSubtitle = "Свет театральных рамп",
-        stockCode = "JDCR",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFF65CB9B,
-        params = FortnoxParams(
-            spectralProfile = 106,
-            contrast = 0.12f,
-            filmRollOff = 0.32f,
-            gelFloodIntensity = 0.38f,
-            gelFloodPalette = DualGelPalette.EMERALD_MAGENTA,
-            gelFloodAngle = 35f,
-            bloomGlowMode = BloomGlowMode.NATIVE_LIGHT,
-            bloomThreshold = 0.63f,
-            bloomIntensity = 0.13f,
-            halationColorMode = HalationColorMode.NEON_MAGENTA,
-            halationIntensity = 0.21f,
-            grainAmount = 0.22f,
-            grainSize = 0.21f,
-            editorial = EditorialEffectsParams(gelFloodSoftness = 0.57f, gelFloodBalance = -0.12f)
         )
     ),
     FilmPreset(

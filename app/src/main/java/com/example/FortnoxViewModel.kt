@@ -1930,6 +1930,14 @@ class FortnoxViewModel : ViewModel() {
      */
     val presets: List<FilmPreset> = FortnoxPresetCatalog.presets
 
+    private fun restoredPresetId(id: String, recipes: List<FilmPreset>): String =
+        if (id == "bypass_raw" || presets.any { it.id == id } || recipes.any { it.id == id }) {
+            id
+        } else {
+            "bypass_raw"
+        }
+
+
     fun notifyUserMessage(message: String, durationMs: Long = 1800L) {
         postTransientBanner(message, durationMs)
     }
@@ -2016,8 +2024,8 @@ class FortnoxViewModel : ViewModel() {
                     panX = state.params.panX,
                     panY = state.params.panY
                 ),
-                activeFilterId = previous.activeFilterId,
-                activePresetId = previous.activePresetId,
+                activeFilterId = restoredPresetId(previous.activeFilterId, state.userRecipes),
+                activePresetId = restoredPresetId(previous.activePresetId, state.userRecipes),
                 overriddenParams = previous.overriddenParams,
                 customLut = previous.customLut,
                 canUndo = undoStack.isNotEmpty(),
@@ -2052,8 +2060,8 @@ class FortnoxViewModel : ViewModel() {
                     panX = state.params.panX,
                     panY = state.params.panY
                 ),
-                activeFilterId = next.activeFilterId,
-                activePresetId = next.activePresetId,
+                activeFilterId = restoredPresetId(next.activeFilterId, state.userRecipes),
+                activePresetId = restoredPresetId(next.activePresetId, state.userRecipes),
                 overriddenParams = next.overriddenParams,
                 customLut = next.customLut,
                 canUndo = undoStack.isNotEmpty(),
@@ -2081,7 +2089,11 @@ class FortnoxViewModel : ViewModel() {
                     it.copy(
                         favoritePresetIds = savedFavs.intersect(availableIds),
                         archivedPresetIds = savedArchived.intersect(availableIds),
-                        userRecipes = loadedRecipes
+                        userRecipes = loadedRecipes,
+                        activeFilterId = restoredPresetId(it.activeFilterId, loadedRecipes),
+                        activePresetId = restoredPresetId(it.activePresetId, loadedRecipes),
+                        lastSavedFilterId = restoredPresetId(it.lastSavedFilterId, loadedRecipes),
+                        lastSavedPresetId = restoredPresetId(it.lastSavedPresetId, loadedRecipes)
                     )
                 }
             } catch (_: Exception) {
