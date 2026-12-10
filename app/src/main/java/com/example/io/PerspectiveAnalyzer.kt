@@ -1,6 +1,8 @@
 package com.example.io
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import com.example.gl.GeometryMath
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
@@ -18,7 +20,7 @@ import kotlin.math.tan
 
 /**
  * Lightroom-inspired **Upright** auto-perspective correction modes for the «Кадр» tab:
- * - [AUTO] («Авто»): Balanced leveling of horizon tilt and vertical convergence without aggressive edge cropping.
+ * - [AUTO] («Авто»): Levels tilt and both perspective axes when supported by reliable lines.
  * - [LEVEL] («Уровень»): Levels only the tilted horizon (roll / rotation), keeping vertical & horizontal keystone at 0.
  * - [VERTICAL] («По верт.»): Aligns only vertical architectural lines/walls while preserving the current horizon tilt.
  * - [FULL] («Макс.»): Full 3-axis correction of horizon tilt, vertical perspective, and horizontal perspective.
@@ -28,7 +30,7 @@ enum class UprightMode(
     val subtitle: String,
     val testTag: String
 ) {
-    AUTO("Авто", "Баланс горизонта и вертикалей", "upright_mode_auto"),
+    AUTO("Авто", "Наклон и перспектива по опорным линиям", "upright_mode_auto"),
     LEVEL("Уровень", "Только наклон горизонта", "upright_mode_level"),
     VERTICAL("По верт.", "Только вертикальные линии", "upright_mode_vertical"),
     FULL("Макс.", "Полная перспектива", "upright_mode_full")
@@ -121,7 +123,9 @@ object PerspectiveAnalyzer {
         currentStraightenDegrees: Float = 0f,
         quarterTurns: Int = 0,
         flipHorizontal: Boolean = false,
-        flipVertical: Boolean = false
+        flipVertical: Boolean = false,
+        currentVerticalPerspective: Float = 0f,
+        currentHorizontalPerspective: Float = 0f
     ): PerspectiveCorrectionResult {
         val srcW = bitmap.width
         val srcH = bitmap.height
@@ -130,9 +134,9 @@ object PerspectiveAnalyzer {
 
         if (srcW < 16 || srcH < 16) {
             return PerspectiveCorrectionResult(
-                straightenDegrees = if (mode == UprightMode.VERTICAL) currentStraightenDegrees else 0f,
-                verticalPerspective = 0f,
-                horizontalPerspective = 0f,
+                straightenDegrees = if (mode == UprightMode.VERTICAL || mode == UprightMode.AUTO) currentStraightenDegrees else 0f,
+                verticalPerspective = if (mode == UprightMode.AUTO) currentVerticalPerspective else 0f,
+                horizontalPerspective = if (mode == UprightMode.AUTO) currentHorizontalPerspective else 0f,
                 confidence = 0f,
                 mode = mode,
                 usedOrientationCompensation = usedOrientation
@@ -322,9 +326,9 @@ object PerspectiveAnalyzer {
 
         if (horizontalSegments.isEmpty() && verticalSegments.isEmpty()) {
             return PerspectiveCorrectionResult(
-                straightenDegrees = if (mode == UprightMode.VERTICAL) currentStraightenDegrees else 0f,
-                verticalPerspective = 0f,
-                horizontalPerspective = 0f,
+                straightenDegrees = if (mode == UprightMode.VERTICAL || mode == UprightMode.AUTO) currentStraightenDegrees else 0f,
+                verticalPerspective = if (mode == UprightMode.AUTO) currentVerticalPerspective else 0f,
+                horizontalPerspective = if (mode == UprightMode.AUTO) currentHorizontalPerspective else 0f,
                 confidence = 0f,
                 mode = mode,
                 detectedHorizontalLines = 0,
@@ -380,6 +384,15 @@ object PerspectiveAnalyzer {
             maxAbsSlopeCoeff = maxHorizSlopeCoeff,
             maxAbsIntercept = tan(14.0f * DEG_TO_RAD)
         )
+
+        if (mode == UprightMode.AUTO) {
+            return alignAutomatically(
+                horizontalSegments, verticalSegments, horizFit, vertFit,
+                horizPeak.first, vertPeak.first, w, h, srcW.toFloat() / srcH,
+                normTurns, flipHorizontal, flipVertical,
+                floatArrayOf(currentStraightenDegrees, currentVerticalPerspective, currentHorizontalPerspective)
+            )
+        }
 
         val hasConfidentCentralHoriz = centralHorizWeight > 180f && centralHorizPeak.second > 0.22f
         val hasConfidentHorizHist = horizTotalWeight > 220f && horizPeak.second > 0.20f
@@ -465,7 +478,7 @@ object PerspectiveAnalyzer {
         // Stage 5: Closed-Loop Iterative Homography Refinement (Exact GeometryMath)
         // =====================================================================
         val refineRoll = mode != UprightMode.VERTICAL
-        val refineVert = mode == UprightMode.AUTO || mode == UprightMode.VERTICAL || mode == UprightMode.FULL
+        val refineVert = mode == UprightMode.VERTICAL || mode == UprightMode.FULL
         val refineHoriz = mode == UprightMode.FULL
 
         var solvedRoll = when (mode) {
@@ -506,20 +519,7 @@ object PerspectiveAnalyzer {
         // Stage 6: Apply Upright Mode Policies & Aesthetic Safe Clamps
         // =====================================================================
         return when (mode) {
-            UprightMode.AUTO -> {
-                val autoStraighten = cleanRoll.coerceIn(-10.0f, 10.0f)
-                val autoVert = (solvedVert * 0.85f).coerceIn(-0.34f, 0.34f)
-                PerspectiveCorrectionResult(
-                    straightenDegrees = autoStraighten,
-                    verticalPerspective = if (abs(autoVert) < 0.012f) 0f else autoVert,
-                    horizontalPerspective = 0f,
-                    confidence = overallConfidence,
-                    mode = mode,
-                    detectedHorizontalLines = horizontalSegments.size,
-                    detectedVerticalLines = verticalSegments.size,
-                    usedOrientationCompensation = usedOrientation
-                )
-            }
+            UprightMode.AUTO -> error("Auto alignment uses verified line supports")
 
             UprightMode.LEVEL -> {
                 PerspectiveCorrectionResult(
@@ -563,6 +563,163 @@ object PerspectiveAnalyzer {
                 )
             }
         }
+    }
+
+    private fun alignAutomatically(
+        horizontals: List<LineSegment>,
+        verticals: List<LineSegment>,
+        horizontalFit: LinearProjectiveFit?,
+        verticalFit: LinearProjectiveFit?,
+        horizontalPeak: Float,
+        verticalPeak: Float,
+        width: Int,
+        height: Int,
+        sourceAspect: Float,
+        turns: Int,
+        flipH: Boolean,
+        flipV: Boolean,
+        current: FloatArray
+    ): PerspectiveCorrectionResult {
+        fun perspectiveSupports(
+            segments: List<LineSegment>,
+            fit: LinearProjectiveFit?,
+            position: (LineSegment) -> Float
+        ): List<LineSegment> {
+            if (fit == null || fit.inlierRatio < 0.55f || fit.spatialSpan < 0.22f ||
+                abs(fit.slopeCoeff) * fit.spatialSpan < tan(0.8f * DEG_TO_RAD)
+            ) return emptyList()
+            val inliers = segments.filter {
+                abs(it.slope - fit.intercept - fit.slopeCoeff * position(it)) <= 0.032f
+            }
+            // Separate image positions are required. Fragments of one edge cannot establish convergence.
+            return inliers.takeIf {
+                it.size >= 2 && it.maxOf(position) - it.minOf(position) >= 0.22f
+            }.orEmpty()
+        }
+
+        fun levelSupports(
+            segments: List<LineSegment>,
+            peak: Float,
+            horizontal: Boolean
+        ): List<LineSegment> {
+            val inliers = segments.filter { abs(it.angleDeg - peak) <= 1.5f }
+            if (inliers.isEmpty() || inliers.sumOf { it.weight.toDouble() } <
+                segments.sumOf { it.weight.toDouble() } * 0.58
+            ) return emptyList()
+            val position: (LineSegment) -> Float = if (horizontal) ({ it.cyNorm }) else ({ it.cxNorm })
+            val separated = inliers.maxOf(position) - inliers.minOf(position) >= 0.16f
+            val clearHorizon = horizontal && inliers.any { it.length >= width * 0.55f }
+            return inliers.takeIf { separated || clearHorizon }.orEmpty()
+        }
+
+        val horizontalPerspective = perspectiveSupports(horizontals, horizontalFit) { it.cyNorm }
+        val verticalPerspective = perspectiveSupports(verticals, verticalFit) { it.cxNorm }
+        val horizontalSupports = horizontalPerspective.ifEmpty { levelSupports(horizontals, horizontalPeak, true) }
+        val verticalSupports = verticalPerspective.ifEmpty { levelSupports(verticals, verticalPeak, false) }
+        val supports = horizontalSupports + verticalSupports
+        val points = FloatArray(supports.size * 4)
+        fun putSourcePoint(index: Int, x: Float, y: Float) {
+            val u = if (flipH) 1f - x / width else x / width
+            val v = if (flipV) 1f - y / height else y / height
+            val (sourceU, sourceV) = when (turns) {
+                1 -> v to (1f - u)
+                2 -> (1f - u) to (1f - v)
+                3 -> (1f - v) to u
+                else -> u to v
+            }
+            points[index] = sourceU - 0.5f
+            points[index + 1] = sourceV - 0.5f
+        }
+        supports.forEachIndexed { index, line ->
+            putSourcePoint(index * 4, line.x1, line.y1)
+            putSourcePoint(index * 4 + 2, line.x2, line.y2)
+        }
+
+        val matrix = FloatArray(9)
+        val androidMatrix = FloatArray(9)
+        val outputToSource = Matrix()
+        val sourceToOutput = Matrix()
+        val mapped = FloatArray(points.size)
+        val outputAspect = (if (turns % 2 == 0) sourceAspect else 1f / sourceAspect)
+        fun residuals(values: FloatArray): FloatArray {
+            GeometryMath.fillUvHomographyMatrix(
+                sourceAspect, values[0], values[1], values[2], turns, flipH, flipV, outMatrix = matrix
+            )
+            for (index in matrix.indices) androidMatrix[index] = matrix[index % 3 * 3 + index / 3]
+            outputToSource.setValues(androidMatrix)
+            if (!outputToSource.invert(sourceToOutput)) return FloatArray(supports.size) { Float.POSITIVE_INFINITY }
+            sourceToOutput.mapPoints(mapped, points)
+            return FloatArray(supports.size) { index ->
+                val start = index * 4
+                val dx = abs(mapped[start + 2] - mapped[start]) * outputAspect
+                val dy = abs(mapped[start + 3] - mapped[start + 1])
+                if (!dx.isFinite() || !dy.isFinite() || dx + dy < 1e-5f) {
+                    Float.POSITIVE_INFINITY
+                } else if (index < horizontalSupports.size) {
+                    atan2(dy, dx) * RAD_TO_DEG
+                } else {
+                    atan2(dx, dy) * RAD_TO_DEG
+                }
+            }
+        }
+
+        val horizontalIndices = horizontalSupports.indices
+        val verticalIndices = horizontalSupports.size until supports.size
+        val result = current.copyOf()
+        if (supports.isNotEmpty()) {
+            fun error(errors: FloatArray, indices: IntRange): Float {
+                if (indices.isEmpty()) return 0f
+                val weighted = indices.sumOf { (errors[it] * errors[it] * supports[it].weight).toDouble() }
+                return sqrt(weighted / indices.sumOf { supports[it].weight.toDouble() }).toFloat()
+            }
+
+            fun improve(axis: Int, indices: IntRange, other: IntRange, limit: Float) {
+                if (indices.isEmpty()) return
+                val before = residuals(result)
+                val initialError = error(before, indices)
+                val otherError = error(before, other)
+                if (initialError <= 0.25f || !initialError.isFinite()) return
+                var bestValue = result[axis]
+                var bestError = initialError
+                val candidate = result.copyOf()
+                fun consider(value: Float) {
+                    candidate[axis] = value.coerceIn(-limit, limit)
+                    val after = residuals(candidate)
+                    val nextError = error(after, indices)
+                    if (!nextError.isFinite() || nextError >= bestError || error(after, other) > otherError + 0.05f ||
+                        indices.any { after[it] > before[it] + 0.35f }
+                    ) return
+                    bestValue = candidate[axis]
+                    bestError = nextError
+                }
+                val step = limit / 20f
+                for (index in -20..20) consider(index * step)
+                val coarseBest = bestValue
+                for (index in -5..5) consider(coarseBest + index * step / 5f)
+                if (initialError - bestError >= max(0.15f, initialError * 0.12f) && bestError <= 2.5f) {
+                    result[axis] = bestValue
+                }
+            }
+
+            repeat(3) {
+                val rollUsesHorizon = !horizontalIndices.isEmpty()
+                improve(0, if (rollUsesHorizon) horizontalIndices else verticalIndices,
+                    if (rollUsesHorizon) verticalIndices else horizontalIndices, 10f)
+                if (verticalPerspective.isNotEmpty()) improve(1, verticalIndices, horizontalIndices, 0.34f)
+                if (horizontalPerspective.isNotEmpty()) improve(2, horizontalIndices, verticalIndices, 0.34f)
+            }
+        }
+
+        return PerspectiveCorrectionResult(
+            straightenDegrees = result[0],
+            verticalPerspective = result[1],
+            horizontalPerspective = result[2],
+            confidence = if (supports.isEmpty()) 0f else 1f,
+            mode = UprightMode.AUTO,
+            detectedHorizontalLines = horizontalSupports.size,
+            detectedVerticalLines = verticalSupports.size,
+            usedOrientationCompensation = turns != 0 || flipH || flipV
+        )
     }
 
     // =========================================================================

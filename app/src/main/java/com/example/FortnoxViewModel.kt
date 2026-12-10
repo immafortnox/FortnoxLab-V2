@@ -7476,11 +7476,8 @@ class FortnoxViewModel : ViewModel() {
         val flipH = currentParams.flipHorizontal
         val flipV = currentParams.flipVertical
         bannerDismissJob?.cancel()
-        recordUndoSnapshot()
         _uiState.update {
             it.copy(
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = redoStack.isNotEmpty(),
                 isAnalyzingPerspective = true,
                 activeUprightMode = mode,
                 statusBannerMessage = null
@@ -7496,18 +7493,35 @@ class FortnoxViewModel : ViewModel() {
                         currentStraightenDegrees = currentRoll,
                         quarterTurns = quarterTurns,
                         flipHorizontal = flipH,
-                        flipVertical = flipV
+                        flipVertical = flipV,
+                        currentVerticalPerspective = currentParams.verticalPerspective,
+                        currentHorizontalPerspective = currentParams.horizontalPerspective
                     )
                 }
-                if (_uiState.value.bitmap !== bmp) return@launch
+                val latest = _uiState.value
+                if (latest.bitmap !== bmp || latest.params != currentParams) return@launch
+
+                val totalLines = result.detectedHorizontalLines + result.detectedVerticalLines
+                if (totalLines == 0 || result.confidence <= 0f) {
+                    postTransientBanner("${mode.label}: опорных линий не найдено", 1800L)
+                    return@launch
+                }
+
+                val correctedParams = currentParams.copy(
+                    straightenDegrees = result.straightenDegrees,
+                    verticalPerspective = result.verticalPerspective,
+                    horizontalPerspective = result.horizontalPerspective
+                )
+                if (correctedParams == currentParams) {
+                    postTransientBanner("${mode.label}: поправка не требуется", 1800L)
+                    return@launch
+                }
+                recordUndoSnapshot()
 
                 val vPct = (result.verticalPerspective * 100).roundToInt()
                 val hPct = (result.horizontalPerspective * 100).roundToInt()
-                val totalLines = result.detectedHorizontalLines + result.detectedVerticalLines
-                val linesSuffix = if (totalLines > 0) " • $totalLines лин." else ""
+                val linesSuffix = " • $totalLines лин."
                 val msg = when {
-                    totalLines == 0 && abs(result.straightenDegrees) < 0.05f && vPct == 0 && hPct == 0 ->
-                        "${mode.label}: опорных линий не найдено"
                     abs(result.straightenDegrees) < 0.05f && vPct == 0 && hPct == 0 ->
                         "${mode.label}: горизонт и перспектива ровные (0.0°)$linesSuffix"
                     mode == UprightMode.LEVEL ->
@@ -7515,7 +7529,7 @@ class FortnoxViewModel : ViewModel() {
                     mode == UprightMode.VERTICAL ->
                         String.format(Locale.US, "По верт.: вертикали %+d%% • наклон %+.1f°%s", vPct, result.straightenDegrees, linesSuffix)
                     mode == UprightMode.AUTO ->
-                        String.format(Locale.US, "Авто: горизонт %+.1f° • верт. %+d%%%s", result.straightenDegrees, vPct, linesSuffix)
+                        String.format(Locale.US, "Авто: %+.1f° • верт. %+d%% • гориз. %+d%%%s", result.straightenDegrees, vPct, hPct, linesSuffix)
                     else ->
                         String.format(
                             Locale.US,
@@ -7530,11 +7544,9 @@ class FortnoxViewModel : ViewModel() {
                     state.copy(
                         isAnalyzingPerspective = false,
                         activeUprightMode = mode,
-                        params = state.params.copy(
-                            straightenDegrees = result.straightenDegrees,
-                            verticalPerspective = result.verticalPerspective,
-                            horizontalPerspective = result.horizontalPerspective
-                        )
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        params = correctedParams
                     )
                 }
                 postTransientBanner(msg, 1800L)
