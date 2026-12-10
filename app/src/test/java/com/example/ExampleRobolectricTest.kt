@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertCountEquals
@@ -19,7 +21,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.example.gl.CropAspectPreset
 import com.example.gl.FortnoxGlRenderer
@@ -493,7 +497,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("category_cine_film").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_alpine_daylight_16mm"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_alpine_daylight_16mm"))
         composeTestRule.onNodeWithTag("filter_alpine_daylight_16mm").performClick()
         composeTestRule.waitForIdle()
         assertEquals("alpine_daylight_16mm", viewModel.uiState.value.activeFilterId)
@@ -517,7 +521,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("category_experimental").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(PresetCategory.EXPERIMENTAL, viewModel.uiState.value.selectedPresetCategory)
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_crimson_cyan_garden"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_crimson_cyan_garden"))
         composeTestRule.onNodeWithTag("filter_crimson_cyan_garden").performClick()
         composeTestRule.waitForIdle()
         assertEquals("crimson_cyan_garden", viewModel.uiState.value.activeFilterId)
@@ -866,27 +870,27 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Пуш-проявка").assertIsDisplayed()
         assertEquals(FilterApplyMode.WITH_EFFECTS, viewModel.uiState.value.filterApplyMode)
 
-        // Verify compact ribbon displays clean preset name, and expanded Catalog keeps preset subtitle locked across "+ Эффекты" and "Только цвет" modes
+        // Verify that the ribbon and catalog display the preset name across "+ Эффекты" and "Только цвет" modes
         val portra400Preset = viewModel.presets.first { it.id == "kodak_portra_400" }
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithTag("filter_kodak_portra_400").assertIsDisplayed()
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
-        composeTestRule.onNodeWithText(portra400Preset.subtitle).assertIsDisplayed()
+        composeTestRule.onNodeWithText(portra400Preset.name).assertIsDisplayed()
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
         composeTestRule.waitForIdle()
 
         // 2. Selecting Cinestill 800T in "+ Эффекты" mode applies color + halation + grain
         val cine800t = viewModel.presets.first { it.id == "cinestill_800t" }
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_cinestill_800t"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_cinestill_800t"))
         composeTestRule.onNodeWithTag("filter_cinestill_800t").performClick()
         composeTestRule.waitForIdle()
         assertEquals("cinestill_800t", viewModel.uiState.value.activePresetId)
         assertTrue(viewModel.uiState.value.params.halationIntensity > 0.05f)
         assertTrue(viewModel.uiState.value.params.grainAmount > 0.05f)
 
-        // 3. Switching to "Только цвет" strips preset's optical effects while keeping color grade & fixed card subtitles
+        // 3. Switching to "Только цвет" strips the preset's optical effects while keeping the color grade and name
         composeTestRule.onNodeWithTag("filter_mode_color_only").performClick()
         composeTestRule.waitForIdle()
         assertEquals(FilterApplyMode.COLOR_ONLY, viewModel.uiState.value.filterApplyMode)
@@ -900,7 +904,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
-        composeTestRule.onNodeWithText(portra400Preset.subtitle).assertIsDisplayed()
+        composeTestRule.onNodeWithText(portra400Preset.name).assertIsDisplayed()
         composeTestRule.onAllNodesWithText(portra400Preset.filterSubtitle).assertCountEquals(0)
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
         composeTestRule.waitForIdle()
@@ -912,7 +916,7 @@ class ExampleRobolectricTest {
         viewModel.updateVignette(-0.35f)
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
         composeTestRule.waitForIdle()
         assertEquals("kodak_portra_400", viewModel.uiState.value.activeFilterId)
@@ -4565,7 +4569,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("spectrum_subtag_art").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(SpectrumSubTag.ART, viewModel.uiState.value.selectedSpectrumSubTag)
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_punk_zine_xerox"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_punk_zine_xerox"))
         composeTestRule.onNodeWithTag("filter_punk_zine_xerox").assertIsDisplayed()
         composeTestRule.onNodeWithTag("spectrum_subtag_strip").assertIsDisplayed()
         composeTestRule.onNodeWithTag("spectrum_subtag_all").performScrollTo().performClick()
@@ -7001,7 +7005,7 @@ class ExampleRobolectricTest {
         // 2. Open Filters, expand Catalog grid, select active preset and check non-overlapping header bounds on 393dp width
         composeTestRule.onNodeWithTag("tab_filters").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("presets_lazy_grid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("presets_ribbon").assertIsDisplayed()
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
@@ -7169,7 +7173,7 @@ class ExampleRobolectricTest {
         val pillHeight = bypassBounds.bottom - bypassBounds.top
         assertTrue("Compact preset mood pill height should be <= 44dp, was $pillHeight", pillHeight <= 44.dp)
 
-        composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
         composeTestRule.waitForIdle()
         assertEquals("kodak_portra_400", viewModel.uiState.value.activePresetId)
@@ -7179,7 +7183,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertTrue(viewModel.uiState.value.activePresetId != "kodak_portra_400")
 
-        // 4. Open Expanded Catalog: chromatic cards show subtitle & 1-tap favorite toggle cleanly
+        // 4. Open Expanded Catalog and verify the direct favorite toggle
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("presets_lazy_grid").performScrollToNode(hasTestTag("filter_cinestill_800t"))
@@ -7187,6 +7191,103 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertTrue(viewModel.uiState.value.favoritePresetIds.contains("cinestill_800t"))
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun presetTapsKeepRibbonAndCatalogScrollOffsetsAt360dp() {
+        val viewModel = FortnoxViewModel()
+        val plate = Bitmap.createBitmap(360, 480, Bitmap.Config.ARGB_8888)
+        plate.eraseColor(Color.rgb(120, 140, 160))
+        viewModel.setDecodedPlate(plate, "PRESET_SCROLL.JPG")
+        composeTestRule.setContent {
+            FortnoxLabTheme { FortnoxScreen(viewModel = viewModel) }
+        }
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        val ribbon = composeTestRule.onNodeWithTag("presets_ribbon")
+        val grid = composeTestRule.onNodeWithTag("presets_lazy_grid")
+        val toggleCatalog = composeTestRule.onNodeWithTag("toggle_catalog_header_button")
+        val presetIds = listOf("kodak_portra_160", "kodak_portra_400", "kodak_portra_800")
+        fun horizontalPosition() = ribbon.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        fun verticalPosition() = grid.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+        fun choosePresets(ids: List<String>, position: () -> Float, expectedPosition: Float) {
+            val warmthSeen = mutableSetOf<Float>()
+            for (id in ids) {
+                val before = viewModel.uiState.value.params.warmthShift
+                composeTestRule.onNodeWithTag("filter_$id").assertIsDisplayed().performClick()
+                composeTestRule.waitForIdle()
+                val expectedPreset = viewModel.presets.first { it.id == id }
+                val state = viewModel.uiState.value
+                assertEquals(id, state.activeFilterId)
+                assertEquals(expectedPreset.params.warmthShift, state.params.warmthShift, 1e-4f)
+                assertTrue("Each tap must apply new grading parameters", state.params.warmthShift != before)
+                warmthSeen += state.params.warmthShift
+                assertEquals("Scroll offset changed on a tap to $id", expectedPosition, position(), 1e-6f)
+            }
+            assertEquals(ids.size, warmthSeen.size)
+        }
+
+        grid.assertDoesNotExist()
+        ribbon.performSemanticsAction(SemanticsActions.ScrollBy) { it(102f, 0f) }
+        composeTestRule.waitForIdle()
+        val ribbonPosition = horizontalPosition()
+        assertTrue("Ribbon must start at a nonzero scroll offset", ribbonPosition > 0f)
+        choosePresets(presetIds, ::horizontalPosition, ribbonPosition)
+
+        toggleCatalog.performClick()
+        composeTestRule.waitForIdle()
+        ribbon.assertDoesNotExist()
+        grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 24f) }
+        composeTestRule.waitForIdle()
+        val gridPosition = verticalPosition()
+        assertTrue("Catalog must start at a nonzero scroll offset", gridPosition > 0f)
+        val original = composeTestRule.onNodeWithTag("filter_bypass_raw").getUnclippedBoundsInRoot()
+        val portra = composeTestRule.onNodeWithTag("filter_kodak_portra_160").getUnclippedBoundsInRoot()
+        assertEquals(original.top, portra.top)
+        assertTrue("Catalog must have two columns at 360dp", original.right < portra.left)
+        choosePresets(presetIds, ::verticalPosition, gridPosition)
+        grid.assertIsDisplayed()
+
+        toggleCatalog.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(ribbonPosition, horizontalPosition(), 1e-6f)
+        toggleCatalog.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(gridPosition, verticalPosition(), 1e-6f)
+
+        composeTestRule.onNodeWithTag("quick_prev_preset_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("kodak_portra_400", viewModel.uiState.value.activeFilterId)
+        assertEquals(gridPosition, verticalPosition(), 1e-6f)
+
+        val visiblePresets = viewModel.visiblePresetsFor()
+        val nextOutside = visiblePresets[41]
+        composeTestRule.runOnIdle { viewModel.applyFilterOrPreset(visiblePresets[40]) }
+        val offscreenCard = composeTestRule.onNodeWithTag("filter_${nextOutside.id}")
+        offscreenCard.assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_next_preset_button").performClick()
+        composeTestRule.waitForIdle()
+        val gridBounds = grid.getUnclippedBoundsInRoot()
+        val revealedCard = offscreenCard.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Forward step should reveal the row at the grid's bottom edge",
+            abs((gridBounds.bottom - revealedCard.bottom).value) <= 1f)
+
+        toggleCatalog.performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(ribbonPosition, horizontalPosition(), 1e-6f)
+        ribbon.performScrollToIndex(12)
+        val previousOutside = visiblePresets[3]
+        composeTestRule.runOnIdle { viewModel.applyFilterOrPreset(visiblePresets[4]) }
+        val previousCard = composeTestRule.onNodeWithTag("filter_${previousOutside.id}")
+        previousCard.assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_prev_preset_button").performClick()
+        composeTestRule.waitForIdle()
+        val ribbonBounds = ribbon.getUnclippedBoundsInRoot()
+        val revealedPill = previousCard.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Backward step should reveal the pill at the ribbon's leading edge",
+            abs((ribbonBounds.left - revealedPill.left).value) <= 1f)
+    }
+
 }
 
 

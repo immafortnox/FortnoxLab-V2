@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,9 +36,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -61,8 +64,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,7 +102,6 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -497,18 +497,15 @@ internal fun FilterApplyModeBar(
     }
 }
 
-/**
- * Новая архитектура выбора пресетов:
- * — В ленте: компактные пилюли с цветовым индикатором настроения (18 dp), полным читаемым названием
- *   и мгновенным переключением в 1 касание без громоздких превью-прямоугольников.
- * — В каталоге: чистый адаптивный список компактных карточек с индикатором, названием, подписью и звёздочкой.
- */
+internal class PresetStepRequest(val presetId: String)
+
 @Composable
 internal fun FiltersControlSection(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     presets: List<FilmPreset>,
-    presetStepCounter: Int,
+    presetStep: PresetStepRequest?,
+    onSelectPreset: (FilmPreset) -> Unit,
     isCatalogExpanded: Boolean,
     hostView: View,
     onRenameRecipe: (FilmPreset) -> Unit,
@@ -534,8 +531,11 @@ internal fun FiltersControlSection(
         viewModel.visiblePresetsFor(uiState)
     }
 
+    val ribbonState = rememberLazyListState()
+    val catalogState = rememberLazyGridState()
+    val compactScroll = rememberScrollState()
+
     if (!isCatalogExpanded) {
-        val compactScroll = rememberScrollState()
         Column(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)
@@ -556,16 +556,16 @@ internal fun FiltersControlSection(
                 verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)
             ) {
                 PresetsCompactHorizontalStrip(
+                    listState = ribbonState,
                     filteredPresets = visiblePresets,
                     selectedCategory = uiState.selectedPresetCategory,
                     searchQuery = uiState.presetSearchQuery,
                     activeItemId = activeFilmId,
-                    activeFilterIntensity = uiState.params.filterIntensity,
                     favoritePresetIds = uiState.favoritePresetIds,
-                    presetStepCounter = presetStepCounter,
+                    presetStep = presetStep,
                     testTagPrefix = "filter",
                     hostView = hostView,
-                    onSelectItem = viewModel::applyFilterOrPreset,
+                    onSelectItem = onSelectPreset,
                     onLongPressItem = onLongPressPreset,
                     onRenameRecipe = onRenameRecipe,
                     onClearSearch = { viewModel.updatePresetSearchQuery("") }
@@ -633,15 +633,16 @@ internal fun FiltersControlSection(
             }
 
             PresetsGridSection(
+                gridState = catalogState,
                 filteredPresets = visiblePresets,
                 selectedCategory = uiState.selectedPresetCategory,
                 searchQuery = uiState.presetSearchQuery,
                 activeItemId = activeFilmId,
                 favoritePresetIds = uiState.favoritePresetIds,
-                presetStepCounter = presetStepCounter,
+                presetStep = presetStep,
                 testTagPrefix = "filter",
                 hostView = hostView,
-                onSelectItem = viewModel::applyFilterOrPreset,
+                onSelectItem = onSelectPreset,
                 onLongPressItem = onLongPressPreset,
                 onToggleFavorite = { presetId ->
                     viewModel.toggleFavoritePreset(presetId, localContext)
@@ -700,13 +701,13 @@ internal fun FiltersControlSection(
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun PresetsCompactHorizontalStrip(
+    listState: LazyListState,
     filteredPresets: List<FilmPreset>,
     selectedCategory: PresetCategory,
     searchQuery: String,
     activeItemId: String,
-    activeFilterIntensity: Float,
     favoritePresetIds: Set<String>,
-    presetStepCounter: Int,
+    presetStep: PresetStepRequest?,
     testTagPrefix: String,
     hostView: View,
     onSelectItem: (FilmPreset) -> Unit,
@@ -716,27 +717,23 @@ private fun PresetsCompactHorizontalStrip(
     modifier: Modifier = Modifier
 ) {
     val trimmedQuery = searchQuery.trim()
-    val listState = rememberLazyListState()
-    var prevStripActiveId by remember { mutableStateOf(activeItemId) }
-    var prevStripStepCounter by remember { mutableIntStateOf(presetStepCounter) }
-
-    LaunchedEffect(selectedCategory, trimmedQuery) {
-        val activeIdx = filteredPresets.indexOfFirst { it.id == activeItemId }
-        if (activeIdx > 0 && trimmedQuery.isEmpty()) {
-            listState.scrollToItem((activeIdx - 1).coerceAtLeast(0))
-        } else {
-            listState.scrollToItem(0)
-        }
-    }
-    LaunchedEffect(activeItemId, presetStepCounter) {
-        val activeChanged = activeItemId != prevStripActiveId
-        val stepped = presetStepCounter != prevStripStepCounter && presetStepCounter > 0
-        prevStripActiveId = activeItemId
-        prevStripStepCounter = presetStepCounter
-        if (activeChanged || stepped) {
-            val itemIdx = filteredPresets.indexOfFirst { it.id == activeItemId }
-            if (itemIdx >= 0) {
-                listState.animateScrollToItem(itemIdx)
+    LaunchedEffect(presetStep) {
+        if (presetStep != null) {
+            val itemIndex = filteredPresets.indexOfFirst { it.id == presetStep.presetId }
+            if (itemIndex >= 0) {
+                val layout = listState.layoutInfo
+                revealSteppedPreset(
+                    index = itemIndex,
+                    visibleIndices = layout.visibleItemsInfo.map { it.index },
+                    viewportStart = layout.viewportStartOffset,
+                    viewportEnd = layout.viewportEndOffset,
+                    scrollToItem = listState::scrollToItem,
+                    scrollBy = { listState.scrollBy(it) },
+                    itemEnd = {
+                        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }
+                            ?.let { it.offset + it.size }
+                    }
+                )
             }
         }
     }
@@ -745,7 +742,7 @@ private fun PresetsCompactHorizontalStrip(
         state = listState,
         modifier = modifier
             .fillMaxWidth()
-            .testTag("presets_lazy_grid"),
+            .testTag("presets_ribbon"),
         contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -787,7 +784,6 @@ private fun PresetsCompactHorizontalStrip(
                 PresetMoodPill(
                     preset = preset,
                     isSelected = activeItemId == preset.id,
-                    activeIntensity = activeFilterIntensity,
                     isFavorite = favoritePresetIds.contains(preset.id),
                     testTagPrefix = testTagPrefix,
                     hostView = hostView,
@@ -856,7 +852,6 @@ private fun EmptyPresetStripBanner(
 private fun PresetMoodPill(
     preset: FilmPreset,
     isSelected: Boolean,
-    activeIntensity: Float,
     isFavorite: Boolean,
     testTagPrefix: String,
     hostView: View,
@@ -891,7 +886,7 @@ private fun PresetMoodPill(
             .clip(pillShape)
             .background(pillBg)
             .border(
-                width = if (isSelected) 1.25.dp else 0.85.dp,
+                width = 0.85.dp,
                 color = pillRim,
                 shape = pillShape
             )
@@ -929,7 +924,7 @@ private fun PresetMoodPill(
         Text(
             text = preset.name,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = FontWeight.Medium,
                 fontSize = if (compactH) 12.2.sp else 12.8.sp,
                 lineHeight = 15.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -949,24 +944,6 @@ private fun PresetMoodPill(
                 contentDescription = null,
                 tint = StudioAccent,
                 modifier = Modifier.size(11.5.dp)
-            )
-        }
-
-        if (isSelected && preset.id != "bypass_raw" && abs(activeIntensity - 1.0f) > 0.015f) {
-            Text(
-                text = "${(activeIntensity * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextPrimary,
-                modifier = Modifier
-                    .clip(FortnoxShapes.Pill)
-                    .background(ControlActive)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
 
@@ -997,12 +974,13 @@ private fun PresetMoodPill(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PresetsGridSection(
+    gridState: LazyGridState,
     filteredPresets: List<FilmPreset>,
     selectedCategory: PresetCategory,
     searchQuery: String,
     activeItemId: String,
     favoritePresetIds: Set<String>,
-    presetStepCounter: Int,
+    presetStep: PresetStepRequest?,
     testTagPrefix: String,
     hostView: View,
     onSelectItem: (FilmPreset) -> Unit,
@@ -1017,36 +995,30 @@ internal fun PresetsGridSection(
     val filtered = filteredPresets
     val headerCount = if (headerSliders != null) 1 else 0
 
-    val gridState = rememberLazyGridState()
-    var prevGridActiveId by remember { mutableStateOf(activeItemId) }
-    var prevGridStepCounter by remember { mutableIntStateOf(presetStepCounter) }
-    LaunchedEffect(selectedCategory, trimmedQuery) {
-        val activeIdx = if (trimmedQuery.isEmpty() && activeItemId != "bypass_raw") {
-            filtered.indexOfFirst { it.id == activeItemId }
-        } else {
-            -1
-        }
-        if (activeIdx >= 0) {
-            gridState.scrollToItem((headerCount + activeIdx).coerceAtLeast(0))
-        } else {
-            gridState.scrollToItem(0)
-        }
-    }
-    LaunchedEffect(activeItemId, presetStepCounter) {
-        val activeChanged = activeItemId != prevGridActiveId
-        val stepped = presetStepCounter != prevGridStepCounter && presetStepCounter > 0
-        prevGridActiveId = activeItemId
-        prevGridStepCounter = presetStepCounter
-        if (activeChanged || stepped) {
-            val itemIdx = filtered.indexOfFirst { it.id == activeItemId }
-            if (itemIdx >= 0) {
-                gridState.animateScrollToItem(headerCount + itemIdx)
+    LaunchedEffect(presetStep) {
+        if (presetStep != null) {
+            val itemIndex = filtered.indexOfFirst { it.id == presetStep.presetId }
+            if (itemIndex >= 0) {
+                val targetIndex = headerCount + itemIndex
+                val layout = gridState.layoutInfo
+                revealSteppedPreset(
+                    index = targetIndex,
+                    visibleIndices = layout.visibleItemsInfo.map { it.index },
+                    viewportStart = layout.viewportStartOffset,
+                    viewportEnd = layout.viewportEndOffset,
+                    scrollToItem = gridState::scrollToItem,
+                    scrollBy = { gridState.scrollBy(it) },
+                    itemEnd = {
+                        gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+                            ?.let { it.offset.y + it.size.height }
+                    }
+                )
             }
         }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+        columns = GridCells.Adaptive(minSize = 144.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         state = gridState,
         modifier = modifier
             .fillMaxSize()
@@ -1191,6 +1163,26 @@ internal fun PresetsGridSection(
     }
 }
 
+private suspend fun revealSteppedPreset(
+    index: Int,
+    visibleIndices: List<Int>,
+    viewportStart: Int,
+    viewportEnd: Int,
+    scrollToItem: suspend (Int, Int) -> Unit,
+    scrollBy: suspend (Float) -> Float,
+    itemEnd: () -> Int?
+) {
+    if (visibleIndices.isEmpty() || index in visibleIndices) return
+    if (index < visibleIndices.first()) {
+        scrollToItem(index, -viewportStart)
+    } else {
+        // Bring one pixel into view to measure the item, then reveal the rest at the trailing edge.
+        scrollToItem(index, 1 - viewportEnd)
+        val overflow = (itemEnd() ?: return) - viewportEnd
+        if (overflow > 0) scrollBy(overflow.toFloat())
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PresetGridCard(
@@ -1207,12 +1199,12 @@ private fun PresetGridCard(
     val cardShape = FortnoxShapes.Card
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
-        targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
+        targetValue = if (isSelected) ControlSelectedCard else ControlSubtle.copy(alpha = 0.65f),
         animationSpec = tween(140),
         label = "preset_card_bg"
     )
     val cardRimColor by animateColorAsState(
-        targetValue = if (isSelected) StudioAccent else HairlineSubtle,
+        targetValue = if (isSelected) HairlineMedium else HairlineSubtle.copy(alpha = 0f),
         animationSpec = tween(140),
         label = "preset_card_rim"
     )
@@ -1221,11 +1213,11 @@ private fun PresetGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.97f)
-            .heightIn(min = 50.dp)
+            .heightIn(min = 44.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
-                width = if (isSelected) 1.25.dp else 0.85.dp,
+                width = 0.85.dp,
                 color = cardRimColor,
                 shape = cardShape
             )
@@ -1246,44 +1238,29 @@ private fun PresetGridCard(
                     null
                 }
             )
-            .padding(start = 11.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 9.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         PresetMoodIndicator(
             preset = preset,
             isSelected = isSelected,
-            size = 22.dp,
-            showSelectedHalo = true
+            size = 13.dp,
+            showSelectedHalo = false
         )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = preset.name,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 12.6.sp,
-                    lineHeight = 15.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = preset.subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.5.sp,
-                    lineHeight = 12.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
-                color = if (isSelected) TextPrimary.copy(alpha = 0.78f) else TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.6.sp,
+                lineHeight = 15.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            color = TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
         if (preset.isUserRecipe) {
             Box(
                 modifier = Modifier

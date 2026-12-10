@@ -2147,7 +2147,16 @@ private fun StudioFloatingLiquidSheet(
     val localContext = LocalContext.current
     var recipeToRename by remember { mutableStateOf<FilmPreset?>(null) }
     var contextMenuPreset by remember { mutableStateOf<FilmPreset?>(null) }
-    var presetStepCounter by remember { mutableIntStateOf(0) }
+    var presetStep by remember(isPresetsCatalogExpanded, uiState.activeTab) {
+        mutableStateOf<PresetStepRequest?>(null)
+    }
+    fun stepPreset(delta: Int) {
+        viewModel.stepActivePreset(delta)
+        val state = viewModel.uiState.value
+        val presetId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
+        presetStep = PresetStepRequest(presetId)
+    }
+
     var cumulativeDrag by remember { mutableFloatStateOf(0f) }
 
     recipeToRename?.let { targetRecipe ->
@@ -2425,8 +2434,7 @@ private fun StudioFloatingLiquidSheet(
                                             indication = LocalIndication.current
                                         ) {
                                             FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.stepActivePreset(-1)
-                                            presetStepCounter++
+                                            stepPreset(-1)
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -2453,8 +2461,7 @@ private fun StudioFloatingLiquidSheet(
                                             indication = LocalIndication.current
                                         ) {
                                             FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.stepActivePreset(1)
-                                            presetStepCounter++
+                                            stepPreset(1)
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -2594,7 +2601,11 @@ private fun StudioFloatingLiquidSheet(
                             uiState = uiState,
                             viewModel = viewModel,
                             presets = presets,
-                            presetStepCounter = presetStepCounter,
+                            presetStep = presetStep,
+                            onSelectPreset = { preset ->
+                                presetStep = null
+                                viewModel.applyFilterOrPreset(preset)
+                            },
                             isCatalogExpanded = isPresetsCatalogExpanded,
                             hostView = hostView,
                             onRenameRecipe = { recipe -> recipeToRename = recipe },
