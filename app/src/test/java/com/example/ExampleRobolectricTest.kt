@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -145,6 +146,8 @@ class ExampleRobolectricTest {
     fun landscapeEditor_keepsToolsBesidePhotoAcrossTabs() {
         val viewModel = FortnoxViewModel()
         composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(viewModel) } }
+        val panel = composeTestRule.onNodeWithTag("floating_editor_panel")
+        panel.assertDoesNotExist()
         for (tab in listOf("filters", "light", "color", "effects", "geometry")) {
             val button = composeTestRule.onNodeWithTag("tab_$tab")
             button.performClick()
@@ -154,6 +157,62 @@ class ExampleRobolectricTest {
             assertTrue("Photo must have usable height on $tab", photo.bottom - photo.top > 120.dp)
             assertTrue("Tools must be beside the photo on $tab", navigation.left >= photo.right)
         }
+        composeTestRule.runOnIdle {
+            viewModel.setDecodedPlate(Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888), "LANDSCAPE.JPG")
+        }
+        panel.assertDoesNotExist()
+        composeTestRule.onNodeWithTag("compare_original_button").assertIsDisplayed()
+        assertFalse(viewModel.uiState.value.params.isGeometryEditActive)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun compactEditorKeepsThePhotoAboveScrollableToolsWithLargeText() {
+        val model = FortnoxViewModel()
+        model.setDecodedPlate(Bitmap.createBitmap(360, 540, Bitmap.Config.ARGB_8888), "PORTRAIT.JPG")
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
+                FortnoxLabTheme { FortnoxScreen(model) }
+            }
+        }
+        val panel = composeTestRule.onNodeWithTag("floating_editor_panel")
+        val canvas = composeTestRule.onNodeWithTag("opengl_viewport_canvas")
+        fun photoHeight() = canvas.getUnclippedBoundsInRoot().let { it.bottom - it.top }
+
+        panel.assertDoesNotExist()
+        val collapsedHeight = photoHeight()
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        panel.assertIsDisplayed()
+        composeTestRule.onNodeWithTag("presets_ribbon").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").assertDoesNotExist()
+        val compactHeight = photoHeight()
+        assertTrue("Compact tools must leave at least half the screen for the photo, got $compactHeight", compactHeight >= 400.dp)
+        assertTrue(canvas.getUnclippedBoundsInRoot().bottom <= panel.getUnclippedBoundsInRoot().top)
+
+        composeTestRule.onNodeWithTag("toggle_catalog_header_button").performClick()
+        composeTestRule.onNodeWithTag("presets_lazy_grid").assertIsDisplayed()
+        assertTrue(photoHeight() < compactHeight)
+        assertTrue(canvas.getUnclippedBoundsInRoot().bottom <= panel.getUnclippedBoundsInRoot().top)
+
+        composeTestRule.runOnIdle {
+            model.setDecodedPlate(Bitmap.createBitmap(360, 540, Bitmap.Config.ARGB_8888), "NEXT.JPG")
+        }
+        panel.assertDoesNotExist()
+        assertEquals(collapsedHeight, photoHeight())
+
+        val compare = composeTestRule.onNodeWithTag("compare_original_button").assertIsDisplayed()
+        compare.performTouchInput { click() }
+        composeTestRule.runOnIdle { assertTrue(model.uiState.value.params.isSplitEnabled) }
+        compare.performTouchInput { click() }
+        composeTestRule.runOnIdle { assertFalse(model.uiState.value.params.isSplitEnabled) }
+
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        val reset = composeTestRule.onNodeWithTag("reset_active_tab_button")
+        val resetBounds = reset.assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeTestRule.onNodeWithTag("slider_halation_smoothness").performScrollTo().assertIsDisplayed()
+        assertEquals(resetBounds, reset.assertIsDisplayed().getUnclippedBoundsInRoot())
+        composeTestRule.onNodeWithTag("tab_geometry").performClick()
+        composeTestRule.onNodeWithTag("crop_perspective_overlay").assertIsDisplayed()
     }
 
     @Test
@@ -1962,7 +2021,7 @@ class ExampleRobolectricTest {
         viewModel.autoAlignPerspective(UprightMode.AUTO)
         assertFalse(viewModel.uiState.value.isAnalyzingPerspective)
 
-        // 2. Load a test plate and verify fixed preview viewport bounds across ALL 5 tabs and search toggle
+        // 2. Load a test plate and verify that the preview fits above the panel across tabs and search
         val testPlate = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
         testPlate.eraseColor(Color.rgb(120, 145, 170))
         viewModel.setDecodedPlate(testPlate, "STABILITY_TEST.JPG", isRawDng = false)
@@ -1977,28 +2036,30 @@ class ExampleRobolectricTest {
         val initialBounds = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
         assertTrue("Viewport height must be positive", (initialBounds.bottom - initialBounds.top).value > 50f)
 
-        // Open Filters sheet first; toggling preset search ON and OFF — preview viewport must NOT shrink or shift!
+        // Open Filters and check that toggling search keeps the photo clear of the panel.
         composeTestRule.onNodeWithTag("tab_filters").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("search_presets_toggle").performClick()
         composeTestRule.waitForIdle()
         val searchOpenBounds = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
         assertEquals(initialBounds.top.value, searchOpenBounds.top.value, 0.5f)
-        assertEquals(initialBounds.bottom.value, searchOpenBounds.bottom.value, 0.5f)
+        val panel = composeTestRule.onNodeWithTag("floating_editor_panel")
+        assertTrue(searchOpenBounds.bottom <= panel.getUnclippedBoundsInRoot().top)
         assertEquals(initialBounds.left.value, searchOpenBounds.left.value, 0.5f)
         assertEquals(initialBounds.right.value, searchOpenBounds.right.value, 0.5f)
 
         composeTestRule.onNodeWithTag("search_presets_toggle").performClick()
         composeTestRule.waitForIdle()
 
-        // Switch across every tab (LIGHT, COLOR, EFFECTS, GEOMETRY, back to FILTERS) — 0px viewport shift!
+        // Switch tabs while keeping the photo fitted within its available area.
         val tabTags = listOf("tab_light", "tab_color", "tab_effects", "tab_geometry", "tab_filters")
         tabTags.forEach { tag ->
             composeTestRule.onNodeWithTag(tag).performClick()
             composeTestRule.waitForIdle()
             val bounds = composeTestRule.onNodeWithTag("opengl_viewport_canvas").getUnclippedBoundsInRoot()
             assertEquals("Top must remain locked on $tag", initialBounds.top.value, bounds.top.value, 0.5f)
-            assertEquals("Bottom must remain locked on $tag", initialBounds.bottom.value, bounds.bottom.value, 0.5f)
+            assertTrue("Photo must fit above $tag", bounds.bottom <= panel.getUnclippedBoundsInRoot().top)
+            assertTrue("Photo must remain visible on $tag", bounds.bottom - bounds.top >= 50.dp)
             assertEquals("Left must remain locked on $tag", initialBounds.left.value, bounds.left.value, 0.5f)
             assertEquals("Right must remain locked on $tag", initialBounds.right.value, bounds.right.value, 0.5f)
         }

@@ -71,11 +71,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -138,6 +137,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -361,27 +361,22 @@ fun FortnoxScreen(
     var showStudioMenuSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var archiveSheetInitialTab by rememberSaveable { mutableStateOf(ArchiveSheetTab.HIDDEN) }
-    var isPresetsCatalogExpanded by rememberSaveable { mutableStateOf(false) }
-    var panelDetent by rememberSaveable { mutableStateOf(LiquidPanelDetent.COLLAPSED) }
+    var panelDetent by remember(uiState.plateLoadSequence) { mutableStateOf(LiquidPanelDetent.COLLAPSED) }
+    val isPanelOpen = panelDetent != LiquidPanelDetent.COLLAPSED
+    val isPresetsCatalogExpanded =
+        panelDetent == LiquidPanelDetent.EXPANDED && uiState.activeTab == LabControlTab.FILTERS
 
-    LaunchedEffect(uiState.plateLoadSequence) {
-        if (uiState.plateLoadSequence > 0) {
+    LaunchedEffect(isPanelOpen) {
+        if (!isPanelOpen && uiState.params.isGeometryEditActive) {
+            viewModel.setGeometryEditOverlay(false)
+        }
+    }
+    val selectEditorTab: (LabControlTab) -> Unit = { tab ->
+        if (isPanelOpen && uiState.activeTab == tab) {
             panelDetent = LiquidPanelDetent.COLLAPSED
-            isPresetsCatalogExpanded = false
-        }
-    }
-
-    LaunchedEffect(uiState.activeTab) {
-        if (uiState.activeTab != LabControlTab.FILTERS && isPresetsCatalogExpanded) {
-            isPresetsCatalogExpanded = false
-        }
-    }
-
-    LaunchedEffect(isPresetsCatalogExpanded) {
-        if (isPresetsCatalogExpanded && panelDetent != LiquidPanelDetent.EXPANDED) {
-            panelDetent = LiquidPanelDetent.EXPANDED
-        } else if (!isPresetsCatalogExpanded && panelDetent == LiquidPanelDetent.EXPANDED && uiState.activeTab == LabControlTab.FILTERS) {
+        } else {
             panelDetent = LiquidPanelDetent.COMPACT
+            viewModel.selectTab(tab)
         }
     }
 
@@ -392,21 +387,19 @@ fun FortnoxScreen(
             showGalleryDialog ||
             showStudioMenuSheet ||
             showArchiveSheet ||
-            isPresetsCatalogExpanded ||
             panelDetent != LiquidPanelDetent.COLLAPSED
     ) {
         when {
             showGalleryDialog -> showGalleryDialog = false
             showArchiveSheet -> showArchiveSheet = false
             showStudioMenuSheet -> showStudioMenuSheet = false
-            isPresetsCatalogExpanded -> isPresetsCatalogExpanded = false
             panelDetent == LiquidPanelDetent.EXPANDED -> panelDetent = LiquidPanelDetent.COMPACT
             pendingExitAction != null -> pendingExitAction = null
             uiState.hasUnsavedChanges -> {
                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 pendingExitAction = PendingExitAction.EXIT_APP
             }
-            panelDetent == LiquidPanelDetent.COMPACT -> panelDetent = LiquidPanelDetent.COLLAPSED
+            isPanelOpen -> panelDetent = LiquidPanelDetent.COLLAPSED
         }
     }
 
@@ -504,30 +497,17 @@ fun FortnoxScreen(
             .background(CarbonVoid)
     ) {
         val sideBySide = maxWidth >= 560.dp && maxWidth > maxHeight
-        LaunchedEffect(panelDetent, sideBySide) {
-            if (!sideBySide && panelDetent == LiquidPanelDetent.COLLAPSED && uiState.params.isGeometryEditActive) {
-                viewModel.setGeometryEditOverlay(false)
-            }
+        val landscapeDeckHeight = (maxHeight - 120.dp).coerceAtLeast(0.dp)
+        val isExpandedPanel = panelDetent == LiquidPanelDetent.EXPANDED
+        val isCompactViewport = maxHeight < 600.dp
+        val portraitDeckHeight = when {
+            isExpandedPanel ->
+                minOf(maxHeight * 0.54f, 480.dp, (maxHeight - 228.dp).coerceAtLeast(0.dp))
+            isCompactViewport ->
+                minOf((maxHeight * 0.44f).coerceIn(216.dp, 254.dp), (maxHeight - 168.dp).coerceAtLeast(0.dp))
+            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.29f).coerceAtMost(232.dp)
+            else -> (maxHeight * 0.23f).coerceAtMost(184.dp)
         }
-        val isExpandedPanel = panelDetent == LiquidPanelDetent.EXPANDED ||
-            (isPresetsCatalogExpanded && uiState.activeTab == LabControlTab.FILTERS)
-        val sheetOverhead = if (maxHeight < 600.dp) 172.dp else 224.dp
-        val maxContentForViewport = (maxHeight - sheetOverhead).coerceAtLeast(180.dp)
-        val compactTargetHeight = when {
-            maxHeight < 600.dp -> (maxHeight * 0.44f).coerceIn(216.dp, 264.dp)
-            uiState.activeTab == LabControlTab.EFFECTS -> (maxHeight * 0.36f).coerceIn(250.dp, 300.dp)
-            uiState.activeTab == LabControlTab.FILTERS -> (maxHeight * 0.37f).coerceIn(272.dp, 316.dp)
-            else -> (maxHeight * 0.34f).coerceIn(240.dp, 290.dp)
-        }.coerceAtMost(maxContentForViewport)
-        val portraitDeckHeight by animateDpAsState(
-            targetValue = if (isExpandedPanel) {
-                (maxHeight * 0.60f).coerceAtMost(540.dp).coerceAtMost(maxContentForViewport + 72.dp)
-            } else {
-                compactTargetHeight
-            },
-            animationSpec = FortnoxMotion.pillSpring(),
-            label = "deck_height"
-        )
         val openPhoto = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             if (uiState.hasUnsavedChanges) {
@@ -556,17 +536,6 @@ fun FortnoxScreen(
                 }
             )
         }
-        val isCompactViewport = maxHeight < 600.dp
-        val emptyTopClearance = when {
-            sideBySide -> 56.dp
-            isCompactViewport -> if (panelDetent == LiquidPanelDetent.COLLAPSED) 54.dp else 88.dp
-            else -> if (panelDetent == LiquidPanelDetent.COLLAPSED) 68.dp else 108.dp
-        }
-        val emptyBottomClearance = when {
-            sideBySide -> 8.dp
-            panelDetent == LiquidPanelDetent.COLLAPSED -> if (isCompactViewport) 114.dp else 136.dp
-            else -> portraitDeckHeight + (if (isCompactViewport) 108.dp else 140.dp)
-        }
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
                 modifier = frame.background(CarbonVoid)
@@ -585,10 +554,7 @@ fun FortnoxScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(CarbonVoid)
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(top = emptyTopClearance, bottom = emptyBottomClearance),
+                            .background(CarbonVoid),
                         contentAlignment = Alignment.Center
                     ) {
                         val emptyPickerInteraction = remember { MutableInteractionSource() }
@@ -626,302 +592,181 @@ fun FortnoxScreen(
             }
         }
 
-        if (sideBySide) {
-            val panelHeight = (maxHeight - 136.dp).coerceAtLeast(180.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(if (isExpandedPanel) 0.85f else 1.15f)
-                        .fillMaxHeight()
-                ) {
-                    preview(Modifier.fillMaxSize())
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        toolbar()
-                        ViewportFloatingHud(
-                            uiState = uiState,
-                            presets = viewModel.presets,
-                            hostView = hostView,
-                            showBottomStatusBanner = true,
-                            onDismissBanner = viewModel::clearStatusBanner,
-                            onUndoArchive = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                viewModel.undoLastArchive(context)
-                            },
-                            onResetZoom = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.resetViewportTransform()
-                            },
-                            onCycleDiagnostic = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.cycleDiagnosticMode()
-                            },
-                            onToggleCompare = {
-                                FortnoxHaptics.zeroDetent(hostView)
-                                val isNowSplit = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
-                                viewModel.setHoldingOriginal(!isNowSplit)
-                            },
-                            onHoldCompareChanged = viewModel::setHoldingOriginal,
-                            onOpenFiltersTab = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.selectTab(LabControlTab.FILTERS)
-                            },
-                            onUndo = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.undoLastAction()
-                            },
-                            onRedo = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.redoLastAction()
-                            },
-                            onResetAll = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                viewModel.resetAllParameters()
-                            },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StudioFloatingLiquidSheet(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        presets = viewModel.presets,
-                        hostView = hostView,
-                        detent = if (panelDetent == LiquidPanelDetent.COLLAPSED) LiquidPanelDetent.COMPACT else panelDetent,
-                        deckContentHeight = panelHeight,
-                        isPresetsCatalogExpanded = isPresetsCatalogExpanded,
-                        onDetentChange = { next ->
-                            if (next != LiquidPanelDetent.COLLAPSED) {
-                                panelDetent = next
-                                isPresetsCatalogExpanded = next == LiquidPanelDetent.EXPANDED &&
-                                    uiState.activeTab == LabControlTab.FILTERS
-                            }
-                        },
-                        onTogglePresetsCatalogExpanded = {
-                            isPresetsCatalogExpanded = !isPresetsCatalogExpanded
-                        },
-                        onOpenStudioMenu = openStudioMenu,
-                        onOpenArchive = {
-                            archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
-                            showArchiveSheet = true
-                        },
-                        onOpenManageCatalog = {
-                            archiveSheetInitialTab = ArchiveSheetTab.MANAGE
-                            showArchiveSheet = true
-                        },
-                        onImportCubeLut = launchImportCubeLut,
-                        onExportCubeLut = launchExportCubeLut,
-                        hugContent = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                    StudioLiquidDock(
-                        uiState = uiState,
-                        isPanelOpen = true,
-                        hostView = hostView,
-                        onSelectTab = { tab ->
-                            viewModel.selectTab(tab)
-                        },
-                        horizontalPadding = 0.dp
-                    )
-                }
-            }
-        } else {
-            // 1. Edge-to-edge photograph viewport (pinned across all tab & search changes)
-            preview(Modifier.fillMaxSize())
-
-            // 2. Top Floating Capsules + Contextual HUD strip
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = if (isCompactViewport) 2.dp else 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 6.dp)
-            ) {
-                toolbar()
-                if (panelDetent != LiquidPanelDetent.COLLAPSED) {
+        val undo = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            viewModel.undoLastAction()
+        }
+        val redo = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            viewModel.redoLastAction()
+        }
+        val resetZoom = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            viewModel.resetViewportTransform()
+        }
+        val cycleDiagnostic = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            viewModel.cycleDiagnosticMode()
+        }
+        val resetAll = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            viewModel.resetAllParameters()
+        }
+        val toggleCompare = {
+            FortnoxHaptics.zeroDetent(hostView)
+            val params = viewModel.uiState.value.params
+            val showingOriginal = params.isSplitEnabled && params.splitPosition >= 0.99f
+            viewModel.setHoldingOriginal(!showingOriginal)
+        }
+        val undoArchive = {
+            hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            viewModel.undoLastArchive(context)
+        }
+        val photo: @Composable (Modifier) -> Unit = { frame ->
+            Box(frame.clipToBounds()) {
+                preview(Modifier.fillMaxSize())
+                if (isPanelOpen) {
                     ViewportFloatingHud(
                         uiState = uiState,
                         presets = viewModel.presets,
                         hostView = hostView,
-                        showBottomStatusBanner = false,
+                        showBottomStatusBanner = sideBySide,
                         onDismissBanner = viewModel::clearStatusBanner,
-                        onUndoArchive = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            viewModel.undoLastArchive(context)
-                        },
-                        onResetZoom = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.resetViewportTransform()
-                        },
-                        onCycleDiagnostic = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.cycleDiagnosticMode()
-                        },
-                        onToggleCompare = {
-                            FortnoxHaptics.zeroDetent(hostView)
-                            val isNowSplit = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
-                            viewModel.setHoldingOriginal(!isNowSplit)
-                        },
+                        onUndoArchive = undoArchive,
+                        onResetZoom = resetZoom,
+                        onCycleDiagnostic = cycleDiagnostic,
+                        onToggleCompare = toggleCompare,
                         onHoldCompareChanged = viewModel::setHoldingOriginal,
                         onOpenFiltersTab = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.selectTab(LabControlTab.FILTERS)
+                            if (uiState.activeTab != LabControlTab.FILTERS) {
+                                selectEditorTab(LabControlTab.FILTERS)
+                            }
                         },
-                        onUndo = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.undoLastAction()
-                        },
-                        onRedo = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.redoLastAction()
-                        },
-                        onResetAll = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            viewModel.resetAllParameters()
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                        onUndo = undo,
+                        onRedo = redo,
+                        onResetAll = resetAll,
+                        modifier = if (sideBySide) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
                     )
                 }
             }
+        }
+        val sheet: @Composable (Dp, Modifier) -> Unit = { contentHeight, sheetModifier ->
+            StudioFloatingLiquidSheet(
+                uiState = uiState,
+                viewModel = viewModel,
+                presets = viewModel.presets,
+                hostView = hostView,
+                detent = panelDetent,
+                deckContentHeight = contentHeight,
+                isPresetsCatalogExpanded = isPresetsCatalogExpanded,
+                onDetentChange = { panelDetent = it },
+                onTogglePresetsCatalogExpanded = {
+                    panelDetent = if (isPresetsCatalogExpanded) LiquidPanelDetent.COMPACT else LiquidPanelDetent.EXPANDED
+                },
+                onOpenStudioMenu = openStudioMenu,
+                onOpenArchive = {
+                    archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
+                    showArchiveSheet = true
+                },
+                onOpenManageCatalog = {
+                    archiveSheetInitialTab = ArchiveSheetTab.MANAGE
+                    showArchiveSheet = true
+                },
+                onImportCubeLut = launchImportCubeLut,
+                onExportCubeLut = launchExportCubeLut,
+                modifier = sheetModifier
+            )
+        }
+        val dock: @Composable (Dp) -> Unit = { horizontalPadding ->
+            StudioLiquidDock(
+                uiState = uiState,
+                isPanelOpen = isPanelOpen,
+                hostView = hostView,
+                onSelectTab = selectEditorTab,
+                horizontalPadding = horizontalPadding
+            )
+        }
+        val collapsedHud: @Composable () -> Unit = {
+            CollapsedCanvasLiquidHudRow(
+                visible = !isPanelOpen,
+                uiState = uiState,
+                hostView = hostView,
+                onUndo = undo,
+                onRedo = redo,
+                onToggleCompare = toggleCompare,
+                onHoldCompareChanged = viewModel::setHoldingOriginal,
+                onResetZoom = resetZoom,
+                onCycleDiagnostic = cycleDiagnostic,
+                onResetAll = resetAll
+            )
+        }
 
-            // 3. Bottom Floating Liquid Stack: Status Toast + State-A HUD Orbs / Floating Panel + Liquid Glass Dock
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = if (isCompactViewport) 4.dp else 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 8.dp)
-            ) {
-                ViewportStatusBannerPill(
-                    uiState = uiState,
-                    renderPill = !isCompactViewport || panelDetent == LiquidPanelDetent.COLLAPSED,
-                    onDismissBanner = viewModel::clearStatusBanner,
-                    onUndoArchive = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        viewModel.undoLastArchive(context)
-                    }
-                )
-
-                // State A floating HUD orb strip when panel is COLLAPSED
-                CollapsedCanvasLiquidHudRow(
-                    visible = panelDetent == LiquidPanelDetent.COLLAPSED,
-                    uiState = uiState,
-                    hostView = hostView,
-                    onUndo = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.undoLastAction()
-                    },
-                    onRedo = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.redoLastAction()
-                    },
-                    onToggleCompare = {
-                        FortnoxHaptics.zeroDetent(hostView)
-                        val isNowSplit = uiState.params.isSplitEnabled && uiState.params.splitPosition >= 0.99f
-                        viewModel.setHoldingOriginal(!isNowSplit)
-                    },
-                    onHoldCompareChanged = viewModel::setHoldingOriginal,
-                    onResetZoom = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.resetViewportTransform()
-                    },
-                    onCycleDiagnostic = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        viewModel.cycleDiagnosticMode()
-                    },
-                    onResetAll = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        viewModel.resetAllParameters()
-                    }
-                )
-
-                // States B, C, D: Floating Liquid Glass Panel above Dock
-                AnimatedVisibility(
-                    visible = panelDetent != LiquidPanelDetent.COLLAPSED,
-                    enter = fadeIn(tween(180)) + slideInVertically(
-                        animationSpec = FortnoxMotion.pillSpring(),
-                        initialOffsetY = { it / 3 }
-                    ),
-                    exit = fadeOut(tween(140)) + slideOutVertically(
-                        animationSpec = tween(150),
-                        targetOffsetY = { it / 3 }
-                    )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = if (isCompactViewport) 2.dp else 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (sideBySide) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    StudioFloatingLiquidSheet(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        presets = viewModel.presets,
-                        hostView = hostView,
-                        detent = panelDetent,
-                        deckContentHeight = portraitDeckHeight,
-                        isPresetsCatalogExpanded = isPresetsCatalogExpanded,
-                        onDetentChange = { next ->
-                            panelDetent = next
-                            if (uiState.activeTab == LabControlTab.FILTERS) {
-                                isPresetsCatalogExpanded = next == LiquidPanelDetent.EXPANDED
+                    Column(
+                        modifier = Modifier.weight(if (isExpandedPanel) 0.85f else 1.15f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        toolbar()
+                        photo(Modifier.weight(1f).fillMaxWidth())
+                    }
+                    if (isPanelOpen) {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                sheet(landscapeDeckHeight, Modifier.fillMaxWidth())
                             }
-                        },
-                        onTogglePresetsCatalogExpanded = {
-                            isPresetsCatalogExpanded = !isPresetsCatalogExpanded
-                        },
-                        onOpenStudioMenu = openStudioMenu,
-                        onOpenArchive = {
-                            archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
-                            showArchiveSheet = true
-                        },
-                        onOpenManageCatalog = {
-                            archiveSheetInitialTab = ArchiveSheetTab.MANAGE
-                            showArchiveSheet = true
-                        },
-                        onImportCubeLut = launchImportCubeLut,
-                        onExportCubeLut = launchExportCubeLut,
-                        modifier = Modifier
-                            .widthIn(max = 680.dp)
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                    )
-                }
-
-                StudioLiquidDock(
-                    uiState = uiState,
-                    isPanelOpen = panelDetent != LiquidPanelDetent.COLLAPSED,
-                    hostView = hostView,
-                    onSelectTab = { tab ->
-                        if (panelDetent == LiquidPanelDetent.COLLAPSED) {
-                            panelDetent = LiquidPanelDetent.COMPACT
-                            viewModel.selectTab(tab)
-                        } else if (uiState.activeTab == tab) {
-                            panelDetent = LiquidPanelDetent.COLLAPSED
-                            isPresetsCatalogExpanded = false
-                        } else {
-                            viewModel.selectTab(tab)
+                            dock(0.dp)
                         }
                     }
-                )
+                }
+                if (!isPanelOpen) {
+                    collapsedHud()
+                    dock(14.dp)
+                }
+            } else {
+                toolbar()
+                photo(Modifier.weight(1f).fillMaxWidth())
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = if (isCompactViewport) 4.dp else 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactViewport) 4.dp else 6.dp)
+                ) {
+                    ViewportStatusBannerPill(
+                        uiState = uiState,
+                        renderPill = !isCompactViewport || !isPanelOpen,
+                        onDismissBanner = viewModel::clearStatusBanner,
+                        onUndoArchive = undoArchive
+                    )
+                    collapsedHud()
+                    AnimatedVisibility(
+                        visible = isPanelOpen,
+                        enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
+                        exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom)
+                    ) {
+                        sheet(
+                            portraitDeckHeight,
+                            Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 14.dp)
+                        )
+                    }
+                    dock(14.dp)
+                }
             }
         }
     }
@@ -2140,8 +1985,7 @@ private fun StudioFloatingLiquidSheet(
     onOpenManageCatalog: () -> Unit,
     onImportCubeLut: () -> Unit,
     onExportCubeLut: () -> Unit,
-    modifier: Modifier = Modifier,
-    hugContent: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     val sheetShape = FortnoxShapes.Panel
     val localContext = LocalContext.current
@@ -2212,6 +2056,7 @@ private fun StudioFloatingLiquidSheet(
     Column(
         modifier = modifier
             .liquidGlassSurface(shape = sheetShape)
+            .testTag("floating_editor_panel")
             .padding(
                 top = if (compactSheet) 3.dp else 5.dp,
                 bottom = if (compactSheet) 4.dp else 6.dp
@@ -2510,21 +2355,14 @@ private fun StudioFloatingLiquidSheet(
             }
         }
 
-        val shouldExpandHeight = !hugContent || detent == LiquidPanelDetent.EXPANDED ||
-            (uiState.activeTab == LabControlTab.FILTERS && isPresetsCatalogExpanded)
+        val shouldExpandHeight = detent == LiquidPanelDetent.EXPANDED
         DirectionalGlassSubpanelTransition(
             targetKey = uiState.activeTab,
             ordinalOf = { it.ordinal },
-            modifier = (
-                if (shouldExpandHeight) {
-                    Modifier.fillMaxWidth().height(deckContentHeight)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = deckContentHeight)
-                        .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
-                }
-                ).padding(top = if (compactSheet) 4.dp else 6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = deckContentHeight)
+                .padding(top = if (compactSheet) 4.dp else 6.dp)
         ) { tab ->
             if (tab == LabControlTab.EFFECTS) {
                 EffectsStudioSection(
