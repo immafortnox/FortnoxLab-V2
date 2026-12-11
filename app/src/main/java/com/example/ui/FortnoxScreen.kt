@@ -2179,16 +2179,6 @@ private fun StudioFloatingLiquidSheet(
                     when (uiState.activeTab) {
                         LabControlTab.LIGHT -> {
                             val hasLightEdits = uiState.params.hasPureLightTabAdjustments
-                            LiquidGlassIconButton(
-                                icon = Icons.Rounded.BookmarkAdd,
-                                contentDescription = stringResource(R.string.action_save_preset),
-                                isActive = hasLightEdits || !uiState.params.isIdentity,
-                                testTag = "quick_save_preset_button",
-                                onClick = {
-                                    FortnoxHaptics.shutterConfirm(hostView)
-                                    viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                }
-                            )
                             LiquidGlassResetButton(
                                 label = "Сброс",
                                 isActive = hasLightEdits,
@@ -2203,16 +2193,6 @@ private fun StudioFloatingLiquidSheet(
                         }
                         LabControlTab.COLOR -> {
                             val hasColorEdits = uiState.params.hasPureColorTabAdjustments
-                            LiquidGlassIconButton(
-                                icon = Icons.Rounded.BookmarkAdd,
-                                contentDescription = stringResource(R.string.action_save_preset),
-                                isActive = hasColorEdits || !uiState.params.isIdentity,
-                                testTag = "quick_save_preset_button",
-                                onClick = {
-                                    FortnoxHaptics.shutterConfirm(hostView)
-                                    viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                }
-                            )
                             LiquidGlassResetButton(
                                 label = "Сброс",
                                 isActive = hasColorEdits,
@@ -2227,20 +2207,10 @@ private fun StudioFloatingLiquidSheet(
                         }
                         LabControlTab.EFFECTS -> {
                             val activeEffects = uiState.params.activeEffectsCount
-                            LiquidGlassIconButton(
-                                icon = Icons.Rounded.BookmarkAdd,
-                                contentDescription = stringResource(R.string.action_save_preset),
-                                isActive = activeEffects > 0 || !uiState.params.isIdentity,
-                                testTag = "quick_save_preset_button",
-                                onClick = {
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                }
-                            )
                             LiquidGlassResetButton(
-                                label = "Сброс",
+                                label = "Сброс всех",
                                 isActive = activeEffects > 0,
-                                compact = true,
+                                compact = false,
                                 testTag = "reset_active_tab_button",
                                 contentDescription = stringResource(R.string.cd_reset_tab),
                                 onClick = {
@@ -2266,66 +2236,21 @@ private fun StudioFloatingLiquidSheet(
                             val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
                                 uiState.activeFilterId != "bypass_raw" ||
                                 abs(uiState.params.pushProcess) > 0.01f
-                            val prevInteraction = remember { MutableInteractionSource() }
-                            val nextInteraction = remember { MutableInteractionSource() }
-                            val stepperShape = FortnoxShapes.Pill
-                            Row(
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .clip(stepperShape)
-                                    .background(ControlSubtle)
-                                    .border(0.85.dp, HairlineSubtle, stepperShape),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .tactileGlassPress(interactionSource = prevInteraction, pressedScale = 0.88f)
-                                        .size(width = 28.dp, height = 32.dp)
-                                        .testTag("quick_prev_preset_button")
-                                        .clickable(
-                                            interactionSource = prevInteraction,
-                                            indication = LocalIndication.current
-                                        ) {
-                                            FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.stepActivePreset(-1)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = "Предыдущий фильтр",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .width(0.85.dp)
-                                        .height(14.dp)
-                                        .background(HairlineSubtle)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .tactileGlassPress(interactionSource = nextInteraction, pressedScale = 0.88f)
-                                        .size(width = 28.dp, height = 32.dp)
-                                        .testTag("quick_next_preset_button")
-                                        .clickable(
-                                            interactionSource = nextInteraction,
-                                            indication = LocalIndication.current
-                                        ) {
-                                            FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.stepActivePreset(1)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Следующий фильтр",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                            LiquidGlassIconButton(
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "Предыдущий фильтр",
+                                isActive = false,
+                                testTag = "quick_prev_preset_button",
+                                onClick = { viewModel.stepActivePreset(-1) }
+                            )
+                            LiquidGlassIconButton(
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Следующий фильтр",
+                                isActive = false,
+                                testTag = "quick_next_preset_button",
+                                onClick = { viewModel.stepActivePreset(1) }
+                            )
+                            Spacer(Modifier.width(4.dp))
                             LiquidGlassIconButton(
                                 icon = Icons.Rounded.BookmarkAdd,
                                 contentDescription = stringResource(R.string.action_save_preset),
@@ -2396,8 +2321,6 @@ private fun StudioFloatingLiquidSheet(
                             }
                             PresetCategoryStrip(
                                 selectedCategory = uiState.selectedPresetCategory,
-                                favoritesCount = viewModel.visibleFavoritesCount(uiState),
-                                recipesCount = viewModel.visibleUserRecipesCount(uiState),
                                 archivedCount = uiState.archivedPresetIds.size,
                                 isSearchVisible = uiState.isPresetSearchVisible,
                                 searchQuery = uiState.presetSearchQuery,
@@ -2677,6 +2600,7 @@ private fun LightQuickModeStrip(
                     LiquidGlassChip(
                         label = group.label,
                         isSelected = selected,
+                        flat = true,
                         isActive = isActive,
                         testTag = "light_group_${group.name.lowercase(Locale.US)}",
                         onClick = {
@@ -2695,7 +2619,7 @@ private fun LightQuickModeStrip(
             isSelected = false,
             isActive = true,
             showActiveDot = false,
-            icon = Icons.Rounded.AutoFixHigh,
+            flat = true,
             horizontalPadding = 10.dp,
             testTag = "auto_light_button",
             modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
@@ -2720,6 +2644,7 @@ private fun ColorQuickModeStrip(
     ) {
         LiquidGlassChip(
             label = "Общие",
+            flat = true,
             isSelected = uiState.selectedColorSubGroup == ColorSubGroup.BALANCE,
             isActive = uiState.params.isColorSubGroupActive(ColorSubGroup.BALANCE),
             testTag = "color_group_balance",
@@ -2755,6 +2680,7 @@ private fun ColorQuickModeStrip(
                     LiquidGlassChip(
                         label = if (group == ColorSubGroup.HSL) "HSL" else group.label,
                         isSelected = selected,
+                        flat = true,
                         isActive = isActive,
                         horizontalPadding = 10.dp,
                         testTag = "color_group_${group.name.lowercase(Locale.US)}",
@@ -2787,7 +2713,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_exposure),
@@ -2872,7 +2798,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_sharpness),
@@ -2944,7 +2870,7 @@ private fun LightControlSection(
                     .fillMaxWidth()
                     .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
                     .testTag("spotlight_editor"),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3045,7 +2971,10 @@ private fun ColorControlSection(
                 value = params.tintShift,
                 defaultValue = 0.0f,
                 valueRange = -1.00f..1.00f,
-                formattedValue = String.format(Locale.US, "%+d", (params.tintShift * 100).roundToInt()),
+                formattedValue = (params.tintShift * 100).roundToInt().let {
+                    if (it == 0) "0" else String.format(Locale.US, "%+d", it)
+                },
+                tintTrack = true,
                 accentColor = StudioAccent,
                 testTag = "slider_light_tint",
                 hostView = hostView,
@@ -4015,14 +3944,17 @@ private fun GeometryControlSection(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        LiquidGlassSegmentedRow(
-            tabs = listOf("Формат", "Геометрия"),
-            selectedIndex = section,
-            tagPrefix = "crop_section",
-            hostView = hostView,
-            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            onSelect = { section = it }
-        )
+        HorizontalGlassStrip {
+            listOf("Формат", "Геометрия").forEachIndexed { index, label ->
+                LiquidGlassChip(
+                    label = label,
+                    isSelected = section == index,
+                    flat = true,
+                    testTag = "crop_section_subtab_$index",
+                    onClick = { section = index }
+                )
+            }
+        }
 
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -4036,7 +3968,7 @@ private fun GeometryControlSection(
                             label = mode.label,
                             isSelected = isSelected,
                             showActiveDot = false,
-                            icon = if (mode == UprightMode.AUTO) Icons.Rounded.AutoFixHigh else null,
+                            flat = true,
                             testTag = mode.testTag,
                             enabled = !uiState.isAnalyzingPerspective,
                             onClick = {
@@ -4224,7 +4156,7 @@ private fun GeometryControlSection(
             LiquidGlassChip(
                 label = "Отмена",
                 isSelected = false,
-                icon = Icons.Rounded.Close,
+                flat = true,
                 testTag = "cancel_crop_button",
                 onClick = onCancel
             )
@@ -4243,7 +4175,7 @@ private fun GeometryControlSection(
             LiquidGlassChip(
                 label = "Готово",
                 isSelected = true,
-                icon = Icons.Rounded.Check,
+                flat = true,
                 enabled = !uiState.isAnalyzingPerspective,
                 testTag = "confirm_crop_button",
                 onClick = {
@@ -4268,6 +4200,7 @@ internal fun StudioParameterSlider(
     valueWidth: Dp = 68.dp,
     hapticStep: Float? = null,
     trackOnSeparateLine: Boolean = false,
+    tintTrack: Boolean = false,
     onValueChange: (Float) -> Unit
 ) {
     val compact = FortnoxGlassMetrics.compactHeight
@@ -4395,17 +4328,28 @@ internal fun StudioParameterSlider(
                 val thumbX = valFraction * trackW
                 val defaultX = defaultFraction * trackW
 
-                drawRoundRect(
-                    color = HairlineStrong,
-                    topLeft = Offset(0f, centerY - trackStroke * 0.5f),
-                    size = Size(trackW, trackStroke),
-                    cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
-                )
+                val trackStart = Offset(0f, centerY - trackStroke * 0.5f)
+                val trackSize = Size(trackW, trackStroke)
+                val trackCorner = CornerRadius(trackStroke * 0.5f)
+                if (tintTrack) {
+                    // Negative correction adds green. Positive correction adds red and blue.
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)),
+                            endX = trackW
+                        ),
+                        topLeft = trackStart,
+                        size = trackSize,
+                        cornerRadius = trackCorner
+                    )
+                } else {
+                    drawRoundRect(HairlineStrong, trackStart, trackSize, trackCorner)
+                }
 
                 val fillStartX = if (isBipolar) defaultX else 0f
                 val fillLeft = minOf(fillStartX, thumbX)
                 val fillWidth = abs(thumbX - fillStartX)
-                if (fillWidth > 0.5f) {
+                if (!tintTrack && fillWidth > 0.5f) {
                     drawRoundRect(
                         color = accentColor.copy(alpha = 0.90f),
                         topLeft = Offset(fillLeft, centerY - trackStroke * 0.5f),
@@ -4431,7 +4375,7 @@ internal fun StudioParameterSlider(
                     center = Offset(thumbX, centerY + 1.dp.toPx())
                 )
                 drawCircle(TextPrimary, thumbRadius.toPx(), center)
-                if (isBipolar && !isModified) {
+                if (isBipolar && (!isModified || tintTrack && abs(thumbX - defaultX) < thumbRadius.toPx())) {
                     drawCircle(StudioTrough.copy(alpha = 1f), 2.dp.toPx(), center)
                 }
             }

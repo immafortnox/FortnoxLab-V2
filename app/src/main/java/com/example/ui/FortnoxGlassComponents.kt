@@ -91,6 +91,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -632,7 +634,9 @@ internal fun LiquidGlassChip(
     accentColor: Color = StatusActiveGreen,
     horizontalPadding: Dp = 12.dp,
     testTag: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    flat: Boolean = false,
+    leadingContent: (@Composable () -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val targetBg = when {
@@ -674,17 +678,30 @@ internal fun LiquidGlassChip(
         animationSpec = tween(durationMillis = 130),
         label = "chip_text"
     )
-    val dotVisible = isActive && !isSelected && showActiveDot
+    val dotVisible = isActive && (flat || !isSelected) && showActiveDot
     val chipShape = FortnoxShapes.Pill
 
     Row(
         modifier = modifier
             .tactileGlassPress(enabled = enabled)
             .height(FortnoxGlassMetrics.ChipHeight)
-            .clip(chipShape)
-            .background(bgColor)
-            .border(width = 0.85.dp, color = rimColor, shape = chipShape)
+            .then(
+                if (flat) Modifier.drawWithContent {
+                    drawContent()
+                    if (isSelected) {
+                        val inset = horizontalPadding.toPx()
+                        drawRect(
+                            color = StudioAccent,
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, size.height - 2.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size((size.width - inset * 2).coerceAtLeast(0f), 2.dp.toPx())
+                        )
+                    }
+                } else Modifier.clip(chipShape)
+                    .background(bgColor)
+                    .border(width = 0.85.dp, color = rimColor, shape = chipShape)
+            )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .then(if (flat) Modifier.semantics { selected = isSelected } else Modifier)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -695,13 +712,16 @@ internal fun LiquidGlassChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        if (icon != null) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(Modifier.width(5.dp))
+        } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier
-                    .size(14.5.dp)
+                    .size(16.dp)
                     .graphicsLayer { rotationZ = iconRotation }
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -871,24 +891,6 @@ internal fun LiquidGlassIconButton(
     enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            !enabled -> GlassChipDisabled
-            isActive -> ControlSelectedCard
-            else -> ControlSubtle
-        },
-        animationSpec = tween(durationMillis = 140),
-        label = "icon_btn_bg"
-    )
-    val rimColor by animateColorAsState(
-        targetValue = when {
-            !enabled -> HairlineDisabled
-            isActive -> HairlineStrong
-            else -> HairlineSubtle
-        },
-        animationSpec = tween(durationMillis = 140),
-        label = "icon_btn_rim"
-    )
     val iconTint by animateColorAsState(
         targetValue = when {
             !enabled -> TextDisabled
@@ -903,15 +905,11 @@ internal fun LiquidGlassIconButton(
         animationSpec = FortnoxMotion.pillSpring(),
         label = "icon_btn_rot"
     )
-    val shape = FortnoxShapes.IconButton
 
     Box(
         modifier = modifier
             .tactileGlassPress(enabled = enabled, pressedScale = 0.92f)
             .size(FortnoxGlassMetrics.IconButtonSize)
-            .clip(shape)
-            .background(bgColor)
-            .border(0.85.dp, rimColor, shape)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable(
                 interactionSource = interactionSource,

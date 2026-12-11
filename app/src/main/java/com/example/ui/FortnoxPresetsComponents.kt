@@ -2,6 +2,9 @@ package com.example.ui
 
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -17,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,8 +95,6 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PresetCategoryStrip(
     selectedCategory: PresetCategory,
-    favoritesCount: Int,
-    recipesCount: Int,
     archivedCount: Int,
     isSearchVisible: Boolean,
     searchQuery: String,
@@ -110,78 +110,69 @@ internal fun PresetCategoryStrip(
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(FortnoxGlassMetrics.StripHeight),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.StripHorizontalPadding),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val catScrollState = rememberScrollState()
-            EdgeFadedStripContainer(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(FortnoxGlassMetrics.StripHeight),
-                scrollState = catScrollState,
-                alwaysFadeRight = false
-            ) {
-                Row(
+            listOf(
+                PresetCategory.RECIPES to Icons.Rounded.Folder,
+                PresetCategory.FAVORITES to Icons.Rounded.Star
+            ).forEach { (category, icon) ->
+                val active = selectedCategory == category
+                LiquidGlassIconButton(
+                    icon = icon,
+                    contentDescription = category.label,
+                    isActive = active,
+                    accentColor = StudioAccent,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(catScrollState)
-                        .padding(start = FortnoxGlassMetrics.StripHorizontalPadding, end = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PresetCategory.entries.forEach { cat ->
-                        val selected = selectedCategory == cat
-                        val tag = "category_${cat.name.lowercase(Locale.US)}"
-                        val chipLabel = when (cat) {
-                            PresetCategory.FAVORITES -> if (favoritesCount > 0) "Избранное · $favoritesCount" else "Избранное"
-                            PresetCategory.RECIPES -> if (recipesCount > 0) "Мои · $recipesCount" else "Мои"
-                            else -> cat.label
-                        }
-                        LiquidGlassChip(
-                            label = chipLabel,
-                            isSelected = selected,
-                            horizontalPadding = 11.dp,
-                            testTag = tag,
-                            onClick = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSelectCategory(cat)
-                            }
-                        )
+                        .semantics { selected = active }
+                        .drawWithContent {
+                            drawContent()
+                            if (active) drawLine(
+                                StudioAccent,
+                                Offset(size.width * 0.25f, size.height - 2.dp.toPx()),
+                                Offset(size.width * 0.75f, size.height - 2.dp.toPx()),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                        },
+                    testTag = "category_${category.name.lowercase(Locale.US)}",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectCategory(category)
                     }
-                }
+                )
             }
+            LiquidGlassIconButton(
+                icon = Icons.Rounded.Search,
+                contentDescription = "Поиск пресетов",
+                isActive = isSearchVisible || searchQuery.isNotBlank(),
+                testTag = "search_presets_toggle",
+                onClick = onToggleSearch
+            )
+            Spacer(Modifier.width(6.dp))
+            LiquidGlassIconButton(
+                icon = Icons.Rounded.Inventory2,
+                contentDescription = stringResource(R.string.archive_title),
+                isActive = archivedCount > 0,
+                testTag = "catalog_archive_button",
+                onClick = onOpenArchive
+            )
+        }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            Row(
-                modifier = Modifier.padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                LiquidGlassIconButton(
-                    icon = Icons.Rounded.Inventory2,
-                    contentDescription = stringResource(R.string.archive_title),
-                    isActive = archivedCount > 0,
-                    testTag = "catalog_archive_button",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onOpenArchive()
-                    }
-                )
-
-                val searchActive = isSearchVisible || searchQuery.isNotBlank()
-                LiquidGlassIconButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = "Поиск пресетов",
-                    isActive = searchActive,
-                    testTag = "search_presets_toggle",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onToggleSearch()
-                    }
-                )
+        HorizontalGlassStrip {
+            PresetCategory.entries.forEach { category ->
+                if (category != PresetCategory.RECIPES && category != PresetCategory.FAVORITES) {
+                    LiquidGlassChip(
+                        label = category.label,
+                        isSelected = selectedCategory == category,
+                        flat = true,
+                        testTag = "category_${category.name.lowercase(Locale.US)}",
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSelectCategory(category)
+                        }
+                    )
+                }
             }
         }
 
@@ -440,11 +431,6 @@ private fun PresetListRow(
         animationSpec = tween(140),
         label = "preset_card_bg"
     )
-    val cardRimColor by animateColorAsState(
-        targetValue = if (isSelected) HairlineStrong else HairlineSubtle,
-        animationSpec = tween(140),
-        label = "preset_card_rim"
-    )
 
     Row(
         modifier = Modifier
@@ -452,11 +438,7 @@ private fun PresetListRow(
             .height(44.dp)
             .clip(cardShape)
             .background(cardBg)
-            .border(
-                width = 0.85.dp,
-                color = cardRimColor,
-                shape = cardShape
-            ),
+,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(

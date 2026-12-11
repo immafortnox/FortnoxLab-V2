@@ -1,6 +1,14 @@
 package com.example.ui
 
 import android.view.View
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.ui.theme.TextPrimary
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,6 +83,7 @@ fun EffectsStudioSection(
                             isSelected = group == selectedGroup,
                             isActive = group.tools.any { params.isEffectActive(it) },
                             horizontalPadding = 8.dp,
+                            flat = true,
                             testTag = "effect_group_${group.name.lowercase(Locale.US)}",
                             onClick = {
                                 if (group != selectedGroup) {
@@ -87,10 +96,10 @@ fun EffectsStudioSection(
                 }
             }
             LiquidGlassResetButton(
-                label = "Сброс",
+                label = "Сброс эффекта",
                 contentDescription = "Сбросить: ${selectedTool.label}",
                 isActive = isSelectedToolActive,
-                compact = true,
+                compact = false,
                 testTag = "reset_single_effect_button",
                 onClick = {
                     FortnoxHaptics.heavyReset(hostView)
@@ -111,13 +120,20 @@ fun EffectsStudioSection(
                 HorizontalGlassStrip {
                     selectedGroup.tools.forEach { tool ->
                         LiquidGlassChip(
+                            leadingContent = if (selectedGroup == EffectGroup.GLOW) {
+                                { GlowEffectSymbol(tool) }
+                            } else null,
                             label = tool.label,
+                            flat = true,
+                            horizontalPadding = if (selectedGroup == EffectGroup.GLOW) 6.dp else 10.dp,
                             isSelected = tool == selectedTool,
                             isActive = params.isEffectActive(tool),
                             testTag = "effect_tool_${tool.name.lowercase(Locale.US)}",
                             onClick = {
-                                FortnoxHaptics.apertureDetent(hostView)
-                                viewModel.selectEffectTool(tool)
+                                if (tool != selectedTool) {
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    viewModel.selectEffectTool(tool)
+                                }
                             }
                         )
                     }
@@ -149,6 +165,42 @@ fun EffectsStudioSection(
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun GlowEffectSymbol(tool: EffectToolItem) {
+    Canvas(Modifier.size(16.dp)) {
+        val unit = size.minDimension / 16f
+        when (tool) {
+            EffectToolItem.BLOOM -> {
+                drawCircle(TextPrimary.copy(alpha = 0.24f), 7 * unit)
+                drawCircle(TextPrimary.copy(alpha = 0.50f), 4.8f * unit)
+                drawCircle(TextPrimary, 2.4f * unit)
+            }
+            EffectToolItem.HALATION -> {
+                drawRoundRect(
+                    TextPrimary,
+                    topLeft = Offset(3 * unit, 3 * unit),
+                    size = Size(10 * unit, 10 * unit),
+                    cornerRadius = CornerRadius(2 * unit),
+                    style = Stroke(unit)
+                )
+                drawLine(TextPrimary, Offset(6 * unit, 5 * unit), Offset(6 * unit, 11 * unit), 2 * unit)
+            }
+            EffectToolItem.STARBURST -> {
+                val points = listOf(Offset(8f, 0f), Offset(9.5f, 6.5f), Offset(16f, 8f),
+                    Offset(9.5f, 9.5f), Offset(8f, 16f), Offset(6.5f, 9.5f),
+                    Offset(0f, 8f), Offset(6.5f, 6.5f))
+                drawPath(Path().apply {
+                    moveTo(8 * unit, 0f)
+                    points.drop(1).forEach { lineTo(it.x * unit, it.y * unit) }
+                    close()
+                }, TextPrimary)
+            }
+            else -> Unit
         }
     }
 }
