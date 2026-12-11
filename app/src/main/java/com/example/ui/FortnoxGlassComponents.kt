@@ -124,6 +124,8 @@ import com.example.ui.theme.HudScrimSelected
 import com.example.ui.theme.HudScrimSelectedBorder
 import com.example.ui.theme.StatusActiveGreen
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.ControlSelectedInk
+import com.example.ui.theme.StudioActionFill
 import com.example.ui.theme.StudioTrough
 import com.example.ui.theme.TextDisabled
 import com.example.ui.theme.TextPrimary
@@ -625,8 +627,8 @@ internal fun HorizontalGlassStrip(
 }
 
 @Composable
-private fun controlLabelStyle(selected: Boolean) = MaterialTheme.typography.labelLarge.copy(
-    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+private fun controlLabelStyle() = MaterialTheme.typography.labelLarge.copy(
+    fontWeight = FontWeight.Medium,
     fontSize = 12.5.sp,
     lineHeight = 15.sp,
     fontFeatureSettings = "tnum",
@@ -648,11 +650,14 @@ internal fun LiquidGlassChip(
     testTag: String? = null,
     enabled: Boolean = true,
     flat: Boolean = false,
-    leadingContent: (@Composable () -> Unit)? = null
+    leadingContent: (@Composable () -> Unit)? = null,
+    primaryAction: Boolean = false,
+    isActiveMarker: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val targetBg = when {
         !enabled -> GlassChipDisabled
+        primaryAction -> StudioActionFill
         isSelected -> ControlSelectedCard
         isActive -> ControlActive
         else -> ControlSubtle
@@ -675,6 +680,7 @@ internal fun LiquidGlassChip(
     val iconTint by animateColorAsState(
         targetValue = when {
             !enabled -> TextDisabled
+            primaryAction -> ControlSelectedInk
             isSelected || isActive -> TextPrimary
             else -> TextSecondary
         },
@@ -684,6 +690,7 @@ internal fun LiquidGlassChip(
     val textColor by animateColorAsState(
         targetValue = when {
             !enabled -> TextDisabled
+            primaryAction -> ControlSelectedInk
             isSelected || isActive -> TextPrimary
             else -> TextSecondary
         },
@@ -698,19 +705,12 @@ internal fun LiquidGlassChip(
             .tactileGlassPress(enabled = enabled)
             .height(FortnoxGlassMetrics.ChipHeight)
             .then(
-                if (flat) Modifier.drawWithContent {
-                    drawContent()
-                    if (isSelected) {
-                        val inset = horizontalPadding.toPx()
-                        drawRect(
-                            color = StudioAccent,
-                            topLeft = androidx.compose.ui.geometry.Offset(inset, size.height - 2.dp.toPx()),
-                            size = androidx.compose.ui.geometry.Size((size.width - inset * 2).coerceAtLeast(0f), 2.dp.toPx())
-                        )
-                    }
-                } else Modifier.clip(chipShape)
+                if (primaryAction) Modifier.clip(chipShape).background(bgColor)
+                else if (flat) Modifier.clip(chipShape)
+                    .background(if (isSelected && enabled) ControlSelectedCard else Color.Transparent)
+                else Modifier.clip(chipShape)
                     .background(bgColor)
-                    .border(width = FortnoxGlassMetrics.OutlineWidth, color = rimColor, shape = chipShape)
+                    .border(FortnoxGlassMetrics.OutlineWidth, rimColor, chipShape)
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .then(if (flat) Modifier.semantics { selected = isSelected } else Modifier)
@@ -737,6 +737,9 @@ internal fun LiquidGlassChip(
                     .graphicsLayer { rotationZ = iconRotation }
             )
             Spacer(modifier = Modifier.width(6.dp))
+        } else if (flat && showActiveDot && isActiveMarker) {
+            Box(Modifier.size(5.dp).background(if (dotVisible) accentColor else Color.Transparent, CircleShape))
+            Spacer(Modifier.width(6.dp))
         } else {
             AnimatedVisibility(
                 visible = dotVisible,
@@ -755,7 +758,7 @@ internal fun LiquidGlassChip(
         }
         Text(
             text = label,
-            style = controlLabelStyle(isSelected),
+            style = controlLabelStyle(),
             color = textColor,
             maxLines = 1,
             softWrap = false,
@@ -1025,7 +1028,7 @@ internal fun LiquidGlassSwatchChip(
         )
         Text(
             text = label,
-            style = controlLabelStyle(isSelected),
+            style = controlLabelStyle(),
             color = textColor,
             maxLines = 1,
             softWrap = false,
@@ -1090,7 +1093,6 @@ internal fun LiquidGlassSegmentedRow(
                         .fillMaxHeight()
                         .clip(thumbShape)
                         .background(ControlSelectedCard)
-                        .border(FortnoxGlassMetrics.OutlineWidth, HairlineStrong, thumbShape)
                 )
                 Row(modifier = Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { idx, label ->
@@ -1150,9 +1152,6 @@ internal fun LiquidGlassSegmentedRow(
                                     .weight(1f)
                                     .clip(thumbShape)
                                     .background(fill)
-                                    .then(
-                                        if (selected) Modifier.border(FortnoxGlassMetrics.OutlineWidth, HairlineStrong, thumbShape) else Modifier
-                                    )
                                     .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
                                     .selectable(selected = selected, role = Role.Tab) {
                                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

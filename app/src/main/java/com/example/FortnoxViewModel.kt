@@ -7196,10 +7196,7 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 params = state.params.copy(
-                    isGeometryEditActive = false,
-                    zoom = 1f,
-                    panX = 0f,
-                    panY = 0f
+                    isGeometryEditActive = false
                 )
             )
         }
@@ -7213,10 +7210,7 @@ class FortnoxViewModel : ViewModel() {
             state.copy(
                 statusBannerMessage = null,
                 params = state.params.copy(
-                    isGeometryEditActive = true,
-                    zoom = 1f,
-                    panX = 0f,
-                    panY = 0f
+                    isGeometryEditActive = true
                 )
             )
         }
@@ -7229,10 +7223,7 @@ class FortnoxViewModel : ViewModel() {
             } else {
                 state.copy(
                     params = state.params.copy(
-                        isGeometryEditActive = visible,
-                        zoom = if (visible) 1f else state.params.zoom,
-                        panX = if (visible) 0f else state.params.panX,
-                        panY = if (visible) 0f else state.params.panY
+                        isGeometryEditActive = visible
                     )
                 )
             }

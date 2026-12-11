@@ -56,7 +56,7 @@
     <string name="param_print_shift_zine">Контраст копии</string>
     <string name="param_fx_helios">Вихревое боке</string>
     <string name="param_fx_lomo_astigmatism">Радиальный зум</string>
-    <string name="param_fx_frosted_glass">Матовое стекло</string>
+    <string name="param_fx_frosted_glass">Интенсивность</string>
     <string name="param_fx_prism_edge">Боковая призма</string>
     <string name="param_fx_prism_edge_angle">Направление</string>
     <string name="param_fx_prism_edge_width">Ширина зоны</string>

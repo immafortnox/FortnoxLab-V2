@@ -3,8 +3,6 @@ package com.example.ui
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -58,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -126,15 +125,8 @@ internal fun PresetCategoryStrip(
                     accentColor = StudioAccent,
                     modifier = Modifier
                         .semantics { selected = active }
-                        .drawWithContent {
-                            drawContent()
-                            if (active) drawLine(
-                                StudioAccent,
-                                Offset(size.width * 0.25f, size.height - 2.dp.toPx()),
-                                Offset(size.width * 0.75f, size.height - 2.dp.toPx()),
-                                strokeWidth = 2.dp.toPx()
-                            )
-                        },
+                        .clip(FortnoxShapes.IconButton)
+                        .background(if (active) ControlSelectedCard else Color.Transparent),
                     testTag = "category_${category.name.lowercase(Locale.US)}",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -334,7 +326,6 @@ internal fun FilterSettings(
             testTag = "slider_filter_intensity",
             hostView = hostView,
             valueWidth = 54.dp,
-            trackOnSeparateLine = true,
             onValueChange = viewModel::updateFilterIntensity
         )
         StudioParameterSlider(
@@ -347,7 +338,6 @@ internal fun FilterSettings(
             testTag = "slider_filter_push_pull",
             hostView = hostView,
             valueWidth = 54.dp,
-            trackOnSeparateLine = true,
             onValueChange = viewModel::updatePushProcess
         )
     }

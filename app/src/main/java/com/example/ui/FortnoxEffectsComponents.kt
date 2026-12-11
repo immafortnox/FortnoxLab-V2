@@ -83,6 +83,7 @@ fun EffectsStudioSection(
                             isActive = group.tools.any { params.isEffectActive(it) },
                             horizontalPadding = 8.dp,
                             flat = true,
+                            isActiveMarker = true,
                             testTag = "effect_group_${group.name.lowercase(Locale.US)}",
                             onClick = {
                                 if (group != selectedGroup) {
@@ -217,6 +218,8 @@ internal fun EffectVariantOptions(
                 LiquidGlassChip(
                     label = label,
                     isSelected = index == selectedIndex,
+                    flat = true,
+                    isActiveMarker = true,
                     isActive = activeDots.getOrNull(index) == true,
                     testTag = "${tagPrefix}_subtab_$index",
                     onClick = {

@@ -26,13 +26,11 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -74,6 +72,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -520,9 +519,13 @@ fun FortnoxScreen(
         val panelGap = if (isCompactViewport) 4.dp else 6.dp
         val availableHeight = (maxHeight - FortnoxGlassMetrics.TopBarHeight -
             FortnoxGlassMetrics.DockHeight - bottomPadding - panelGap * 2).coerceAtLeast(0.dp)
-        // On short windows give the controls a larger share while keeping a separate preview.
-        val panelFraction = if (availableHeight < 300.dp) 0.72f else 0.48f
-        val panelHeight = minOf(availableHeight * panelFraction, 380.dp)
+        // All open tabs share the height of Format: modes, two tool rows and the action footer.
+        val compactSheet = FortnoxGlassMetrics.compactHeight
+        val sheetChrome = (if (compactSheet) 23.dp else 32.dp) +
+            maxOf(FortnoxGlassMetrics.IconButtonSize, with(LocalDensity.current) { 20.sp.toDp() })
+        val formatHeight = sheetChrome + FortnoxGlassMetrics.StripHeight * 3 +
+            FortnoxGlassMetrics.ChipHeight + 18.dp
+        val panelHeight = minOf(formatHeight, availableHeight * 0.78f)
         val openPhoto = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             if (uiState.hasUnsavedChanges) {
@@ -552,7 +555,6 @@ fun FortnoxScreen(
                 }
             )
         }
-        var glPreviewReady by remember { mutableStateOf(false) }
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
                 modifier = frame
@@ -562,7 +564,6 @@ fun FortnoxScreen(
                     hostView = hostView,
                     surfaceWidth = previewSurfaceWidth,
                     surfaceHeight = previewSurfaceHeight,
-                    onGlPreviewReadyChanged = { glPreviewReady = it },
                     onTransformGesture = viewModel::onTransformGesture,
                     onResetZoom = viewModel::resetViewportTransform,
                     onUpdateCropRect = viewModel::updateCropRect,
@@ -643,7 +644,6 @@ fun FortnoxScreen(
         }
         val collapsedHud: @Composable (Modifier) -> Unit = { hudModifier ->
             CollapsedCanvasLiquidHudRow(
-                visible = !isPanelOpen,
                 uiState = uiState,
                 hostView = hostView,
                 onUndo = undo,
@@ -656,27 +656,15 @@ fun FortnoxScreen(
                 modifier = hudModifier
             )
         }
-        val hasReset = hasCollapsedHudReset(uiState)
-        val actionCount = 3 + (if (hasReset) 1 else 0) +
-            (if (uiState.params.diagnosticMode != 0) 1 else 0)
-        // Only move the fit-mode row. Zoom and pan can occupy the field below the image.
-        val touchSize = maxOf(FortnoxGlassMetrics.OrbSize, LocalMinimumInteractiveComponentSize.current)
-        val hudBottomPadding = 8.dp
-        val density = LocalDensity.current
-        var previewSize by remember { mutableStateOf(IntSize.Zero) }
-        val hudFitsBelowPhoto = !isPanelOpen && uiState.bitmap != null &&
-            uiState.params.zoom == 1f && uiState.params.panX == 0f && uiState.params.panY == 0f &&
-            !uiState.params.isGeometryEditActive && with(density) {
-                val rowWidth = touchSize.roundToPx() * actionCount + 8.dp.roundToPx() * (actionCount - 1)
-                previewSize.width >= rowWidth &&
-                    previewBottomField(uiState, previewSize, glPreviewReady) >= touchSize.roundToPx() + hudBottomPadding.roundToPx()
-            }
+        val collapsedToolsHeight = maxOf(FortnoxGlassMetrics.OrbSize, LocalMinimumInteractiveComponentSize.current)
+        val toolAreaHeight by animateDpAsState(
+            targetValue = if (isPanelOpen) panelHeight + panelGap * 2 else collapsedToolsHeight,
+            animationSpec = tween(180),
+            label = "editor_tool_area_height"
+        )
         val photo: @Composable (Modifier) -> Unit = { frame ->
-            Box(frame.clipToBounds().onSizeChanged { previewSize = it }) {
+            Box(frame.clipToBounds()) {
                 preview(Modifier.fillMaxSize())
-                if (hudFitsBelowPhoto) {
-                    collapsedHud(Modifier.align(Alignment.BottomCenter).padding(bottom = hudBottomPadding))
-                }
                 if (isPanelOpen && uiState.activeTab != LabControlTab.GEOMETRY) {
                     ViewportFloatingHud(
                         uiState = uiState,
@@ -754,19 +742,22 @@ fun FortnoxScreen(
         ) {
             toolbar()
             photo(Modifier.weight(1f).fillMaxWidth())
-            if (!hudFitsBelowPhoto) collapsedHud(Modifier)
-            AnimatedVisibility(
-                visible = isPanelOpen,
-                enter = expandVertically(animationSpec = tween(180), expandFrom = Alignment.Bottom),
-                exit = shrinkVertically(animationSpec = tween(180), shrinkTowards = Alignment.Bottom)
+            Box(
+                Modifier.fillMaxWidth().height(toolAreaHeight).clipToBounds(),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                sheet(
-                    Modifier
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = panelGap)
-                        .height(panelHeight)
-                )
+                if (isPanelOpen) {
+                    sheet(
+                        Modifier
+                            .wrapContentHeight(Alignment.Bottom, unbounded = true)
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = panelGap)
+                            .height(panelHeight)
+                    )
+                } else {
+                    collapsedHud(Modifier)
+                }
             }
             dock(14.dp)
         }
@@ -991,7 +982,6 @@ private fun OpenGlViewportCanvas(
     hostView: View,
     surfaceWidth: Dp,
     surfaceHeight: Dp,
-    onGlPreviewReadyChanged: (Boolean) -> Unit,
     onTransformGesture: (Float, Float, Float) -> Unit,
     onResetZoom: () -> Unit,
     onUpdateCropRect: (Float, Float, Float, Float) -> Unit,
@@ -1066,6 +1056,20 @@ private fun OpenGlViewportCanvas(
         Rect(left, top, left + imgW, top + imgH)
     }
 
+    val cropParams = uiState.params
+    val cropCenter = imageRectInCanvas.center + Offset(
+        cropParams.panX * canvasWidthPx / 2f,
+        -cropParams.panY * canvasHeightPx / 2f
+    )
+    val cropHalfWidth = imageRectInCanvas.width * cropParams.zoom / 2f
+    val cropHalfHeight = imageRectInCanvas.height * cropParams.zoom / 2f
+    val cropImageRect = Rect(
+        cropCenter.x - cropHalfWidth,
+        cropCenter.y - cropHalfHeight,
+        cropCenter.x + cropHalfWidth,
+        cropCenter.y + cropHalfHeight
+    )
+    val updatedCropRect by rememberUpdatedState(cropImageRect)
     val updatedImageRect by rememberUpdatedState(imageRectInCanvas)
 
     Box(
@@ -1081,7 +1085,7 @@ private fun OpenGlViewportCanvas(
                 if (uiState.params.isGeometryEditActive) {
                     detectDragGestures(
                         onDragStart = { startOffset ->
-                            val rect = updatedImageRect
+                            val rect = updatedCropRect
                             val p = currentParams
                             val cLeft = rect.left + p.cropLeft * rect.width
                             val cTop = rect.top + p.cropTop * rect.height
@@ -1109,7 +1113,7 @@ private fun OpenGlViewportCanvas(
                         onDragCancel = { activeCropHandle = CropDragHandle.NONE },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            val rect = updatedImageRect
+                            val rect = updatedCropRect
                             if (rect.width <= 1f || rect.height <= 1f) return@detectDragGestures
                             val dx = dragAmount.x / rect.width
                             val dy = dragAmount.y / rect.height
@@ -1282,7 +1286,6 @@ private fun OpenGlViewportCanvas(
                     context = ctx,
                     renderer = renderer,
                     onGlAvailabilityChanged = { glHealthy ->
-                        onGlPreviewReadyChanged(glHealthy)
                         if (glHealthy) {
                             hasRenderedGlFrame = true
                             glInitFailed = false
@@ -1312,7 +1315,7 @@ private fun OpenGlViewportCanvas(
 
         if (uiState.params.isGeometryEditActive && currentImageW > 0 && currentImageH > 0) {
             CropAndPerspectiveOverlay(
-                imageRect = imageRectInCanvas,
+                imageRect = cropImageRect,
                 params = uiState.params,
                 isDraggingCrop = activeCropHandle != CropDragHandle.NONE
             )
@@ -1738,35 +1741,8 @@ private fun hasCollapsedHudReset(uiState: FortnoxUiState): Boolean =
         uiState.activePresetId != "bypass_raw" ||
         uiState.activeFilterId != "bypass_raw"
 
-private fun previewBottomField(
-    uiState: FortnoxUiState,
-    viewport: IntSize,
-    glPreviewReady: Boolean
-): Float {
-    if (!glPreviewReady) {
-        // The bitmap fallback fits the uncropped source.
-        val bitmap = uiState.bitmap ?: return 0f
-        return (viewport.height - viewport.width.toFloat() * bitmap.height / bitmap.width) / 2f
-    }
-    val params = uiState.params
-    val frame = if (params.hasGalleryFrame) uiState.effectiveFramedLayout else null
-    val scaleY = if (frame != null) {
-        GeometryMath.computeViewportQuadScaleForCanvas(
-            viewport.width, viewport.height, frame.canvasWidth, frame.canvasHeight
-        ).second
-    } else {
-        GeometryMath.computeViewportQuadScale(
-            viewport.width, viewport.height, uiState.imageWidth, uiState.imageHeight,
-            params.quarterTurns, params.isGeometryEditActive,
-            params.cropLeft, params.cropTop, params.cropRight, params.cropBottom
-        ).second
-    }
-    return viewport.height * (1f - scaleY) / 2f
-}
-
 @Composable
 private fun CollapsedCanvasLiquidHudRow(
-    visible: Boolean,
     uiState: FortnoxUiState,
     hostView: View,
     onUndo: () -> Unit,
@@ -1782,18 +1758,7 @@ private fun CollapsedCanvasLiquidHudRow(
     val hasEdits = hasCollapsedHudReset(uiState)
     val isZoomed = uiState.params.zoom > 1.01f
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(180)) + slideInVertically(
-            animationSpec = FortnoxMotion.pillSpring(),
-            initialOffsetY = { it / 3 }
-        ),
-        exit = fadeOut(tween(140)) + slideOutVertically(
-            animationSpec = tween(140),
-            targetOffsetY = { it / 3 }
-        ),
-        modifier = modifier
-    ) {
+    Box(modifier = modifier) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -2287,114 +2252,115 @@ private fun StudioFloatingLiquidSheet(
             }
         }
 
-        DirectionalGlassSubpanelTransition(
-            targetKey = uiState.activeTab,
-            ordinalOf = { it.ordinal },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(top = if (compactSheet) 4.dp else 6.dp)
-        ) { tab ->
-            if (tab == LabControlTab.EFFECTS) {
-                EffectsStudioSection(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    hostView = hostView,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else if (tab == LabControlTab.GEOMETRY) {
-                GeometryControlSection(uiState, viewModel, hostView, onClose, onConfirmGeometry)
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (tab == LabControlTab.FILTERS) {
-                        if (showFilterSettings) {
-                            FilterSettings(uiState, viewModel, hostView, Modifier.fillMaxSize())
-                        } else {
-                            val visiblePresets = remember(
-                                presets, uiState.userRecipes, uiState.selectedPresetCategory,
-                                uiState.favoritePresetIds, uiState.archivedPresetIds, uiState.presetSearchQuery
-                            ) {
-                                viewModel.visiblePresetsFor(uiState)
-                            }
-                            PresetCategoryStrip(
-                                selectedCategory = uiState.selectedPresetCategory,
-                                archivedCount = uiState.archivedPresetIds.size,
-                                isSearchVisible = uiState.isPresetSearchVisible,
-                                searchQuery = uiState.presetSearchQuery,
-                                searchResultsCount = visiblePresets.size,
-                                hostView = hostView,
-                                onSelectCategory = viewModel::selectPresetCategory,
-                                onToggleSearch = viewModel::togglePresetSearch,
-                                onSearchQueryChange = viewModel::updatePresetSearchQuery,
-                                onOpenArchive = onOpenArchive
-                            )
-                            PresetList(
-                                listState = presetListState,
-                                visiblePresets = visiblePresets,
-                                uiState = uiState,
-                                hostView = hostView,
-                                onSelectPreset = viewModel::applyFilterOrPreset,
-                                onLongPressPreset = { contextMenuPreset = it },
-                                onToggleFavorite = { viewModel.toggleFavoritePreset(it, localContext) },
-                                onRenameRecipe = { recipeToRename = it },
-                                onClearSearch = { viewModel.updatePresetSearchQuery("") },
-                                modifier = Modifier.fillMaxWidth().weight(1f)
-                            )
-                        }
-                    } else {
-                        when (tab) {
-                            LabControlTab.LIGHT -> LightQuickModeStrip(
-                                uiState = uiState,
-                                hostView = hostView,
-                                onSelectSubGroup = viewModel::selectLightSubGroup,
-                                onAutoBalance = viewModel::autoBalanceLight
-                            )
-                            LabControlTab.COLOR -> ColorQuickModeStrip(
-                                uiState = uiState,
-                                hostView = hostView,
-                                onSelectSubGroup = viewModel::selectColorSubGroup
-                            )
-                            LabControlTab.FILTERS, LabControlTab.EFFECTS, LabControlTab.GEOMETRY -> Unit
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp)
-                                .height(0.85.dp)
-                                .background(HairlineSubtle)
-                        )
-                        val sheetScrollState = rememberScrollState()
-                        LaunchedEffect(
-                            tab,
-                            uiState.selectedLightSubGroup,
-                            uiState.selectedColorSubGroup
-                        ) {
-                            sheetScrollState.scrollTo(0)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(sheetScrollState)
-                                .padding(top = 6.dp, bottom = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            when (tab) {
-                                LabControlTab.LIGHT -> LightControlSection(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    hostView = hostView
-                                )
-                                LabControlTab.COLOR -> ColorControlSection(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
+        ) {
+            val tab = uiState.activeTab
+            key(tab) {
+                if (tab == LabControlTab.EFFECTS) {
+                    EffectsStudioSection(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        hostView = hostView,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (tab == LabControlTab.GEOMETRY) {
+                    GeometryControlSection(uiState, viewModel, hostView, onClose, onConfirmGeometry)
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (tab == LabControlTab.FILTERS) {
+                            if (showFilterSettings) {
+                                FilterSettings(uiState, viewModel, hostView, Modifier.fillMaxSize())
+                            } else {
+                                val visiblePresets = remember(
+                                    presets, uiState.userRecipes, uiState.selectedPresetCategory,
+                                    uiState.favoritePresetIds, uiState.archivedPresetIds, uiState.presetSearchQuery
+                                ) {
+                                    viewModel.visiblePresetsFor(uiState)
+                                }
+                                PresetCategoryStrip(
+                                    selectedCategory = uiState.selectedPresetCategory,
+                                    archivedCount = uiState.archivedPresetIds.size,
+                                    isSearchVisible = uiState.isPresetSearchVisible,
+                                    searchQuery = uiState.presetSearchQuery,
+                                    searchResultsCount = visiblePresets.size,
                                     hostView = hostView,
-                                    onImportCubeLut = onImportCubeLut,
-                                    onExportCubeLut = onExportCubeLut
+                                    onSelectCategory = viewModel::selectPresetCategory,
+                                    onToggleSearch = viewModel::togglePresetSearch,
+                                    onSearchQueryChange = viewModel::updatePresetSearchQuery,
+                                    onOpenArchive = onOpenArchive
+                                )
+                                PresetList(
+                                    listState = presetListState,
+                                    visiblePresets = visiblePresets,
+                                    uiState = uiState,
+                                    hostView = hostView,
+                                    onSelectPreset = viewModel::applyFilterOrPreset,
+                                    onLongPressPreset = { contextMenuPreset = it },
+                                    onToggleFavorite = { viewModel.toggleFavoritePreset(it, localContext) },
+                                    onRenameRecipe = { recipeToRename = it },
+                                    onClearSearch = { viewModel.updatePresetSearchQuery("") },
+                                    modifier = Modifier.fillMaxWidth().weight(1f)
+                                )
+                            }
+                        } else {
+                            when (tab) {
+                                LabControlTab.LIGHT -> LightQuickModeStrip(
+                                    uiState = uiState,
+                                    hostView = hostView,
+                                    onSelectSubGroup = viewModel::selectLightSubGroup,
+                                    onAutoBalance = viewModel::autoBalanceLight
+                                )
+                                LabControlTab.COLOR -> ColorQuickModeStrip(
+                                    uiState = uiState,
+                                    hostView = hostView,
+                                    onSelectSubGroup = viewModel::selectColorSubGroup
                                 )
                                 LabControlTab.FILTERS, LabControlTab.EFFECTS, LabControlTab.GEOMETRY -> Unit
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .height(0.85.dp)
+                                    .background(HairlineSubtle)
+                            )
+                            val sheetScrollState = rememberScrollState()
+                            LaunchedEffect(
+                                tab,
+                                uiState.selectedLightSubGroup,
+                                uiState.selectedColorSubGroup
+                            ) {
+                                sheetScrollState.scrollTo(0)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(sheetScrollState)
+                                    .padding(top = 6.dp, bottom = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                when (tab) {
+                                    LabControlTab.LIGHT -> LightControlSection(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        hostView = hostView
+                                    )
+                                    LabControlTab.COLOR -> ColorControlSection(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        hostView = hostView,
+                                        onImportCubeLut = onImportCubeLut,
+                                        onExportCubeLut = onExportCubeLut
+                                    )
+                                    LabControlTab.FILTERS, LabControlTab.EFFECTS, LabControlTab.GEOMETRY -> Unit
+                                }
                             }
                         }
                     }
@@ -2468,7 +2434,6 @@ private fun StudioLiquidDock(
                     .graphicsLayer { alpha = pillAlpha }
                     .clip(tabShape)
                     .background(ControlSelectedCard)
-                    .border(width = 0.85.dp, color = HairlineStrong, shape = tabShape)
             )
 
             Row(
@@ -2723,7 +2688,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_exposure",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateExposure
             )
 
@@ -2736,7 +2700,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_brightness",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateBrightness
             )
 
@@ -2749,7 +2712,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_contrast",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateContrast
             )
 
@@ -2762,7 +2724,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_highlights",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateHighlights
             )
 
@@ -2775,7 +2736,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_shadows",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateShadows
             )
 
@@ -2788,7 +2748,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_fx_fade",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateFade
             )
         }
@@ -2808,7 +2767,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_fx_sharpness",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateSharpness
             )
 
@@ -2821,7 +2779,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_clarity",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateClarity
             )
 
@@ -2834,7 +2791,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_dehaze",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateDehaze
             )
 
@@ -2847,7 +2803,6 @@ private fun LightControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_denoise",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateDenoise
             )
         }
@@ -2897,7 +2852,6 @@ private fun LightControlSection(
                     accentColor = StudioAccent,
                     testTag = "slider_spotlight_intensity",
                     hostView = hostView,
-                    trackOnSeparateLine = true,
                     onValueChange = viewModel::updateSpotlightIntensity
                 )
 
@@ -2910,7 +2864,6 @@ private fun LightControlSection(
                     accentColor = StudioAccent,
                     testTag = "slider_spotlight_radius",
                     hostView = hostView,
-                    trackOnSeparateLine = true,
                     onValueChange = viewModel::updateSpotlightRadius
                 )
             }
@@ -2961,7 +2914,6 @@ private fun ColorControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_fx_warmth",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateWarmthShift
             )
 
@@ -2977,7 +2929,6 @@ private fun ColorControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_tint",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateTintShift
             )
 
@@ -2990,7 +2941,6 @@ private fun ColorControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_saturation",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateSaturation
             )
 
@@ -3003,7 +2953,6 @@ private fun ColorControlSection(
                 accentColor = StudioAccent,
                 testTag = "slider_light_color_density",
                 hostView = hostView,
-                trackOnSeparateLine = true,
                 onValueChange = viewModel::updateColorDensity
             )
         }
@@ -4171,8 +4120,8 @@ private fun GeometryControlSection(
             }
             LiquidGlassChip(
                 label = "Готово",
-                isSelected = true,
-                flat = true,
+                isSelected = false,
+                primaryAction = true,
                 enabled = !uiState.isAnalyzingPerspective,
                 testTag = "confirm_crop_button",
                 onClick = {
@@ -4183,6 +4132,8 @@ private fun GeometryControlSection(
         }
     }
 }
+
+private val ZeroSliderValue = Regex("^[+−-]?0(?:[.,]0+)?(?![\\d.,])")
 
 @Composable
 internal fun StudioParameterSlider(
@@ -4196,13 +4147,10 @@ internal fun StudioParameterSlider(
     hostView: View,
     valueWidth: Dp = 68.dp,
     hapticStep: Float? = null,
-    trackOnSeparateLine: Boolean = false,
     tintTrack: Boolean = false,
     enabled: Boolean = true,
     onValueChange: (Float) -> Unit
 ) {
-    val compact = FortnoxGlassMetrics.compactHeight
-    val density = LocalDensity.current
     val safeDefault = if (defaultValue.isFinite()) {
         defaultValue.coerceIn(valueRange.start, valueRange.endInclusive)
     } else {
@@ -4253,10 +4201,12 @@ internal fun StudioParameterSlider(
         label = "slider_thumb_radius"
     )
 
+    val displayValue = formattedValue.replace(ZeroSliderValue, "0")
+
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
         Box(
             modifier = trackModifier
-                .height(if (compact) 22.dp else 28.dp)
+                .height(28.dp)
                 .pointerInput(testTag, label, enabled) {
                     if (!enabled) return@pointerInput
                     val slopPx = viewConfiguration.touchSlop
@@ -4379,7 +4329,7 @@ internal fun StudioParameterSlider(
                 }
             }
 
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 22.dp) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 28.dp) {
                 Slider(
                     value = safeValue,
                     enabled = enabled,
@@ -4416,8 +4366,8 @@ internal fun StudioParameterSlider(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compact) 22.dp else 28.dp)
-                        .semantics { contentDescription = label; stateDescription = formattedValue }
+                        .height(28.dp)
+                        .semantics { contentDescription = label; stateDescription = displayValue }
                         .testTag(testTag)
                 )
             }
@@ -4437,11 +4387,6 @@ internal fun StudioParameterSlider(
         fontFeatureSettings = "tnum",
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     )
-    val textMeasurer = rememberTextMeasurer()
-    val labelWidth = with(density) {
-        textMeasurer.measure(label, labelStyle, maxLines = 1).size.width.toDp()
-    }
-    val numberColumn = valueWidth.coerceAtLeast(68.dp)
     BoxWithConstraints(
         modifier = modifierCompatWidth()
             .pointerInput(testTag, label, enabled) {
@@ -4455,68 +4400,34 @@ internal fun StudioParameterSlider(
                 )
             }
     ) {
-        val stackedNumberMaxWidth = maxWidth * 0.50f
-        val labelColumn = labelWidth.coerceAtLeast(76.dp)
-        val useSingleRow = !trackOnSeparateLine && density.fontScale <= 1.3f &&
-            labelColumn + numberColumn + 84.dp <= maxWidth
-        if (useSingleRow) {
+        val numberMaxWidth = maxWidth * 0.55f
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = if (compact) 28.dp else 31.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = label,
                     style = labelStyle,
                     color = labelColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(labelColumn)
+                    modifier = Modifier.weight(1f)
                 )
-                sliderTrack(Modifier.weight(1f))
                 Text(
-                    text = formattedValue,
+                    text = displayValue,
                     style = numberStyle,
                     color = valueColor,
                     textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(numberColumn)
+                    maxLines = 2,
+                    modifier = Modifier.widthIn(
+                        min = valueWidth.coerceAtMost(numberMaxWidth),
+                        max = numberMaxWidth
+                    )
                 )
             }
-        } else {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = labelStyle,
-                        color = labelColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = formattedValue,
-                        style = numberStyle,
-                        color = valueColor,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(
-                            min = numberColumn.coerceAtMost(stackedNumberMaxWidth),
-                            max = stackedNumberMaxWidth
-                        )
-                    )
-                }
-                sliderTrack(Modifier.fillMaxWidth())
-            }
+            sliderTrack(Modifier.fillMaxWidth())
         }
     }
 }
