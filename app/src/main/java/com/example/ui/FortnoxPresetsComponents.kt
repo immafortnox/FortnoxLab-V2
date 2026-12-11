@@ -427,8 +427,7 @@ private fun PresetListRow(
             .fillMaxWidth()
             .height(44.dp)
             .clip(cardShape)
-            .background(cardBg)
-,
+            .background(cardBg),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -453,7 +452,7 @@ private fun PresetListRow(
                         null
                     }
                 )
-                .padding(start = 12.dp, end = 4.dp),
+                .padding(start = FortnoxGlassMetrics.SectionSpacing, end = FortnoxGlassMetrics.ControlGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PresetMoodIndicator(

@@ -18,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -519,13 +518,17 @@ fun FortnoxScreen(
         val panelGap = if (isCompactViewport) 4.dp else 6.dp
         val availableHeight = (maxHeight - FortnoxGlassMetrics.TopBarHeight -
             FortnoxGlassMetrics.DockHeight - bottomPadding - panelGap * 2).coerceAtLeast(0.dp)
-        // All open tabs share the height of Format: modes, two tool rows and the action footer.
-        val compactSheet = FortnoxGlassMetrics.compactHeight
-        val sheetChrome = (if (compactSheet) 23.dp else 32.dp) +
-            maxOf(FortnoxGlassMetrics.IconButtonSize, with(LocalDensity.current) { 20.sp.toDp() })
-        val formatHeight = sheetChrome + FortnoxGlassMetrics.StripHeight * 3 +
-            FortnoxGlassMetrics.ChipHeight + 18.dp
-        val panelHeight = minOf(formatHeight, availableHeight * 0.78f)
+        val panelHeight = if (uiState.activeTab == LabControlTab.GEOMETRY) {
+            val compactSheet = FortnoxGlassMetrics.compactHeight
+            val sheetChrome = (if (compactSheet) 23.dp else 32.dp) +
+                maxOf(FortnoxGlassMetrics.IconButtonSize, with(LocalDensity.current) { 20.sp.toDp() })
+            val formatHeight = sheetChrome + FortnoxGlassMetrics.StripHeight * 3 +
+                FortnoxGlassMetrics.ChipHeight + 18.dp
+            minOf(formatHeight, availableHeight * 0.78f)
+        } else {
+            val panelFraction = if (availableHeight < 300.dp) 0.72f else 0.48f
+            minOf(availableHeight * panelFraction, 380.dp)
+        }
         val openPhoto = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             if (uiState.hasUnsavedChanges) {
@@ -1464,7 +1467,6 @@ private fun ViewportFloatingHud(
                                 enabled = isLeftPillClickable,
                                 pressedScale = 0.95f
                             )
-                            .animateContentSize(animationSpec = FortnoxMotion.sizeSpring())
                             .height(32.dp)
                             .studioHudSurface(
                                 shape = CircleShape,
@@ -2331,11 +2333,12 @@ private fun StudioFloatingLiquidSheet(
                                     .background(HairlineSubtle)
                             )
                             val sheetScrollState = rememberScrollState()
-                            LaunchedEffect(
-                                tab,
-                                uiState.selectedLightSubGroup,
-                                uiState.selectedColorSubGroup
-                            ) {
+                            val activeSubGroup = when (tab) {
+                                LabControlTab.LIGHT -> uiState.selectedLightSubGroup
+                                LabControlTab.COLOR -> uiState.selectedColorSubGroup
+                                else -> null
+                            }
+                            LaunchedEffect(activeSubGroup) {
                                 sheetScrollState.scrollTo(0)
                             }
                             Column(
@@ -3766,7 +3769,7 @@ private fun CurvesInteractiveEditor(
                             lineHeight = 11.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
-                        color = TextMuted,
+                        color = TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -3954,6 +3957,7 @@ private fun GeometryControlSection(
                                 LiquidGlassChip(
                                     label = chipLabel,
                                     isSelected = isSelected,
+                                    flat = true,
                                     testTag = "crop_aspect_${preset.name.lowercase(Locale.US)}",
                                     onClick = {
                                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -4201,7 +4205,9 @@ internal fun StudioParameterSlider(
         label = "slider_thumb_radius"
     )
 
-    val displayValue = formattedValue.replace(ZeroSliderValue, "0")
+    val displayValue = remember(formattedValue) {
+        formattedValue.replace(ZeroSliderValue, "0")
+    }
 
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
         Box(

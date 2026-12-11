@@ -677,16 +677,6 @@ internal fun LiquidGlassChip(
         animationSpec = tween(durationMillis = 140),
         label = "chip_rim"
     )
-    val iconTint by animateColorAsState(
-        targetValue = when {
-            !enabled -> TextDisabled
-            primaryAction -> ControlSelectedInk
-            isSelected || isActive -> TextPrimary
-            else -> TextSecondary
-        },
-        animationSpec = tween(durationMillis = 130),
-        label = "chip_icon_tint"
-    )
     val textColor by animateColorAsState(
         targetValue = when {
             !enabled -> TextDisabled
@@ -731,7 +721,7 @@ internal fun LiquidGlassChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = iconTint,
+                tint = textColor,
                 modifier = Modifier
                     .size(FortnoxGlassMetrics.HudIconSize)
                     .graphicsLayer { rotationZ = iconRotation }
@@ -792,13 +782,15 @@ internal fun LiquidGlassResetButton(
     modifier: Modifier = Modifier,
     contentDescription: String = label,
     compact: Boolean = false,
-    overPhoto: Boolean = false
+    overPhoto: Boolean = false,
+    quiet: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor by animateColorAsState(
         targetValue = when {
             overPhoto -> HudScrim
             isActive -> ControlActive
+            quiet -> Color.Transparent
             else -> GlassChipDisabled
         },
         animationSpec = tween(durationMillis = 140),
@@ -807,6 +799,8 @@ internal fun LiquidGlassResetButton(
     val rimColor by animateColorAsState(
         targetValue = if (overPhoto) {
             if (isActive) HudScrimBorder else HudScrimDisabledBorder
+        } else if (quiet) {
+            Color.Transparent
         } else {
             if (isActive) HairlineMedium else HairlineDisabled
         },
@@ -868,7 +862,7 @@ internal fun LiquidGlassResetButton(
                 imageVector = Icons.Rounded.RestartAlt,
                 contentDescription = contentDescription,
                 tint = contentTint,
-                modifier = Modifier.size(14.5.dp)
+                modifier = Modifier.size(FortnoxGlassMetrics.HudIconSize)
             )
             Text(
                 text = label,

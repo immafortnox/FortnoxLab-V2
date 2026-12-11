@@ -2,7 +2,6 @@ package com.example.ui
 
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -27,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,7 @@ internal fun GlassEffectInspector(
     val frostedActive = params.frostedGlass > 0.01f
     val rainyActive = params.rainyGlassIntensity > 0.01f
     val liquidActive = params.liquidChromeIntensity > 0.01f
-    var glassSubTab by remember {
+    var glassSubTab by rememberSaveable {
         mutableIntStateOf(
             when {
                 frostedActive -> 0
@@ -116,13 +117,8 @@ internal fun GlassEffectInspector(
         onSelect = { glassSubTab = it }
     )
 
-    AnimatedContent(
-        targetState = glassSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "glass_subtab_content"
-    ) { tab ->
+    key(glassSubTab) {
+        val tab = glassSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -345,7 +341,7 @@ internal fun HalationEffectInspector(
 ) {
     val halationActive = params.halationIntensity > 0.01f
     val auraActive = params.auraHaloIntensity > 0.01f
-    var halationSubTab by remember {
+    var halationSubTab by rememberSaveable {
         mutableIntStateOf(
             if (!halationActive && auraActive) 1 else 0
         )
@@ -373,13 +369,8 @@ internal fun HalationEffectInspector(
             }
         }
     }
-    AnimatedContent(
-        targetState = halationSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "halation_subtab_content"
-    ) { tab ->
+    key(halationSubTab) {
+        val tab = halationSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -598,7 +589,7 @@ internal fun BloomEffectInspector(
     val baseActive = params.bloomIntensity > 0.01f
     val mistActive = params.dreamMist > 0.01f || params.ortonSpillIntensity > 0.01f
     val gelActive = params.gelFloodIntensity > 0.01f
-    var bloomSubTab by remember {
+    var bloomSubTab by rememberSaveable {
         mutableIntStateOf(
             when {
                 baseActive -> 0
@@ -640,13 +631,8 @@ internal fun BloomEffectInspector(
             }
         }
     }
-    AnimatedContent(
-        targetState = bloomSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "bloom_subtab_content"
-    ) { tab ->
+    key(bloomSubTab) {
+        val tab = bloomSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -917,7 +903,7 @@ internal fun PorcelainGlossEffectInspector(
 ) {
     val porcelainActive = params.porcelainGloss > 0.01f
     val hologramActive = params.hologramIntensity > 0.01f
-    var glossSubTab by remember {
+    var glossSubTab by rememberSaveable {
         mutableIntStateOf(
             if (!porcelainActive && hologramActive) 1 else 0
         )
@@ -954,13 +940,8 @@ internal fun PorcelainGlossEffectInspector(
         onSelect = { glossSubTab = it }
     )
 
-    AnimatedContent(
-        targetState = glossSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "gloss_subtab_content"
-    ) { tab ->
+    key(glossSubTab) {
+        val tab = glossSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1160,7 +1141,7 @@ internal fun StarburstEffectInspector(
 ) {
     val classicActive = params.starburst > 0.01f
     val diffActive = params.starDiffIntensity > 0.01f
-    var starburstSubTab by remember {
+    var starburstSubTab by rememberSaveable {
         mutableIntStateOf(
             if (!classicActive && diffActive) 1 else 0
         )
@@ -1188,13 +1169,8 @@ internal fun StarburstEffectInspector(
             }
         }
     }
-    AnimatedContent(
-        targetState = starburstSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "starburst_subtab_content"
-    ) { tab ->
+    key(starburstSubTab) {
+        val tab = starburstSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp)

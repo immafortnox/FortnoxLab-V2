@@ -3,8 +3,7 @@ package com.example.ui
 import android.view.View
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.key
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,61 +34,65 @@ import com.example.VintageOpticMode
 import com.example.Y2kLcdStyle
 import com.example.ZineColorMode
 import com.example.ui.theme.StudioAccent
+import com.example.ui.theme.TextPrimary
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val printEffectDefaults = EditorialEffectsParams()
 
-@Composable
-internal fun VintageOpticsEffectInspector(
+internal fun LazyListScope.vintageOpticsItems(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
     LensOpticsGroup.entries.forEach { group ->
-        VintageOpticModeControls(VintageOpticMode.modesForLensGroup(group), uiState, viewModel, hostView)
+        vintageOpticModeItems(VintageOpticMode.modesForLensGroup(group), uiState, viewModel, hostView)
     }
 }
 
-@Composable
-internal fun LabPrintEffectInspector(
+internal fun LazyListScope.labPrintItems(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    VintageOpticModeControls(VintageOpticMode.unifiedPrintModes, uiState, viewModel, hostView)
+    vintageOpticModeItems(VintageOpticMode.unifiedPrintModes, uiState, viewModel, hostView)
 }
 
-@Composable
-private fun VintageOpticModeControls(
+private fun LazyListScope.vintageOpticModeItems(
     modes: List<VintageOpticMode>,
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
     modes.forEach { mode ->
-        key(mode) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = mode.label,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                LiquidGlassResetButton(
-                    label = "Сброс",
-                    contentDescription = "Сбросить: ${mode.label}",
-                    isActive = uiState.params.isVintageOpticActive(mode),
-                    testTag = "reset_optic_${mode.name.lowercase(Locale.US)}",
-                    onClick = {
-                        FortnoxHaptics.heavyReset(hostView)
-                        viewModel.resetVintageOpticMode(mode)
-                    }
-                )
+        item(key = mode.name) {
+            Column(verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = mode.label,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary
+                    )
+                    LiquidGlassResetButton(
+                        label = "Сброс",
+                        contentDescription = "Сбросить: ${mode.label}",
+                        isActive = uiState.params.isVintageOpticActive(mode),
+                        testTag = "reset_optic_${mode.name.lowercase(Locale.US)}",
+                        quiet = true,
+                        onClick = {
+                            FortnoxHaptics.heavyReset(hostView)
+                            viewModel.resetVintageOpticMode(mode)
+                        }
+                    )
+                }
+                VintageOpticModeSlider(mode, uiState.params, viewModel, hostView)
             }
-            VintageOpticModeSlider(mode, uiState.params, viewModel, hostView)
         }
     }
 }
@@ -216,7 +219,7 @@ private fun LensCoreOpticSliders(
         }
         VintageOpticMode.ANAMORPHIC -> Box(modifier = padModifier) {
             StudioParameterSlider(
-                label = stringResource(R.string.param_fx_anamorphic),
+                label = "Интенсивность",
                 value = params.anamorphicStreak,
                 defaultValue = 0.0f,
                 valueRange = 0.00f..1.00f,
