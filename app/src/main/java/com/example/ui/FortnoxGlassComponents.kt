@@ -727,7 +727,7 @@ internal fun LiquidGlassChip(
                     .graphicsLayer { rotationZ = iconRotation }
             )
             Spacer(modifier = Modifier.width(6.dp))
-        } else if (flat && showActiveDot && isActiveMarker) {
+        } else if (showActiveDot && isActiveMarker) {
             Box(Modifier.size(5.dp).background(if (dotVisible) accentColor else Color.Transparent, CircleShape))
             Spacer(Modifier.width(6.dp))
         } else {

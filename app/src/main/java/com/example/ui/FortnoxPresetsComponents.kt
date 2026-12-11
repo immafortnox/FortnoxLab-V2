@@ -109,10 +109,25 @@ internal fun PresetCategoryStrip(
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.StripHorizontalPadding),
-            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.fillMaxWidth().padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            HorizontalGlassStrip(modifier = Modifier.weight(1f)) {
+                PresetCategory.entries.forEach { category ->
+                    if (category != PresetCategory.RECIPES && category != PresetCategory.FAVORITES) {
+                        LiquidGlassChip(
+                            label = category.label,
+                            isSelected = selectedCategory == category,
+                            flat = true,
+                            testTag = "category_${category.name.lowercase(Locale.US)}",
+                            onClick = {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onSelectCategory(category)
+                            }
+                        )
+                    }
+                }
+            }
             listOf(
                 PresetCategory.RECIPES to Icons.Rounded.Folder,
                 PresetCategory.FAVORITES to Icons.Rounded.Star
@@ -149,23 +164,6 @@ internal fun PresetCategoryStrip(
                 testTag = "catalog_archive_button",
                 onClick = onOpenArchive
             )
-        }
-
-        HorizontalGlassStrip {
-            PresetCategory.entries.forEach { category ->
-                if (category != PresetCategory.RECIPES && category != PresetCategory.FAVORITES) {
-                    LiquidGlassChip(
-                        label = category.label,
-                        isSelected = selectedCategory == category,
-                        flat = true,
-                        testTag = "category_${category.name.lowercase(Locale.US)}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectCategory(category)
-                        }
-                    )
-                }
-            }
         }
 
         AnimatedVisibility(

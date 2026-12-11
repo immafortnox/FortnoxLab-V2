@@ -518,17 +518,9 @@ fun FortnoxScreen(
         val panelGap = if (isCompactViewport) 4.dp else 6.dp
         val availableHeight = (maxHeight - FortnoxGlassMetrics.TopBarHeight -
             FortnoxGlassMetrics.DockHeight - bottomPadding - panelGap * 2).coerceAtLeast(0.dp)
-        val panelHeight = if (uiState.activeTab == LabControlTab.GEOMETRY) {
-            val compactSheet = FortnoxGlassMetrics.compactHeight
-            val sheetChrome = (if (compactSheet) 23.dp else 32.dp) +
-                maxOf(FortnoxGlassMetrics.IconButtonSize, with(LocalDensity.current) { 20.sp.toDp() })
-            val formatHeight = sheetChrome + FortnoxGlassMetrics.StripHeight * 3 +
-                FortnoxGlassMetrics.ChipHeight + 18.dp
-            minOf(formatHeight, availableHeight * 0.78f)
-        } else {
-            val panelFraction = if (availableHeight < 300.dp) 0.72f else 0.48f
-            minOf(availableHeight * panelFraction, 380.dp)
-        }
+        // Preserve space for controls on short screens without a step at 300 dp.
+        val shortWindowAllowance = minOf(availableHeight * 0.72f, 216.dp)
+        val panelHeight = maxOf(availableHeight * 0.48f, shortWindowAllowance).coerceAtMost(380.dp)
         val openPhoto = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             if (uiState.hasUnsavedChanges) {
