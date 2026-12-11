@@ -1165,6 +1165,102 @@ object FortnoxShaders {
         }
     """
 
+    private const val COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE = """
+        // Hue-selective dye response. Match the target's luminance to the source before mixing.
+        vec3 referenceDye(vec3 color, vec3 target, float amount) {
+            const vec3 luma = vec3(.2126, .7152, .0722);
+            return mix(color, target + vec3(dot(color - target, luma)), amount);
+        }
+
+        vec3 referenceRegrade(vec3 src, int profile) {
+            float y = dot(src, vec3(.2126, .7152, .0722));
+            float chroma = max(src.r, max(src.g, src.b)) - min(src.r, min(src.g, src.b));
+            float toe = smoothstep(.018, .15, y);
+            float shadow = toe * (1.0 - smoothstep(.18, .49, y));
+            float middle = toe * (1.0 - smoothstep(.57, .88, y));
+            float light = smoothstep(.34, .82, y);
+            float white = smoothstep(.72, .98, y) * (1.0 - smoothstep(.045, .22, chroma));
+            float warm = smoothstep(.025, .21, src.r - src.b);
+            float amber = warm * smoothstep(.025, .18, src.g - src.b);
+            float red = smoothstep(.025, .22, src.r - src.g) * warm;
+            float leaf = smoothstep(.006, .14, src.g - src.r) * smoothstep(.02, .16, src.g - src.b);
+            float blue = smoothstep(.026, .22, src.b - src.r) * smoothstep(-.04, .12, src.b - src.g);
+            float cyan = smoothstep(.02, .18, min(src.g, src.b) - src.r);
+            float pink = smoothstep(.03, .19, min(src.r, src.b) - src.g);
+            float neutral = 1.0 - smoothstep(.02, .19, chroma);
+            vec3 color = src;
+
+            if (profile == 110) {
+                // Blue-grey water, rust on shore, almost neutral moss. Leave cloud whites quiet.
+                color = mix(vec3(y), src, .72);
+                color = referenceDye(color, vec3(.27,.39,.53), max(blue,cyan) * middle * .68);
+                color = referenceDye(color, vec3(.57,.32,.23), amber * middle * .58);
+                color = referenceDye(color, vec3(.29,.35,.22), leaf * middle * .58);
+                color += vec3(.057,.006,.037) * neutral * light * (1.0 - white);
+            } else if (profile == 111) {
+                // Oxide-red body and yellow cores, separated from near-black evergreen.
+                color = referenceDye(color, vec3(.055,.24,.15), shadow * (neutral*.68 + leaf*.60));
+                float emberCore = smoothstep(.47, .83, y);
+                vec3 oxide = mix(vec3(.76,.105,.072), vec3(.95,.62,.19), emberCore);
+                float litBlue = blue * smoothstep(.24, .59, y) * .70;
+                color = referenceDye(color, oxide, max(max(red, amber*.83), litBlue) * toe * .86);
+                color -= vec3(.045) * shadow;
+            } else if (profile == 112) {
+                // Reflected primary colors on lacquer, with neutral black and silver speculars.
+                color = referenceDye(color, vec3(.17,.24,.79), max(blue,cyan*.52) * middle * .88);
+                color = referenceDye(color, vec3(.87,.065,.25), max(red,pink) * toe * .82);
+                color = referenceDye(color, vec3(.56,.67,.09), leaf * toe * .71);
+                color = mix(color, vec3(y * .90), neutral * shadow * .47);
+            } else if (profile == 113) {
+                // Translucent mint and turquoise with distinct strawberry and amber points.
+                color = referenceDye(color, vec3(.43,.77,.45), leaf * toe * .72);
+                color = referenceDye(color, vec3(.15,.65,.80), max(cyan,blue*.73) * middle * .71);
+                color = referenceDye(color, vec3(.93,.31,.61), max(pink,red*.64) * toe * .76);
+                color = referenceDye(color, vec3(.89,.71,.25), amber * toe * .50);
+                color += vec3(.043,.060,.029) * neutral * middle;
+            } else if (profile == 114) {
+                // Steel-blue reflections, green tubes and peach ambient light on the same negative.
+                color = referenceDye(color, vec3(.21,.40,.70), max(blue,cyan) * middle * .64);
+                color = referenceDye(color, vec3(.45,.54,.18), leaf * middle * .63);
+                color = referenceDye(color, vec3(.94,.62,.49), max(red,amber) * toe * .61);
+                color += vec3(.004,.028,.052) * neutral * shadow;
+            } else if (profile == 115) {
+                // Sun-bleached yellow fibres with green still distinct and blue skies kept open.
+                color = referenceDye(color, vec3(.85,.59,.13), amber * toe * .79);
+                color = referenceDye(color, vec3(.31,.48,.12), leaf * middle * .62);
+                color = referenceDye(color, vec3(.29,.50,.81), max(blue,cyan*.65) * toe * .72);
+                color -= vec3(.028) * shadow;
+            } else if (profile == 116) {
+                // Cyan water next to saturated cherry and cream ceramics, with a soft white shoulder.
+                color = referenceDye(color, vec3(.10,.57,.92), max(cyan,blue) * toe * .73);
+                color = referenceDye(color, vec3(.85,.095,.19), red * toe * .81);
+                color += vec3(.038,.017,-.036) * neutral * light;
+                color = mix(color, vec3(.96,.945,.915), white * .24);
+            } else if (profile == 117) {
+                // Luminance-driven apricot sky against teal silhouettes and an olive transition.
+                color = mix(vec3(y), src, .66);
+                float sunset = smoothstep(.29,.66,y) * (1.0 - white*.82);
+                vec3 apricot = mix(vec3(.83,.44,.40), vec3(1.0,.69,.40), smoothstep(.47, .81, y));
+                color = referenceDye(color, apricot, sunset * (.63 + .26*warm));
+                color = referenceDye(color, vec3(.070,.34,.29), shadow * .76);
+                color = referenceDye(color, vec3(.46,.46,.18), leaf * middle * .52);
+            } else if (profile == 118) {
+                // Air in deep cobalt, amber lamp cores, black road with only a petrol trace.
+                color = referenceDye(color, vec3(.08,.31,.79), max(blue,cyan*.70) * toe * .88);
+                color = referenceDye(color, vec3(.99,.67,.20), max(amber,red*.66) * toe * .82);
+                color += vec3(-.010,.025,.029) * neutral * shadow;
+                color -= vec3(.036) * shadow;
+            } else if (profile == 119) {
+                // Vermilion enamel, biscuity leaves and cool pale neutrals under hard flash.
+                color = referenceDye(color, vec3(.94,.11,.066), red * toe * .89);
+                color = referenceDye(color, vec3(.72,.51,.35), amber * middle * .60);
+                color = referenceDye(color, vec3(.43,.66,.85), max(cyan,blue) * toe * .64);
+                color += vec3(-.014,.022,.024) * neutral * middle;
+            }
+            return fitPrintDyes(mix(color, src, white * .72));
+        }
+    """
+
     private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
         void main() {
             vec2 frameUv = (uApplyCropViewport == 1)
@@ -3154,8 +3250,10 @@ object FortnoxShaders {
                 }
             }
 
-            // 2.7b Dedicated Calibrated Reference Spectral Profiles (Strictly gated: 0 = Off, zero impact on existing presets)
-            if (uSpectralProfile >= 97 && uSpectralProfile <= 109) {
+            // 2.7b Dedicated spectral profiles (0 = Off)
+            if (uSpectralProfile >= 110 && uSpectralProfile <= 119) {
+                graded = referenceRegrade(graded, uSpectralProfile);
+            } else if (uSpectralProfile >= 97 && uSpectralProfile <= 109) {
                 graded = vividPrintColor(graded, uSpectralProfile);
             } else if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
                 graded = curatedColor(graded, uSpectralProfile);
@@ -7650,7 +7748,24 @@ object FortnoxShaders {
 
                 // (B) Dreamcore 2.0 Lush Ethereal Aura & Colored Mist (0=Crimson Veil, 1=Scarlet Radar Offset, 2=Ether Dream Mist)
                 if (dcAuraAmt > 0.002) {
-                    if (dcAuraStyle == 0) {
+                    if (dcAuraStyle == 2 && uSpectralProfile == 113) {
+                        // Colored defocus follows the actual light sources in the bloom pyramid.
+                        // Subtract the local core to keep large, evenly lit surfaces free of haze.
+                        vec3 spill = max(bloomMid - bloomNear, vec3(0.0));
+                        vec3 fringe = max(bloomFar - bloomMid, vec3(0.0));
+                        vec3 light = spill * 1.60 + fringe * 1.05;
+                        float warm = smoothstep(-0.025, 0.23, light.r - light.b);
+                        float pink = smoothstep(0.005, 0.15, min(light.r, light.b) - light.g);
+                        float core = smoothstep(0.05, 0.32, bloomNearLum);
+                        vec3 tint = mix(vec3(0.23, 0.63, 1.0), vec3(1.0, 0.60, 0.18), warm);
+                        tint = mix(tint, vec3(1.0, 0.28, 0.55), pink * 0.85);
+                        float scattered = dot(light, vec3(0.2126, 0.7152, 0.0722));
+                        float amount = smoothstep(0.018, 0.27, scattered)
+                                     * (1.0 - core * 0.75)
+                                     * (1.0 - smoothstep(0.66, 0.95, dcLuma))
+                                     * dcAuraAmt * 0.46;
+                        combined += (1.0 - combined) * tint * amount;
+                    } else if (dcAuraStyle == 0) {
                         // Style 0 = Алая вуаль (Dramatic Crimson-Scarlet Silhouette Halo bleeding into darks + Icy Porcelain-Mint Core Bloom)
                         float wideBleed = clamp(bloomFarLum * 1.55 + bloomMidLum * 0.72 - dcLuma * 0.55, 0.0, 1.0);
                         float darkReceptor = 1.0 - smoothstep(0.18, 0.76, dcLuma);
@@ -8127,6 +8242,7 @@ object FortnoxShaders {
         COMPOSITE_GRAIN_FRAG_PART_1,
         COMPOSITE_GRAIN_FRAG_PART_1A,
         COMPOSITE_GRAIN_FRAG_PART_PRINT_DYES,
+        COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE,
         COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,
