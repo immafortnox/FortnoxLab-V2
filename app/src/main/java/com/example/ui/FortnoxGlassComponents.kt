@@ -103,7 +103,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
-import com.example.EffectToolItem
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.ControlActive
 import com.example.ui.theme.ControlSelectedCard
@@ -151,7 +150,7 @@ internal fun Modifier.liquidGlassSurface(
     }
     return this
         .shadow(
-            elevation = if (isElevated) 10.dp else 14.dp,
+            elevation = if (isElevated) 3.dp else 5.dp,
             shape = shape,
             ambientColor = Color.Black.copy(alpha = 0.24f),
             spotColor = Color.Black.copy(alpha = 0.32f)
@@ -171,7 +170,7 @@ internal fun Modifier.studioHudSurface(
     enabled: Boolean = true
 ): Modifier = this
     .shadow(
-        elevation = 8.dp,
+        elevation = 2.dp,
         shape = shape,
         ambientColor = Color.Black.copy(alpha = 0.24f),
         spotColor = Color.Black.copy(alpha = 0.32f)
@@ -194,49 +193,6 @@ internal fun Modifier.studioPane(
     isSelected: Boolean = false
 ): Modifier = liquidGlassSurface(shape = shape, isElevated = isElevated, isSelected = isSelected)
 
-internal enum class LiquidPanelDetent {
-    COLLAPSED,
-    COMPACT,
-    EXPANDED
-}
-
-internal enum class EffectCluster(
-    val title: String,
-    val tools: List<EffectToolItem>
-) {
-    LIGHT_AND_GLASS(
-        title = "Свет и стекло",
-        tools = listOf(
-            EffectToolItem.GLASS,
-            EffectToolItem.PORCELAIN_GLOSS,
-            EffectToolItem.BLOOM,
-            EffectToolItem.HALATION,
-            EffectToolItem.STARBURST
-        )
-    ),
-    FILM_AND_OPTICS(
-        title = "Плёнка и оптика",
-        tools = listOf(
-            EffectToolItem.VINTAGE_OPTICS,
-            EffectToolItem.LIGHT_LEAK,
-            EffectToolItem.GRAIN,
-            EffectToolItem.VIGNETTE
-        )
-    ),
-    RETRO_LAB(
-        title = "Ретро-лаб",
-        tools = listOf(
-            EffectToolItem.VHS_TAPE,
-            EffectToolItem.LAB_PRINT
-        )
-    );
-
-    companion object {
-        fun clusterFor(tool: EffectToolItem): EffectCluster =
-            entries.firstOrNull { tool in it.tools } ?: LIGHT_AND_GLASS
-    }
-}
-
 /**
  * Unified 4 / 8 / 12 / 16 / 20 dp rhythm and metrics for the Graphite Pro Darkroom design system.
  */
@@ -247,6 +203,7 @@ internal object FortnoxGlassMetrics {
     val ChipHeight: Dp
         @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 14.sp.toDp() } + 10.dp)
     val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
+    val HudIconSize: Dp = 16.dp
     val StripHorizontalPadding: Dp = 14.dp
     val ContentHorizontalPadding: Dp = 14.dp
     val ChipSpacing: Dp = 6.dp
@@ -486,7 +443,7 @@ internal fun LiquidGlassOrbButton(
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .tactileGlassPress(interactionSource = interaction, enabled = enabled, pressedScale = 0.92f)
             .size(size)
-            .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.32f))
+            .shadow(2.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.32f))
             .clip(CircleShape)
             .background(fillColor)
             .border(0.85.dp, rimColor, CircleShape)
@@ -502,7 +459,7 @@ internal fun LiquidGlassOrbButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = iconTint,
-            modifier = Modifier.size(if (size >= 38.dp) 19.dp else 16.5.dp)
+            modifier = Modifier.size(if (size >= 38.dp) 19.dp else FortnoxGlassMetrics.HudIconSize)
         )
         if (showStatusDot) {
             Box(
@@ -1267,7 +1224,6 @@ internal fun StockCodeBadge(
                 red = (swatchColor.red * 0.45f + 0.55f).coerceIn(0f, 1f),
                 green = (swatchColor.green * 0.45f + 0.55f).coerceIn(0f, 1f),
                 blue = (swatchColor.blue * 0.45f + 0.55f).coerceIn(0f, 1f),
-                alpha = 0.96f
             )
         }
     }
@@ -1333,7 +1289,6 @@ internal fun <T> DirectionalGlassSubpanelTransition(
     Box(
         modifier = modifier.graphicsLayer {
             val p = progress.value
-            alpha = 0.80f + 0.20f * p
             translationX = (1f - p) * slidePx * directionSign
         }
     ) {

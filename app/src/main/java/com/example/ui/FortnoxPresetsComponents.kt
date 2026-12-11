@@ -4,7 +4,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,7 +12,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,35 +21,26 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items as lazyRowItems
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
@@ -62,23 +51,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.FilmPreset
@@ -88,11 +73,9 @@ import com.example.FortnoxViewModel
 import com.example.PresetCategory
 import com.example.R
 import com.example.ui.theme.ControlActive
-import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.FortnoxShapes
-import com.example.ui.theme.HairlineMedium
 import com.example.ui.theme.HairlineStrong
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.StudioAccent
@@ -116,7 +99,6 @@ internal fun PresetCategoryStrip(
     isSearchVisible: Boolean,
     searchQuery: String,
     searchResultsCount: Int,
-    isCatalogExpanded: Boolean,
     hostView: View,
     onSelectCategory: (PresetCategory) -> Unit,
     onToggleSearch: () -> Unit,
@@ -178,18 +160,16 @@ internal fun PresetCategoryStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (isCatalogExpanded) {
-                    LiquidGlassIconButton(
-                        icon = Icons.Rounded.Inventory2,
-                        contentDescription = stringResource(R.string.archive_title),
-                        isActive = archivedCount > 0,
-                        testTag = "catalog_archive_button",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onOpenArchive()
-                        }
-                    )
-                }
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Inventory2,
+                    contentDescription = stringResource(R.string.archive_title),
+                    isActive = archivedCount > 0,
+                    testTag = "catalog_archive_button",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onOpenArchive()
+                    }
+                )
 
                 val searchActive = isSearchVisible || searchQuery.isNotBlank()
                 LiquidGlassIconButton(
@@ -287,7 +267,8 @@ internal fun PresetCategoryStrip(
                         Box(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
-                                .size(28.dp)
+                                .width(44.dp)
+                    .fillMaxHeight()
                                 .clip(CircleShape)
                                 .testTag("clear_preset_search_button")
                                 .clickable(
@@ -324,766 +305,128 @@ internal fun FilterApplyModeBar(
     onSelectMode: (FilterApplyMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val compactH = FortnoxGlassMetrics.compactHeight
-    val segmentHeight = if (compactH) 25.dp else 27.dp
     val modes = FilterApplyMode.entries
-    val selectedModeIndex = modes.indexOf(applyMode).coerceAtLeast(0)
-    val gap = 3.dp
-    val containerShape = FortnoxShapes.SegmentedTrack
-    val thumbShape = FortnoxShapes.SegmentedThumb
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(segmentHeight + 6.dp)
-            .clip(containerShape)
-            .background(StudioTrough)
-            .border(0.85.dp, HairlineSubtle, containerShape)
-            .testTag("filter_apply_mode_toggle")
-            .padding(3.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val segWidth = ((maxWidth - gap * (modes.size - 1)) / modes.size).coerceAtLeast(0.dp)
-        val pillOffsetDp by animateDpAsState(
-            targetValue = (segWidth + gap) * selectedModeIndex,
-            animationSpec = FortnoxMotion.pillSpring(),
-            label = "apply_mode_pill_x"
-        )
-        if (segWidth > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .offset(x = pillOffsetDp)
-                    .width(segWidth)
-                    .height(segmentHeight)
-                    .clip(thumbShape)
-                    .background(ControlSelectedCard)
-                    .border(0.85.dp, HairlineStrong, thumbShape)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(gap)
-        ) {
-            modes.forEach { mode ->
-                val selected = applyMode == mode
-                val tag = if (mode == FilterApplyMode.WITH_EFFECTS) {
-                    "filter_mode_with_effects"
-                } else {
-                    "filter_mode_color_only"
-                }
-                val modeInteraction = remember { MutableInteractionSource() }
-                val textTint by animateColorAsState(
-                    targetValue = if (selected) TextPrimary else TextSecondary,
-                    animationSpec = tween(130),
-                    label = "apply_mode_text"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .tactileGlassPress(interactionSource = modeInteraction, pressedScale = 0.97f)
-                        .height(segmentHeight)
-                        .clip(thumbShape)
-                        .testTag(tag)
-                        .clickable(
-                            interactionSource = modeInteraction,
-                            indication = null
-                        ) {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectMode(mode)
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 11.8.sp,
-                            lineHeight = 14.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = textTint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-    }
+    LiquidGlassSegmentedRow(
+        tabs = modes.map { it.label },
+        selectedIndex = modes.indexOf(applyMode),
+        tagPrefix = "filter_mode",
+        itemTestTags = modes.map {
+            if (it == FilterApplyMode.WITH_EFFECTS) "filter_mode_with_effects" else "filter_mode_color_only"
+        },
+        hostView = hostView,
+        onSelect = { onSelectMode(modes[it]) },
+        modifier = modifier.testTag("filter_apply_mode_toggle")
+    )
 }
 
-internal class PresetStepRequest(val presetId: String)
-
 @Composable
-internal fun FiltersControlSection(
+internal fun FilterSettings(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
-    presets: List<FilmPreset>,
-    presetStep: PresetStepRequest?,
-    onSelectPreset: (FilmPreset) -> Unit,
-    isCatalogExpanded: Boolean,
     hostView: View,
-    onRenameRecipe: (FilmPreset) -> Unit,
-    onLongPressPreset: (FilmPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val localContext = LocalContext.current
-    val compactH = FortnoxGlassMetrics.compactHeight
-    val activeFilmId = if (uiState.activePresetId != "bypass_raw") {
-        uiState.activePresetId
-    } else {
-        uiState.activeFilterId
-    }
-    val visiblePresets = remember(
-        presets,
-        uiState.userRecipes,
-        uiState.selectedPresetCategory,
-        uiState.favoritePresetIds,
-        uiState.archivedPresetIds,
-        uiState.presetSearchQuery
-    ) {
-        viewModel.visiblePresetsFor(uiState)
-    }
-
-    val ribbonState = rememberLazyListState()
-    val catalogState = rememberLazyGridState()
-    val compactScroll = rememberScrollState()
-
-    if (!isCatalogExpanded) {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(compactScroll),
-                verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)
-            ) {
-                PresetsCompactHorizontalStrip(
-                    listState = ribbonState,
-                    filteredPresets = visiblePresets,
-                    selectedCategory = uiState.selectedPresetCategory,
-                    searchQuery = uiState.presetSearchQuery,
-                    activeItemId = activeFilmId,
-                    favoritePresetIds = uiState.favoritePresetIds,
-                    presetStep = presetStep,
-                    testTagPrefix = "filter",
-                    hostView = hostView,
-                    onSelectItem = onSelectPreset,
-                    onLongPressItem = onLongPressPreset,
-                    onRenameRecipe = onRenameRecipe,
-                    onClearSearch = { viewModel.updatePresetSearchQuery("") }
-                )
-
-                if (!uiState.isPresetSearchVisible) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(if (compactH) 2.dp else 3.dp)
-                    ) {
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_filter_intensity),
-                            value = uiState.params.filterIntensity,
-                            defaultValue = 1.0f,
-                            valueRange = 0.00f..1.25f,
-                            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_intensity",
-                            hostView = hostView,
-                            valueWidth = if (compactH) 42.dp else 48.dp,
-                            onValueChange = viewModel::updateFilterIntensity
-                        )
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_fx_push_process),
-                            value = uiState.params.pushProcess,
-                            defaultValue = 0.0f,
-                            valueRange = -1.00f..2.00f,
-                            formattedValue = if (compactH) {
-                                String.format(Locale.US, "%+.1f", uiState.params.pushProcess)
-                            } else {
-                                String.format(Locale.US, "%+.1f ст.", uiState.params.pushProcess)
-                            },
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_push_pull",
-                            hostView = hostView,
-                            valueWidth = if (compactH) 42.dp else 54.dp,
-                            onValueChange = viewModel::updatePushProcess
-                        )
-                    }
-                }
-            }
-
-            if (!uiState.isPresetSearchVisible) {
-                FilterApplyModeBar(
-                    applyMode = uiState.filterApplyMode,
-                    hostView = hostView,
-                    onSelectMode = viewModel::setFilterApplyMode,
-                    modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                )
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            PresetsGridSection(
-                gridState = catalogState,
-                filteredPresets = visiblePresets,
-                selectedCategory = uiState.selectedPresetCategory,
-                searchQuery = uiState.presetSearchQuery,
-                activeItemId = activeFilmId,
-                favoritePresetIds = uiState.favoritePresetIds,
-                presetStep = presetStep,
-                testTagPrefix = "filter",
-                hostView = hostView,
-                onSelectItem = onSelectPreset,
-                onLongPressItem = onLongPressPreset,
-                onToggleFavorite = { presetId ->
-                    viewModel.toggleFavoritePreset(presetId, localContext)
-                },
-                onRenameRecipe = onRenameRecipe,
-                onClearSearch = { viewModel.updatePresetSearchQuery("") },
-                headerSliders = if (uiState.isPresetSearchVisible) null else ({
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_filter_intensity),
-                            value = uiState.params.filterIntensity,
-                            defaultValue = 1.0f,
-                            valueRange = 0.00f..1.25f,
-                            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_intensity",
-                            hostView = hostView,
-                            valueWidth = 48.dp,
-                            onValueChange = viewModel::updateFilterIntensity
-                        )
-                        StudioParameterSlider(
-                            label = stringResource(R.string.param_fx_push_process),
-                            value = uiState.params.pushProcess,
-                            defaultValue = 0.0f,
-                            valueRange = -1.00f..2.00f,
-                            formattedValue = String.format(Locale.US, "%+.1f ст.", uiState.params.pushProcess),
-                            accentColor = StudioAccent,
-                            testTag = "slider_filter_push_pull",
-                            hostView = hostView,
-                            valueWidth = 54.dp,
-                            onValueChange = viewModel::updatePushProcess
-                        )
-                    }
-                }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-            )
-
-            FilterApplyModeBar(
-                applyMode = uiState.filterApplyMode,
-                hostView = hostView,
-                onSelectMode = viewModel::setFilterApplyMode,
-                modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-            )
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalFoundationApi::class)
-private fun PresetsCompactHorizontalStrip(
-    listState: LazyListState,
-    filteredPresets: List<FilmPreset>,
-    selectedCategory: PresetCategory,
-    searchQuery: String,
-    activeItemId: String,
-    favoritePresetIds: Set<String>,
-    presetStep: PresetStepRequest?,
-    testTagPrefix: String,
-    hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit,
-    onClearSearch: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val trimmedQuery = searchQuery.trim()
-    LaunchedEffect(presetStep) {
-        if (presetStep != null) {
-            val itemIndex = filteredPresets.indexOfFirst { it.id == presetStep.presetId }
-            if (itemIndex >= 0) {
-                val layout = listState.layoutInfo
-                revealSteppedPreset(
-                    index = itemIndex,
-                    visibleIndices = layout.visibleItemsInfo.map { it.index },
-                    viewportStart = layout.viewportStartOffset,
-                    viewportEnd = layout.viewportEndOffset,
-                    scrollToItem = listState::scrollToItem,
-                    scrollBy = { listState.scrollBy(it) },
-                    itemEnd = {
-                        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }
-                            ?.let { it.offset + it.size }
-                    }
-                )
-            }
-        }
-    }
-
-    LazyRow(
-        state = listState,
+    Column(
         modifier = modifier
-            .fillMaxWidth()
-            .testTag("presets_ribbon"),
-        contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (trimmedQuery.isNotEmpty() && filteredPresets.isEmpty()) {
-            item(key = "search_empty_state", contentType = "empty_state") {
-                EmptyPresetStripBanner(
-                    text = "Ничего не найдено",
-                    testTag = "search_empty_state",
-                    actionLabel = "Сбросить",
-                    onAction = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onClearSearch()
-                    }
-                )
-            }
-        } else if (selectedCategory == PresetCategory.FAVORITES && filteredPresets.isEmpty()) {
-            item(key = "favorites_empty_state", contentType = "empty_state") {
-                EmptyPresetStripBanner(
-                    text = "Добавьте фильтры в избранное долгим нажатием",
-                    testTag = "favorites_empty_state",
-                    icon = Icons.Rounded.StarBorder
-                )
-            }
-        } else if (selectedCategory == PresetCategory.RECIPES && filteredPresets.isEmpty()) {
-            item(key = "recipes_empty_state", contentType = "empty_state") {
-                EmptyPresetStripBanner(
-                    text = "Сохранённых пресетов пока нет",
-                    testTag = "recipes_empty_state",
-                    icon = Icons.Rounded.BookmarkBorder
-                )
-            }
-        } else {
-            lazyRowItems(
-                items = filteredPresets,
-                key = { it.id },
-                contentType = { if (it.isUserRecipe) "recipe" else "preset" }
-            ) { preset ->
-                PresetMoodPill(
-                    preset = preset,
-                    isSelected = activeItemId == preset.id,
-                    isFavorite = favoritePresetIds.contains(preset.id),
-                    testTagPrefix = testTagPrefix,
-                    hostView = hostView,
-                    onSelectItem = onSelectItem,
-                    onLongPressItem = onLongPressItem,
-                    onRenameRecipe = onRenameRecipe
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyPresetStripBanner(
-    text: String,
-    testTag: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
-) {
-    val shape = FortnoxShapes.Card
-    Row(
-        modifier = Modifier
-            .height(42.dp)
-            .clip(shape)
-            .background(ControlSubtle)
-            .border(0.85.dp, HairlineSubtle, shape)
-            .testTag(testTag)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        FilterApplyModeBar(uiState.filterApplyMode, hostView, viewModel::setFilterApplyMode)
+        StudioParameterSlider(
+            label = stringResource(R.string.param_filter_intensity),
+            value = uiState.params.filterIntensity,
+            defaultValue = 1.0f,
+            valueRange = 0.00f..1.25f,
+            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_filter_intensity",
+            hostView = hostView,
+            valueWidth = 54.dp,
+            trackOnSeparateLine = true,
+            onValueChange = viewModel::updateFilterIntensity
         )
-        if (actionLabel != null && onAction != null) {
-            LiquidGlassChip(
-                label = actionLabel,
-                isSelected = true,
-                onClick = onAction
-            )
-        }
+        StudioParameterSlider(
+            label = stringResource(R.string.param_fx_push_process),
+            value = uiState.params.pushProcess,
+            defaultValue = 0.0f,
+            valueRange = -1.00f..2.00f,
+            formattedValue = String.format(Locale.US, "%+.1f ст.", uiState.params.pushProcess),
+            accentColor = StudioAccent,
+            testTag = "slider_filter_push_pull",
+            hostView = hostView,
+            valueWidth = 54.dp,
+            trackOnSeparateLine = true,
+            onValueChange = viewModel::updatePushProcess
+        )
     }
 }
 
-/**
- * Лёгкая горизонтальная пилюля пресета:
- * — Цветовой индикатор настроения (18 dp) слева.
- * — Читаемое 1-строчное название без обрезок.
- * — Мгновенное переключение в 1 касание; долгое нажатие — быстрые действия.
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PresetMoodPill(
-    preset: FilmPreset,
-    isSelected: Boolean,
-    isFavorite: Boolean,
-    testTagPrefix: String,
+internal fun PresetList(
+    listState: LazyListState,
+    visiblePresets: List<FilmPreset>,
+    uiState: FortnoxUiState,
     hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
-    onRenameRecipe: (FilmPreset) -> Unit
-) {
-    val compactH = FortnoxGlassMetrics.compactHeight
-    val pillHeight = if (compactH) 36.dp else 40.dp
-    val pillShape = FortnoxShapes.Pill
-    val pillInteraction = remember { MutableInteractionSource() }
-    val pillBg by animateColorAsState(
-        targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
-        animationSpec = tween(140),
-        label = "preset_pill_bg"
-    )
-    val pillRim by animateColorAsState(
-        targetValue = if (isSelected) HairlineStrong else HairlineSubtle,
-        animationSpec = tween(140),
-        label = "preset_pill_rim"
-    )
-
-    Row(
-        modifier = Modifier
-            .height(pillHeight)
-            .tactileGlassPress(interactionSource = pillInteraction, pressedScale = 0.96f)
-            .clip(pillShape)
-            .background(pillBg)
-            .border(
-                width = 0.85.dp,
-                color = pillRim,
-                shape = pillShape
-            )
-            .testTag("${testTagPrefix}_${preset.id}")
-            .combinedClickable(
-                interactionSource = pillInteraction,
-                indication = LocalIndication.current,
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onSelectItem(preset)
-                },
-                onLongClick = if (preset.id != "bypass_raw") {
-                    {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onLongPressItem(preset)
-                    }
-                } else {
-                    null
-                }
-            )
-            .padding(
-                start = if (compactH) 9.dp else 10.dp,
-                end = if (preset.isUserRecipe) 7.dp else if (compactH) 11.dp else 13.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        PresetMoodIndicator(
-            preset = preset,
-            isSelected = isSelected,
-            size = if (compactH) 16.dp else 18.dp,
-            showSelectedHalo = true
-        )
-
-        Text(
-            text = preset.name,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = if (compactH) 12.2.sp else 12.8.sp,
-                lineHeight = 15.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both
-                )
-            ),
-            color = TextPrimary,
-            maxLines = 1,
-            softWrap = false
-        )
-
-        if (isFavorite && preset.id != "bypass_raw") {
-            Icon(
-                imageVector = Icons.Rounded.Star,
-                contentDescription = null,
-                tint = StudioAccent,
-                modifier = Modifier.size(11.5.dp)
-            )
-        }
-
-        if (preset.isUserRecipe) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(ControlIdle)
-                    .testTag("rename_recipe_${preset.id}")
-                    .clickable {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onRenameRecipe(preset)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Изменить пресет",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun PresetsGridSection(
-    gridState: LazyGridState,
-    filteredPresets: List<FilmPreset>,
-    selectedCategory: PresetCategory,
-    searchQuery: String,
-    activeItemId: String,
-    favoritePresetIds: Set<String>,
-    presetStep: PresetStepRequest?,
-    testTagPrefix: String,
-    hostView: View,
-    onSelectItem: (FilmPreset) -> Unit,
-    onLongPressItem: (FilmPreset) -> Unit,
+    onSelectPreset: (FilmPreset) -> Unit,
+    onLongPressPreset: (FilmPreset) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onRenameRecipe: (FilmPreset) -> Unit,
     onClearSearch: () -> Unit,
-    headerSliders: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val trimmedQuery = searchQuery.trim()
-    val filtered = filteredPresets
-    val headerCount = if (headerSliders != null) 1 else 0
-
-    LaunchedEffect(presetStep) {
-        if (presetStep != null) {
-            val itemIndex = filtered.indexOfFirst { it.id == presetStep.presetId }
-            if (itemIndex >= 0) {
-                val targetIndex = headerCount + itemIndex
-                val layout = gridState.layoutInfo
-                revealSteppedPreset(
-                    index = targetIndex,
-                    visibleIndices = layout.visibleItemsInfo.map { it.index },
-                    viewportStart = layout.viewportStartOffset,
-                    viewportEnd = layout.viewportEndOffset,
-                    scrollToItem = gridState::scrollToItem,
-                    scrollBy = { gridState.scrollBy(it) },
-                    itemEnd = {
-                        gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-                            ?.let { it.offset.y + it.size.height }
-                    }
-                )
-            }
-        }
-    }
-
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 144.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
-        state = gridState,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("presets_lazy_grid"),
-        contentPadding = PaddingValues(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    val activeId = uiState.activePresetId.takeUnless { it == "bypass_raw" } ?: uiState.activeFilterId
+    LazyColumn(
+        state = listState,
+        modifier = modifier.testTag("presets_vertical_list"),
+        contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (headerSliders != null) {
-            item(
-                key = "filter_sliders_header",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "sliders_header"
-            ) {
-                headerSliders()
-            }
-        }
-
-        if (trimmedQuery.isNotEmpty() && filtered.isEmpty()) {
-            item(
-                key = "search_empty_state",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "empty_state"
-            ) {
-                val emptyShape = FortnoxShapes.Card
+        if (visiblePresets.isEmpty()) {
+            val searching = uiState.presetSearchQuery.isNotBlank()
+            item(key = "presets_empty_state") {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(emptyShape)
-                        .background(ControlSubtle)
-                        .border(0.85.dp, HairlineSubtle, emptyShape)
-                        .testTag("search_empty_state")
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Ничего не найдено",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    LiquidGlassChip(
-                        label = "Сбросить",
-                        isSelected = true,
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onClearSearch()
-                        }
-                    )
-                }
-            }
-        } else if (selectedCategory == PresetCategory.FAVORITES && filtered.isEmpty()) {
-            item(
-                key = "favorites_empty_state",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "empty_state"
-            ) {
-                val emptyShape = FortnoxShapes.Card
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(emptyShape)
-                        .background(ControlSubtle)
-                        .border(0.85.dp, HairlineSubtle, emptyShape)
-                        .testTag("favorites_empty_state")
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.StarBorder,
-                        contentDescription = null,
-                        tint = StudioAccent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Избранных профилей пока нет",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f)
+                        text = when {
+                            searching -> "Ничего не найдено"
+                            uiState.selectedPresetCategory == PresetCategory.FAVORITES -> "Избранных профилей пока нет"
+                            uiState.selectedPresetCategory == PresetCategory.RECIPES -> "Сохранённых пресетов пока нет"
+                            else -> "В этой группе пока нет пресетов"
+                        },
+                        modifier = Modifier.weight(1f),
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.labelMedium
                     )
+                    if (searching) {
+                        LiquidGlassChip(label = "Сбросить", isSelected = true, onClick = onClearSearch)
+                    }
                 }
-            }
-        } else if (selectedCategory == PresetCategory.RECIPES && filtered.isEmpty()) {
-            item(
-                key = "recipes_empty_state",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "empty_state"
-            ) {
-                val emptyShape = FortnoxShapes.Card
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(emptyShape)
-                        .background(ControlSubtle)
-                        .border(0.85.dp, HairlineSubtle, emptyShape)
-                        .testTag("recipes_empty_state")
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BookmarkBorder,
-                        contentDescription = null,
-                        tint = StudioAccent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Сохранённых пресетов пока нет",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        } else {
-            items(
-                items = filtered,
-                key = { it.id },
-                contentType = { if (it.isUserRecipe) "recipe" else "preset" }
-            ) { preset ->
-                PresetGridCard(
-                    preset = preset,
-                    isSelected = activeItemId == preset.id,
-                    isFavorite = favoritePresetIds.contains(preset.id),
-                    testTagPrefix = testTagPrefix,
-                    hostView = hostView,
-                    onSelectItem = onSelectItem,
-                    onLongPressItem = onLongPressItem,
-                    onToggleFavorite = onToggleFavorite,
-                    onRenameRecipe = onRenameRecipe
-                )
             }
         }
-    }
-}
-
-private suspend fun revealSteppedPreset(
-    index: Int,
-    visibleIndices: List<Int>,
-    viewportStart: Int,
-    viewportEnd: Int,
-    scrollToItem: suspend (Int, Int) -> Unit,
-    scrollBy: suspend (Float) -> Float,
-    itemEnd: () -> Int?
-) {
-    if (visibleIndices.isEmpty() || index in visibleIndices) return
-    if (index < visibleIndices.first()) {
-        scrollToItem(index, -viewportStart)
-    } else {
-        // Bring one pixel into view to measure the item, then reveal the rest at the trailing edge.
-        scrollToItem(index, 1 - viewportEnd)
-        val overflow = (itemEnd() ?: return) - viewportEnd
-        if (overflow > 0) scrollBy(overflow.toFloat())
+        items(visiblePresets, key = { it.id }, contentType = { "preset" }) { preset ->
+            PresetListRow(
+                preset = preset,
+                isSelected = activeId == preset.id,
+                isFavorite = preset.id in uiState.favoritePresetIds,
+                hostView = hostView,
+                onSelectItem = onSelectPreset,
+                onLongPressItem = onLongPressPreset,
+                onToggleFavorite = onToggleFavorite,
+                onRenameRecipe = onRenameRecipe
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PresetGridCard(
+private fun PresetListRow(
     preset: FilmPreset,
     isSelected: Boolean,
     isFavorite: Boolean,
-    testTagPrefix: String,
     hostView: View,
     onSelectItem: (FilmPreset) -> Unit,
     onLongPressItem: (FilmPreset) -> Unit,
@@ -1106,59 +449,72 @@ private fun PresetGridCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tactileGlassPress(interactionSource = cardInteraction, pressedScale = 0.97f)
-            .heightIn(min = 44.dp)
+            .height(44.dp)
             .clip(cardShape)
             .background(cardBg)
             .border(
                 width = 0.85.dp,
                 color = cardRimColor,
                 shape = cardShape
-            )
-            .testTag("${testTagPrefix}_${preset.id}")
-            .combinedClickable(
-                interactionSource = cardInteraction,
-                indication = LocalIndication.current,
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onSelectItem(preset)
-                },
-                onLongClick = if (preset.id != "bypass_raw") {
-                    {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onLongPressItem(preset)
-                    }
-                } else {
-                    null
-                }
-            )
-            .padding(start = 9.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PresetMoodIndicator(
-            preset = preset,
-            isSelected = isSelected,
-            size = 13.dp,
-            showSelectedHalo = false
-        )
-        Spacer(modifier = Modifier.width(7.dp))
-        Text(
-            text = preset.name,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.6.sp,
-                lineHeight = 15.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
-            color = TextPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .testTag("filter_${preset.id}")
+                .semantics { selected = isSelected }
+                .combinedClickable(
+                    interactionSource = cardInteraction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onSelectItem(preset)
+                    },
+                    onLongClick = if (preset.id != "bypass_raw") {
+                        {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            onLongPressItem(preset)
+                        }
+                    } else {
+                        null
+                    }
+                )
+                .padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PresetMoodIndicator(
+                preset = preset,
+                isSelected = isSelected,
+                size = 10.dp,
+                showSelectedHalo = false
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = preset.name,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.6.sp,
+                    lineHeight = 15.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Box(Modifier.width(26.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                if (isSelected) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = StudioAccent, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
         if (preset.isUserRecipe) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .width(44.dp)
+                    .fillMaxHeight()
                     .clip(CircleShape)
                     .testTag("rename_recipe_${preset.id}")
                     .clickable {
@@ -1171,14 +527,15 @@ private fun PresetGridCard(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = "Изменить пресет",
                     tint = TextSecondary,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
         if (preset.id != "bypass_raw") {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .width(44.dp)
+                    .fillMaxHeight()
                     .clip(CircleShape)
                     .testTag("favorite_toggle_${preset.id}")
                     .clickable {

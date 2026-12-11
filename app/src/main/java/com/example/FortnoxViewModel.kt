@@ -1794,7 +1794,7 @@ data class FortnoxUiState(
     val selectedPresetCategory: PresetCategory = PresetCategory.ALL,
     val selectedSpectrumSubTag: SpectrumSubTag = SpectrumSubTag.ALL,
     val selectedLightSubGroup: LightSubGroup = LightSubGroup.TONE,
-    val selectedColorSubGroup: ColorSubGroup = ColorSubGroup.CHEMISTRY,
+    val selectedColorSubGroup: ColorSubGroup = ColorSubGroup.BALANCE,
     val selectedEffectTool: EffectToolItem = EffectToolItem.HALATION,
     val selectedLensOpticsGroup: LensOpticsGroup = LensOpticsGroup.LENS,
     val selectedVintageOpticMode: VintageOpticMode = VintageOpticMode.ANAMORPHIC,
@@ -1924,6 +1924,19 @@ class FortnoxViewModel : ViewModel() {
     private val redoStack = ArrayDeque<UndoHistoryEntry>()
     private var lastContinuousEditKey: String? = null
     private var lastContinuousEditTimestampMs: Long = 0L
+    private data class GeometryEditSession(
+        val plateLoadSequence: Int,
+        val params: FortnoxParams,
+        val uprightMode: UprightMode?,
+        val undo: List<UndoHistoryEntry>,
+        val redo: List<UndoHistoryEntry>,
+        val continuousEditKey: String?,
+        val continuousEditTimestampMs: Long
+    )
+
+    private var geometryEditSession: GeometryEditSession? = null
+    private var perspectiveAnalysisJob: Job? = null
+
 
     /**
      * Individually calibrated Film, Cinema & Experimental color stocks (from FortnoxPresetCatalog).
@@ -2019,7 +2032,7 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 params = previous.params.copy(
-                    isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY,
+                    isGeometryEditActive = state.params.isGeometryEditActive,
                     zoom = state.params.zoom,
                     panX = state.params.panX,
                     panY = state.params.panY
@@ -2055,7 +2068,7 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 params = next.params.copy(
-                    isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY,
+                    isGeometryEditActive = state.params.isGeometryEditActive,
                     zoom = state.params.zoom,
                     panX = state.params.panX,
                     panY = state.params.panY
@@ -3120,6 +3133,10 @@ class FortnoxViewModel : ViewModel() {
      */
     fun setDecodedPlate(bitmap: Bitmap, plateName: String, isRawDng: Boolean = false) {
         bannerDismissJob?.cancel()
+        geometryEditSession = null
+        val analysisJob = perspectiveAnalysisJob
+        perspectiveAnalysisJob = null
+        analysisJob?.cancel()
         undoStack.clear()
         redoStack.clear()
         lastContinuousEditKey = null
@@ -3134,6 +3151,7 @@ class FortnoxViewModel : ViewModel() {
                 plateLoadSequence = state.plateLoadSequence + 1,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
+                isAnalyzingPerspective = false,
                 isLoadingImage = false,
                 statusBannerMessage = null,
                 activeFilterId = "bypass_raw",
@@ -3159,6 +3177,10 @@ class FortnoxViewModel : ViewModel() {
         sourceUri: Uri? = null
     ) {
         bannerDismissJob?.cancel()
+        geometryEditSession = null
+        val analysisJob = perspectiveAnalysisJob
+        perspectiveAnalysisJob = null
+        analysisJob?.cancel()
         undoStack.clear()
         redoStack.clear()
         lastContinuousEditKey = null
@@ -3173,6 +3195,7 @@ class FortnoxViewModel : ViewModel() {
                 plateLoadSequence = state.plateLoadSequence + 1,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
+                isAnalyzingPerspective = false,
                 isLoadingImage = false,
                 statusBannerMessage = null,
                 activeFilterId = "bypass_raw",
@@ -3199,7 +3222,6 @@ class FortnoxViewModel : ViewModel() {
     fun selectTab(tab: LabControlTab) {
         bannerDismissJob?.cancel()
         _uiState.update { state ->
-            val enteringGeometry = tab == LabControlTab.GEOMETRY
             val leavingGeometry = state.activeTab == LabControlTab.GEOMETRY && tab != LabControlTab.GEOMETRY
             val leavingFiltersWithEmptySearch = state.activeTab == LabControlTab.FILTERS &&
                 tab != LabControlTab.FILTERS &&
@@ -3211,14 +3233,7 @@ class FortnoxViewModel : ViewModel() {
                 statusBannerMessage = null,
                 params = state.params.copy(
                     diagnosticMode = if (tab != LabControlTab.EFFECTS) 0 else state.params.diagnosticMode,
-                    isGeometryEditActive = when {
-                        enteringGeometry -> true
-                        leavingGeometry -> false
-                        else -> state.params.isGeometryEditActive
-                    },
-                    zoom = if (enteringGeometry || leavingGeometry) 1f else state.params.zoom,
-                    panX = if (enteringGeometry || leavingGeometry) 0f else state.params.panX,
-                    panY = if (enteringGeometry || leavingGeometry) 0f else state.params.panY
+                    isGeometryEditActive = !leavingGeometry && state.params.isGeometryEditActive
                 )
             )
         }
@@ -7111,8 +7126,71 @@ class FortnoxViewModel : ViewModel() {
     }
 
     // Geometry, Perspective & Crop Confirmation Controls
+    fun beginGeometrySession() {
+        val state = _uiState.value
+        if (geometryEditSession?.plateLoadSequence == state.plateLoadSequence) return
+        geometryEditSession = GeometryEditSession(
+            state.plateLoadSequence, state.params, state.activeUprightMode,
+            undoStack.toList(), redoStack.toList(),
+            lastContinuousEditKey, lastContinuousEditTimestampMs
+        )
+        lastContinuousEditKey = null
+        setGeometryEditOverlay(true)
+    }
+
+    fun cancelGeometrySession() {
+        val session = geometryEditSession ?: return
+        geometryEditSession = null
+        if (_uiState.value.plateLoadSequence != session.plateLoadSequence) return
+
+        val analysisJob = perspectiveAnalysisJob
+        perspectiveAnalysisJob = null
+        analysisJob?.cancel()
+        bannerDismissJob?.cancel()
+        undoStack.clear()
+        undoStack.addAll(session.undo)
+        redoStack.clear()
+        redoStack.addAll(session.redo)
+        lastContinuousEditKey = session.continuousEditKey
+        lastContinuousEditTimestampMs = session.continuousEditTimestampMs
+        val original = session.params
+        _uiState.update { state ->
+            state.copy(
+                activeUprightMode = session.uprightMode,
+                isAnalyzingPerspective = false,
+                statusBannerMessage = null,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                params = state.params.copy(
+                    straightenDegrees = original.straightenDegrees,
+                    verticalPerspective = original.verticalPerspective,
+                    horizontalPerspective = original.horizontalPerspective,
+                    quarterTurns = original.quarterTurns,
+                    flipHorizontal = original.flipHorizontal,
+                    flipVertical = original.flipVertical,
+                    cropLeft = original.cropLeft,
+                    cropTop = original.cropTop,
+                    cropRight = original.cropRight,
+                    cropBottom = original.cropBottom,
+                    cropAspectPreset = original.cropAspectPreset,
+                    isCropAspectInverted = original.isCropAspectInverted,
+                    galleryFrame = original.galleryFrame,
+                    isGeometryEditActive = false,
+                    zoom = original.zoom,
+                    panX = original.panX,
+                    panY = original.panY
+                )
+            )
+        }
+    }
+
     fun confirmGeometryCrop() {
         val stateNow = _uiState.value
+        if (stateNow.isAnalyzingPerspective ||
+            geometryEditSession?.plateLoadSequence != stateNow.plateLoadSequence
+        ) return
+        geometryEditSession = null
+        lastContinuousEditKey = null
         val w = stateNow.effectiveCroppedWidth
         val h = stateNow.effectiveCroppedHeight
         _uiState.update { state ->
@@ -7496,7 +7574,7 @@ class FortnoxViewModel : ViewModel() {
             )
         }
 
-        viewModelScope.launch {
+        perspectiveAnalysisJob = viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.Default) {
                     PerspectiveAnalyzer.analyze(
@@ -7567,8 +7645,9 @@ class FortnoxViewModel : ViewModel() {
             } catch (_: Exception) {
                 postTransientBanner("Не удалось проанализировать перспективу", 1800L)
             } finally {
-                _uiState.update { state ->
-                    if (state.isAnalyzingPerspective) state.copy(isAnalyzingPerspective = false) else state
+                if (perspectiveAnalysisJob === coroutineContext[Job]) {
+                    perspectiveAnalysisJob = null
+                    _uiState.update { state -> state.copy(isAnalyzingPerspective = false) }
                 }
             }
         }
