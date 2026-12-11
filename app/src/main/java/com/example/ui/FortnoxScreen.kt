@@ -169,7 +169,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -2208,7 +2207,7 @@ private fun StudioFloatingLiquidSheet(
                         LabControlTab.EFFECTS -> {
                             val activeEffects = uiState.params.activeEffectsCount
                             LiquidGlassResetButton(
-                                label = "Сброс всех",
+                                label = "Сбросить все",
                                 isActive = activeEffects > 0,
                                 compact = false,
                                 testTag = "reset_active_tab_button",
@@ -3849,7 +3848,8 @@ private fun GeometrySubToolbar(
     onRotate90: () -> Unit,
     onFlipHorizontal: () -> Unit,
     onFlipVertical: () -> Unit,
-    onToggleCropOrientation: () -> Unit
+    onToggleCropOrientation: () -> Unit,
+    onEnableCropEdit: () -> Unit
 ) {
     val isOrientationHighlighted = params.isCropAspectInverted
     val orientationIconRotation by animateFloatAsState(
@@ -3924,6 +3924,15 @@ private fun GeometrySubToolbar(
                         onToggleCropOrientation()
                     }
                 )
+                if (!params.isGeometryEditActive) {
+                    LiquidGlassChip(
+                        label = stringResource(R.string.action_edit_crop),
+                        isSelected = false,
+                        flat = true,
+                        testTag = "edit_crop_button",
+                        onClick = onEnableCropEdit
+                    )
+                }
             }
         }
 
@@ -3945,7 +3954,7 @@ private fun GeometryControlSection(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         HorizontalGlassStrip {
-            listOf("Формат", "Геометрия").forEachIndexed { index, label ->
+            listOf("Формат", "Геометрия", "Рамки").forEachIndexed { index, label ->
                 LiquidGlassChip(
                     label = label,
                     isSelected = section == index,
@@ -3985,25 +3994,6 @@ private fun GeometryControlSection(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (section == 0) {
-                        GeometrySubToolbar(
-                            params = params,
-                            hostView = hostView,
-                            onRotate90 = viewModel::rotate90Clockwise,
-                            onFlipHorizontal = viewModel::toggleFlipHorizontal,
-                            onFlipVertical = viewModel::toggleFlipVertical,
-                            onToggleCropOrientation = viewModel::toggleCropAspectOrientation
-                        )
-                        if (!params.isGeometryEditActive) {
-                            HorizontalGlassStrip {
-                                LiquidGlassChip(
-                                    label = stringResource(R.string.action_edit_crop),
-                                    isSelected = false,
-                                    icon = Icons.Rounded.Crop,
-                                    testTag = "edit_crop_button",
-                                    onClick = viewModel::enableGeometryCropEdit
-                                )
-                            }
-                        }
                         HorizontalGlassStrip {
                             CropAspectPreset.entries.forEach { preset ->
                                 val isSelected = params.cropAspectPreset == preset
@@ -4023,12 +4013,16 @@ private fun GeometryControlSection(
                                 )
                             }
                         }
-                        Text(
-                            text = "Рамка",
-                            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary
+                        GeometrySubToolbar(
+                            params = params,
+                            hostView = hostView,
+                            onRotate90 = viewModel::rotate90Clockwise,
+                            onFlipHorizontal = viewModel::toggleFlipHorizontal,
+                            onFlipVertical = viewModel::toggleFlipVertical,
+                            onToggleCropOrientation = viewModel::toggleCropAspectOrientation,
+                            onEnableCropEdit = viewModel::enableGeometryCropEdit
                         )
+                    } else if (section == 2) {
                         HorizontalGlassStrip(stripTestTag = "gallery_frame_color_row") {
                             GalleryFrameColor.entries.forEach { colorMode ->
                                 val isSelected = params.frameColorMode == colorMode
@@ -4071,6 +4065,7 @@ private fun GeometryControlSection(
                                 formattedValue = "${(params.frameThickness * 100).roundToInt()}%",
                                 accentColor = StudioAccent,
                                 testTag = "slider_frame_thickness",
+                                enabled = params.hasGalleryFrame,
                                 hostView = hostView,
                                 onValueChange = viewModel::updateGalleryFrameThickness
                             )
@@ -4082,7 +4077,8 @@ private fun GeometryControlSection(
                             GalleryFrameRatio.entries.forEach { ratio ->
                                 LiquidGlassChip(
                                     label = ratio.label,
-                                    isSelected = params.hasGalleryFrame && params.frameCanvasRatio == ratio,
+                                    isSelected = params.frameCanvasRatio == ratio,
+                                    enabled = params.hasGalleryFrame,
                                     testTag = "frame_ratio_${ratio.name.lowercase(Locale.US)}",
                                     onClick = {
                                         FortnoxHaptics.apertureDetent(hostView)
@@ -4092,7 +4088,8 @@ private fun GeometryControlSection(
                             }
                             LiquidGlassChip(
                                 label = stringResource(R.string.param_frame_gallery_bottom),
-                                isSelected = params.frameGalleryBottom && params.hasGalleryFrame,
+                                isSelected = params.frameGalleryBottom,
+                                enabled = params.hasGalleryFrame,
                                 isActive = params.frameGalleryBottom && params.hasGalleryFrame,
                                 testTag = "frame_gallery_bottom_toggle",
                                 onClick = {
@@ -4201,6 +4198,7 @@ internal fun StudioParameterSlider(
     hapticStep: Float? = null,
     trackOnSeparateLine: Boolean = false,
     tintTrack: Boolean = false,
+    enabled: Boolean = true,
     onValueChange: (Float) -> Unit
 ) {
     val compact = FortnoxGlassMetrics.compactHeight
@@ -4235,12 +4233,12 @@ internal fun StudioParameterSlider(
     }
 
     val labelColor by animateColorAsState(
-        targetValue = if (isModified) TextPrimary else TextSecondary,
+        targetValue = if (!enabled) TextDisabled else if (isModified) TextPrimary else TextSecondary,
         animationSpec = tween(durationMillis = 150),
         label = "slider_label_color"
     )
     val valueColor by animateColorAsState(
-        targetValue = if (isModified) accentColor else TextPrimary,
+        targetValue = if (!enabled) TextDisabled else if (isModified) accentColor else TextPrimary,
         animationSpec = tween(durationMillis = 150),
         label = "slider_value_color"
     )
@@ -4259,7 +4257,8 @@ internal fun StudioParameterSlider(
         Box(
             modifier = trackModifier
                 .height(if (compact) 22.dp else 28.dp)
-                .pointerInput(testTag, label) {
+                .pointerInput(testTag, label, enabled) {
+                    if (!enabled) return@pointerInput
                     val slopPx = viewConfiguration.touchSlop
                     val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
                     val maxDoubleTapDistPx = 48.dp.toPx()
@@ -4351,7 +4350,7 @@ internal fun StudioParameterSlider(
                 val fillWidth = abs(thumbX - fillStartX)
                 if (!tintTrack && fillWidth > 0.5f) {
                     drawRoundRect(
-                        color = accentColor.copy(alpha = 0.90f),
+                        color = if (enabled) accentColor.copy(alpha = 0.90f) else TextDisabled,
                         topLeft = Offset(fillLeft, centerY - trackStroke * 0.5f),
                         size = Size(fillWidth, trackStroke),
                         cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
@@ -4374,7 +4373,7 @@ internal fun StudioParameterSlider(
                     radius = thumbRadius.toPx() + 1.5.dp.toPx(),
                     center = Offset(thumbX, centerY + 1.dp.toPx())
                 )
-                drawCircle(TextPrimary, thumbRadius.toPx(), center)
+                drawCircle(if (enabled) TextPrimary else TextDisabled, thumbRadius.toPx(), center)
                 if (isBipolar && (!isModified || tintTrack && abs(thumbX - defaultX) < thumbRadius.toPx())) {
                     drawCircle(StudioTrough.copy(alpha = 1f), 2.dp.toPx(), center)
                 }
@@ -4383,6 +4382,7 @@ internal fun StudioParameterSlider(
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 22.dp) {
                 Slider(
                     value = safeValue,
+                    enabled = enabled,
                     interactionSource = sliderInteractionSource,
                     onValueChange = { rawValue ->
                         val stepResult = MechanicalDetentEvaluator.evaluateSliderMove(
@@ -4424,9 +4424,28 @@ internal fun StudioParameterSlider(
         }
     }
 
+    val labelStyle = MaterialTheme.typography.labelLarge.copy(
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val numberStyle = MaterialTheme.typography.labelLarge.copy(
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
+        fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val labelWidth = with(density) {
+        textMeasurer.measure(label, labelStyle, maxLines = 1).size.width.toDp()
+    }
+    val numberColumn = valueWidth.coerceAtLeast(68.dp)
     BoxWithConstraints(
         modifier = modifierCompatWidth()
-            .pointerInput(testTag, label) {
+            .pointerInput(testTag, label, enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(
                     onDoubleTap = {
                         if (SystemClock.uptimeMillis() - lastResetUptimeMs > 400L) {
@@ -4436,7 +4455,10 @@ internal fun StudioParameterSlider(
                 )
             }
     ) {
-        val useSingleRow = !trackOnSeparateLine && maxWidth >= 252.dp && density.fontScale <= 1.3f
+        val stackedNumberMaxWidth = maxWidth * 0.50f
+        val labelColumn = labelWidth.coerceAtLeast(76.dp)
+        val useSingleRow = !trackOnSeparateLine && density.fontScale <= 1.3f &&
+            labelColumn + numberColumn + 84.dp <= maxWidth
         if (useSingleRow) {
             Row(
                 modifier = Modifier
@@ -4447,40 +4469,22 @@ internal fun StudioParameterSlider(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both
-                        )
-                    ),
+                    style = labelStyle,
                     color = labelColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(min = 76.dp, max = 112.dp)
+                    modifier = Modifier.width(labelColumn)
                 )
                 sliderTrack(Modifier.weight(1f))
                 Text(
                     text = formattedValue,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                        fontFeatureSettings = "tnum",
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both
-                        )
-                    ),
+                    style = numberStyle,
                     color = valueColor,
                     textAlign = TextAlign.End,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.widthIn(min = (valueWidth * 0.65f).coerceAtLeast(36.dp))
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(numberColumn)
                 )
             }
         } else {
@@ -4492,31 +4496,23 @@ internal fun StudioParameterSlider(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = if (compact) 12.sp else 13.sp,
-                            lineHeight = if (compact) 15.sp else 17.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
+                        style = labelStyle,
                         color = labelColor,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = formattedValue,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 12.5.sp,
-                            lineHeight = if (compact) 15.sp else 17.sp,
-                            fontFeatureSettings = "tnum",
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
+                        style = numberStyle,
                         color = valueColor,
                         textAlign = TextAlign.End,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.widthIn(min = valueWidth * 0.65f)
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(
+                            min = numberColumn.coerceAtMost(stackedNumberMaxWidth),
+                            max = stackedNumberMaxWidth
+                        )
                     )
                 }
                 sliderTrack(Modifier.fillMaxWidth())

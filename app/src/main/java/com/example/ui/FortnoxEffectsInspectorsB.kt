@@ -2,22 +2,15 @@ package com.example.ui
 
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -126,29 +119,7 @@ internal fun GrainEffectInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    var grainFxSubTab by remember { mutableIntStateOf(0) }
-    val grainActive = params.grainAmount > 0.01f
-    val grainTonesModified = grainActive && (
-        abs(params.grainShadows - 0.70f) > 0.03f ||
-            abs(params.grainMidtones - 0.65f) > 0.03f ||
-            abs(params.grainHighlights - 0.25f) > 0.03f
-        )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LiquidGlassSegmentedRow(
-            tabs = listOf("Структура", "По тонам"),
-            selectedIndex = grainFxSubTab,
-            tagPrefix = "fx_grain",
-            hostView = hostView,
-            activeDots = listOf(grainActive, grainTonesModified),
-            modifier = Modifier.weight(1f),
-            onSelect = { grainFxSubTab = it }
-        )
+    HorizontalGlassStrip {
         LiquidGlassChip(
             label = "Узор",
             isSelected = false,
@@ -161,111 +132,101 @@ internal fun GrainEffectInspector(
             }
         )
     }
-    AnimatedContent(
-        targetState = grainFxSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "grain_subtab_content"
-    ) { tab ->
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (tab == 0) {
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_amount),
-                value = params.grainAmount,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainAmount * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_amount",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainAmount
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_size),
-                value = params.grainSize,
-                defaultValue = 0.32f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainSize * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_size",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainSize
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_resolution),
-                value = params.grainResolution,
-                defaultValue = 0.65f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainResolution * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_resolution",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainResolution
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_roughness),
-                value = params.grainRoughness,
-                defaultValue = 0.35f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainRoughness * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_roughness",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainRoughness
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_chroma),
-                value = params.grainChroma,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainChroma * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_chroma",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainChroma
-            )
-        } else {
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_shadows),
-                value = params.grainShadows,
-                defaultValue = 0.70f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainShadows * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_shadows",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainShadows
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_midtones),
-                value = params.grainMidtones,
-                defaultValue = 0.65f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainMidtones * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_midtones",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainMidtones
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_grain_highlights),
-                value = params.grainHighlights,
-                defaultValue = 0.25f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.grainHighlights * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_grain_highlights",
-                hostView = hostView,
-                onValueChange = viewModel::updateGrainHighlights
-            )
-            }
-        }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_amount),
+            value = params.grainAmount,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainAmount * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_amount",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainAmount
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_size),
+            value = params.grainSize,
+            defaultValue = 0.32f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainSize * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_size",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainSize
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_resolution),
+            value = params.grainResolution,
+            defaultValue = 0.65f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainResolution * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_resolution",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainResolution
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_roughness),
+            value = params.grainRoughness,
+            defaultValue = 0.35f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainRoughness * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_roughness",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainRoughness
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_chroma),
+            value = params.grainChroma,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainChroma * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_chroma",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainChroma
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_shadows),
+            value = params.grainShadows,
+            defaultValue = 0.70f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainShadows * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_shadows",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainShadows
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_midtones),
+            value = params.grainMidtones,
+            defaultValue = 0.65f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainMidtones * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_midtones",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainMidtones
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_grain_highlights),
+            value = params.grainHighlights,
+            defaultValue = 0.25f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.grainHighlights * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_grain_highlights",
+            hostView = hostView,
+            onValueChange = viewModel::updateGrainHighlights
+        )
     }
 }
 
@@ -273,38 +234,88 @@ internal fun GrainEffectInspector(
 internal fun VhsTapeEffectInspector(
     params: FortnoxParams,
     viewModel: FortnoxViewModel,
-    hostView: View,
-    activePresetId: String? = null
+    hostView: View
 ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        StudioParameterSlider(
+            label = stringResource(R.string.param_vhs_chroma_smear),
+            value = params.vhsChromaSmear,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.vhsChromaSmear * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_vhs_chroma_smear",
+            hostView = hostView,
+            onValueChange = viewModel::updateVhsChromaSmear
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_vhs_luma_sharpen),
+            value = params.vhsLumaSharpen,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.vhsLumaSharpen * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_vhs_luma_sharpen",
+            hostView = hostView,
+            onValueChange = viewModel::updateVhsLumaSharpen
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_vhs_line_jitter),
+            value = params.vhsLineJitter,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.vhsLineJitter * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_vhs_line_jitter",
+            hostView = hostView,
+            onValueChange = viewModel::updateVhsLineJitter
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_vhs_chroma_noise),
+            value = params.vhsChromaNoise,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.vhsChromaNoise * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_vhs_chroma_noise",
+            hostView = hostView,
+            onValueChange = viewModel::updateVhsChromaNoise
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_vhs_tape_floor),
+            value = params.vhsTapeFloor,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.vhsTapeFloor * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_vhs_tape_floor",
+            hostView = hostView,
+            onValueChange = viewModel::updateVhsTapeFloor
+        )
+        val tintLabel = when {
+            params.vhsFloorTint < -0.18f -> "Холодный"
+            params.vhsFloorTint > 0.18f -> "Тёплый"
+            else -> "Нейтральный"
+        }
+        StudioParameterSlider(
+            label = stringResource(R.string.param_vhs_floor_tint),
+            value = params.vhsFloorTint,
+            defaultValue = 0.0f,
+            valueRange = -1.00f..1.00f,
+            formattedValue = tintLabel,
+            accentColor = StudioAccent,
+            testTag = "slider_vhs_floor_tint",
+            hostView = hostView,
+            onValueChange = viewModel::updateVhsFloorTint
+        )
+    }
     val signalActive = params.vhsChromaSmear > 0.01f || params.vhsLumaSharpen > 0.01f || params.vhsLineJitter > 0.01f
     val tapeActive = params.vhsChromaNoise > 0.01f || params.vhsTapeFloor > 0.01f || abs(params.vhsFloorTint) > 0.02f
-    var vhsSubTab by remember {
-        mutableIntStateOf(if (!signalActive && tapeActive) 1 else 0)
-    }
-    var prevPresetId by remember { mutableStateOf(activePresetId) }
-    var prevSignalActive by remember { mutableStateOf(signalActive) }
-    var prevTapeActive by remember { mutableStateOf(tapeActive) }
-    LaunchedEffect(activePresetId, signalActive, tapeActive) {
-        val presetChanged = activePresetId != prevPresetId
-        val signalActivated = signalActive && !prevSignalActive
-        val tapeActivated = tapeActive && !prevTapeActive
-        prevPresetId = activePresetId
-        prevSignalActive = signalActive
-        prevTapeActive = tapeActive
-
-        val currentTabActive = if (vhsSubTab == 0) signalActive else tapeActive
-        if (!currentTabActive) {
-            when {
-                presetChanged -> when {
-                    signalActive -> vhsSubTab = 0
-                    tapeActive -> vhsSubTab = 1
-                }
-                signalActivated -> vhsSubTab = 0
-                tapeActivated -> vhsSubTab = 1
-            }
-        }
-    }
-
     val vhsActive = signalActive || tapeActive
     HorizontalGlassStrip {
         VhsDeckPreset.entries.forEach { deck ->
@@ -322,106 +333,6 @@ internal fun VhsTapeEffectInspector(
                     viewModel.applyVhsDeckPreset(deck)
                 }
             )
-        }
-    }
-
-    LiquidGlassSegmentedRow(
-        tabs = listOf("Сигнал", "Лента"),
-        selectedIndex = vhsSubTab,
-        tagPrefix = "vhs_mode",
-        hostView = hostView,
-        modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        activeDots = listOf(signalActive, tapeActive),
-        onSelect = { vhsSubTab = it }
-    )
-
-    AnimatedContent(
-        targetState = vhsSubTab,
-        transitionSpec = {
-            FortnoxMotion.directionalSlide(forward = targetState >= initialState)
-        },
-        label = "vhs_subtab_content"
-    ) { tab ->
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (tab == 0) {
-            StudioParameterSlider(
-                label = stringResource(R.string.param_vhs_chroma_smear),
-                value = params.vhsChromaSmear,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.vhsChromaSmear * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_vhs_chroma_smear",
-                hostView = hostView,
-                onValueChange = viewModel::updateVhsChromaSmear
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_vhs_luma_sharpen),
-                value = params.vhsLumaSharpen,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.vhsLumaSharpen * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_vhs_luma_sharpen",
-                hostView = hostView,
-                onValueChange = viewModel::updateVhsLumaSharpen
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_vhs_line_jitter),
-                value = params.vhsLineJitter,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.vhsLineJitter * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_vhs_line_jitter",
-                hostView = hostView,
-                onValueChange = viewModel::updateVhsLineJitter
-            )
-        } else {
-            StudioParameterSlider(
-                label = stringResource(R.string.param_vhs_chroma_noise),
-                value = params.vhsChromaNoise,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.vhsChromaNoise * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_vhs_chroma_noise",
-                hostView = hostView,
-                onValueChange = viewModel::updateVhsChromaNoise
-            )
-            StudioParameterSlider(
-                label = stringResource(R.string.param_vhs_tape_floor),
-                value = params.vhsTapeFloor,
-                defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
-                formattedValue = "${(params.vhsTapeFloor * 100).roundToInt()}%",
-                accentColor = StudioAccent,
-                testTag = "slider_vhs_tape_floor",
-                hostView = hostView,
-                onValueChange = viewModel::updateVhsTapeFloor
-            )
-            val tintLabel = when {
-                params.vhsFloorTint < -0.18f -> "Холодный"
-                params.vhsFloorTint > 0.18f -> "Тёплый"
-                else -> "Нейтральный"
-            }
-            StudioParameterSlider(
-                label = stringResource(R.string.param_vhs_floor_tint),
-                value = params.vhsFloorTint,
-                defaultValue = 0.0f,
-                valueRange = -1.00f..1.00f,
-                formattedValue = tintLabel,
-                accentColor = StudioAccent,
-                testTag = "slider_vhs_floor_tint",
-                hostView = hostView,
-                onValueChange = viewModel::updateVhsFloorTint
-            )
-            }
         }
     }
 }

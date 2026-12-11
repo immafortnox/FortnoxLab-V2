@@ -1,6 +1,9 @@
 package com.example.ui
 
 import android.view.View
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,49 +46,8 @@ internal fun VintageOpticsEffectInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    val params = uiState.params
-    val selectedGroup = uiState.selectedLensOpticsGroup
-    val groupModes = VintageOpticMode.modesForLensGroup(selectedGroup)
-    val selectedOptic = uiState.focusedLensOpticMode
-    LiquidGlassSegmentedRow(
-        tabs = LensOpticsGroup.entries.map { it.label },
-        selectedIndex = LensOpticsGroup.entries.indexOf(selectedGroup).coerceAtLeast(0),
-        tagPrefix = "lens_optics_group",
-        hostView = hostView,
-        modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        activeDots = LensOpticsGroup.entries.map { group ->
-            VintageOpticMode.modesForLensGroup(group).any { params.isVintageOpticActive(it) }
-        },
-        onSelect = { idx ->
-            LensOpticsGroup.entries.getOrNull(idx)?.let { viewModel.selectLensOpticsGroup(it) }
-        }
-    )
-    VintageOpticModeStrip(
-        modes = groupModes,
-        selectedMode = selectedOptic,
-        isActive = { params.isVintageOpticActive(it) },
-        hostView = hostView,
-        scrollResetKey = selectedGroup,
-        onSelect = viewModel::selectVintageOpticMode
-    )
-    DirectionalGlassSubpanelTransition(
-        targetKey = selectedOptic,
-        ordinalOf = { it.ordinal },
-        modifier = Modifier.fillMaxWidth()
-    ) { optic ->
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            VintageOpticModeSlider(
-                mode = optic,
-                params = params,
-                viewModel = viewModel,
-                hostView = hostView
-            )
-        }
+    LensOpticsGroup.entries.forEach { group ->
+        VintageOpticModeControls(VintageOpticMode.modesForLensGroup(group), uiState, viewModel, hostView)
     }
 }
 
@@ -95,63 +57,39 @@ internal fun LabPrintEffectInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    val params = uiState.params
-    val unifiedModes = VintageOpticMode.unifiedPrintModes
-    val selectedPrint = uiState.focusedLabPrintMode
-    VintageOpticModeStrip(
-        modes = unifiedModes,
-        selectedMode = selectedPrint,
-        isActive = { params.isVintageOpticActive(it) },
-        hostView = hostView,
-        stripTestTag = "analog_print_style_strip",
-        onSelect = viewModel::selectVintageOpticMode
-    )
-    DirectionalGlassSubpanelTransition(
-        targetKey = selectedPrint,
-        ordinalOf = { it.ordinal },
-        modifier = Modifier.fillMaxWidth()
-    ) { printMode ->
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            VintageOpticModeSlider(
-                mode = printMode,
-                params = params,
-                viewModel = viewModel,
-                hostView = hostView
-            )
-        }
-    }
+    VintageOpticModeControls(VintageOpticMode.unifiedPrintModes, uiState, viewModel, hostView)
 }
 
 @Composable
-private fun VintageOpticModeStrip(
+private fun VintageOpticModeControls(
     modes: List<VintageOpticMode>,
-    selectedMode: VintageOpticMode,
-    isActive: (VintageOpticMode) -> Boolean,
-    hostView: View,
-    stripTestTag: String? = null,
-    scrollResetKey: Any? = null,
-    onSelect: (VintageOpticMode) -> Unit
+    uiState: FortnoxUiState,
+    viewModel: FortnoxViewModel,
+    hostView: View
 ) {
-    HorizontalGlassStrip(
-        stripTestTag = stripTestTag,
-        scrollResetKey = scrollResetKey
-    ) {
-        modes.forEach { mode ->
-            LiquidGlassChip(
-                label = mode.label,
-                isSelected = selectedMode == mode,
-                isActive = isActive(mode),
-                testTag = "vintage_optic_${mode.name.lowercase(Locale.US)}",
-                onClick = {
-                    FortnoxHaptics.apertureDetent(hostView)
-                    onSelect(mode)
-                }
-            )
+    modes.forEach { mode ->
+        key(mode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = mode.label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                LiquidGlassResetButton(
+                    label = "Сброс",
+                    contentDescription = "Сбросить: ${mode.label}",
+                    isActive = uiState.params.isVintageOpticActive(mode),
+                    testTag = "reset_optic_${mode.name.lowercase(Locale.US)}",
+                    onClick = {
+                        FortnoxHaptics.heavyReset(hostView)
+                        viewModel.resetVintageOpticMode(mode)
+                    }
+                )
+            }
+            VintageOpticModeSlider(mode, uiState.params, viewModel, hostView)
         }
     }
 }

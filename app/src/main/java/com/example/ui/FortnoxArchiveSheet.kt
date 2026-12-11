@@ -226,7 +226,7 @@ private fun StudioMenuActionCard(
             .heightIn(min = 52.dp)
             .clip(cardShape)
             .background(ControlSubtle)
-            .border(0.85.dp, HairlineSubtle, cardShape)
+            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, cardShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -403,7 +403,7 @@ internal fun PresetContextActionDialog(
                     .height(48.dp)
                     .clip(cancelShape)
                     .background(StudioTrough)
-                    .border(0.85.dp, HairlineSubtle, cancelShape)
+                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, cancelShape)
                     .testTag("preset_context_cancel_action")
                     .clickable(
                         interactionSource = cancelInteraction,
@@ -444,7 +444,7 @@ private fun PresetContextActionRow(
             .height(48.dp)
             .clip(rowShape)
             .background(backgroundColor)
-            .border(0.85.dp, borderColor, rowShape)
+            .border(FortnoxGlassMetrics.OutlineWidth, borderColor, rowShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -584,7 +584,7 @@ internal fun PresetArchiveSheetDialog(
                                 .size(36.dp)
                                 .clip(FortnoxShapes.InnerTile)
                                 .background(ControlActive)
-                                .border(0.85.dp, HairlineMedium, FortnoxShapes.InnerTile),
+                                .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, FortnoxShapes.InnerTile),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -656,7 +656,7 @@ internal fun PresetArchiveSheetDialog(
                         .height(42.dp)
                         .clip(searchShape)
                         .background(StudioTrough)
-                        .border(0.85.dp, HairlineMedium, searchShape)
+                        .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, searchShape)
                         .padding(start = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -717,7 +717,7 @@ internal fun PresetArchiveSheetDialog(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Очистить поиск",
                                 tint = TextSecondary,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(FortnoxGlassMetrics.HudIconSize)
                             )
                         }
                     }
@@ -767,7 +767,7 @@ internal fun PresetArchiveSheetDialog(
                                                 .heightIn(min = 34.dp)
                                                 .clip(restoreShape)
                                                 .background(StudioActionFill)
-                                                .border(0.85.dp, StudioAccent, restoreShape)
+                                                .border(FortnoxGlassMetrics.OutlineWidth, StudioAccent, restoreShape)
                                                 .testTag("archive_restore_all_button")
                                                 .clickable(
                                                     interactionSource = restoreAllInteraction,
@@ -920,7 +920,7 @@ private fun ArchivePresetItemRow(
             .fillMaxWidth()
             .clip(rowShape)
             .background(if (isArchived) StudioTrough else ControlSubtle)
-            .border(0.85.dp, HairlineSubtle, rowShape)
+            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, rowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -993,7 +993,7 @@ private fun ArchiveEmptyState(
                 .size(54.dp)
                 .clip(CircleShape)
                 .background(ControlActive)
-                .border(0.85.dp, HairlineMedium, CircleShape),
+                .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1033,7 +1033,7 @@ private fun ArchiveEmptyState(
                 .heightIn(min = 48.dp)
                 .clip(actionShape)
                 .background(StudioActionFill)
-                .border(0.85.dp, StudioAccent, actionShape)
+                .border(FortnoxGlassMetrics.OutlineWidth, StudioAccent, actionShape)
                 .testTag(actionTag)
                 .clickable(
                     interactionSource = actionInteraction,

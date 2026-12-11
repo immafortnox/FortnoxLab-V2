@@ -138,7 +138,7 @@ internal fun Modifier.liquidGlassSurface(
     shape: Shape,
     isElevated: Boolean = false,
     isSelected: Boolean = false,
-    borderWidth: Dp = 0.85.dp
+    borderWidth: Dp = FortnoxGlassMetrics.OutlineWidth
 ): Modifier {
     val fillColor = when {
         isSelected -> ControlSelectedCard
@@ -168,7 +168,7 @@ internal fun Modifier.liquidGlassSurface(
 internal fun Modifier.studioHudSurface(
     shape: Shape = CircleShape,
     isSelected: Boolean = false,
-    borderWidth: Dp = 0.85.dp,
+    borderWidth: Dp = FortnoxGlassMetrics.OutlineWidth,
     enabled: Boolean = true
 ): Modifier = this
     .shadow(
@@ -205,9 +205,12 @@ internal object FortnoxGlassMetrics {
     val ChipHeight: Dp
         @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 14.sp.toDp() } + 10.dp)
     val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
+    val OutlineWidth: Dp = 0.85.dp
+    val ControlGap: Dp = 4.dp
+    val GroupGap: Dp = 12.dp
     val HudIconSize: Dp = 16.dp
-    val StripHorizontalPadding: Dp = 14.dp
     val ContentHorizontalPadding: Dp = 14.dp
+    val StripHorizontalPadding: Dp = ContentHorizontalPadding
     val ChipSpacing: Dp = 6.dp
     val SectionSpacing: Dp = 8.dp
     val PanelCorner: Dp = 26.dp
@@ -448,7 +451,7 @@ internal fun LiquidGlassOrbButton(
             .shadow(2.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.24f), spotColor = Color.Black.copy(alpha = 0.32f))
             .clip(CircleShape)
             .background(fillColor)
-            .border(0.85.dp, rimColor, CircleShape)
+            .border(FortnoxGlassMetrics.OutlineWidth, rimColor, CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -622,6 +625,15 @@ internal fun HorizontalGlassStrip(
 }
 
 @Composable
+private fun controlLabelStyle(selected: Boolean) = MaterialTheme.typography.labelLarge.copy(
+    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+    fontSize = 12.5.sp,
+    lineHeight = 15.sp,
+    fontFeatureSettings = "tnum",
+    platformStyle = PlatformTextStyle(includeFontPadding = false)
+)
+
+@Composable
 internal fun LiquidGlassChip(
     label: String,
     isSelected: Boolean,
@@ -698,7 +710,7 @@ internal fun LiquidGlassChip(
                     }
                 } else Modifier.clip(chipShape)
                     .background(bgColor)
-                    .border(width = 0.85.dp, color = rimColor, shape = chipShape)
+                    .border(width = FortnoxGlassMetrics.OutlineWidth, color = rimColor, shape = chipShape)
             )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .then(if (flat) Modifier.semantics { selected = isSelected } else Modifier)
@@ -714,14 +726,14 @@ internal fun LiquidGlassChip(
     ) {
         if (leadingContent != null) {
             leadingContent()
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(FortnoxGlassMetrics.ChipSpacing))
         } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier
-                    .size(16.dp)
+                    .size(FortnoxGlassMetrics.HudIconSize)
                     .graphicsLayer { rotationZ = iconRotation }
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -743,13 +755,7 @@ internal fun LiquidGlassChip(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 12.5.sp,
-                lineHeight = 15.sp,
-                fontFeatureSettings = "tnum",
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
+            style = controlLabelStyle(isSelected),
             color = textColor,
             maxLines = 1,
             softWrap = false,
@@ -819,7 +825,7 @@ internal fun LiquidGlassResetButton(
                 .size(FortnoxGlassMetrics.IconButtonSize)
                 .clip(compactShape)
                 .background(bgColor)
-                .border(0.85.dp, rimColor, compactShape)
+                .border(FortnoxGlassMetrics.OutlineWidth, rimColor, compactShape)
                 .testTag(testTag)
                 .clickable(
                     interactionSource = interactionSource,
@@ -833,7 +839,7 @@ internal fun LiquidGlassResetButton(
                 imageVector = Icons.Rounded.RestartAlt,
                 contentDescription = contentDescription,
                 tint = contentTint,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(FortnoxGlassMetrics.HudIconSize)
             )
         }
     } else {
@@ -843,7 +849,7 @@ internal fun LiquidGlassResetButton(
                 .height(FortnoxGlassMetrics.ChipHeight)
                 .clip(pillShape)
                 .background(bgColor)
-                .border(0.85.dp, rimColor, pillShape)
+                .border(FortnoxGlassMetrics.OutlineWidth, rimColor, pillShape)
                 .testTag(testTag)
                 .clickable(
                     interactionSource = interactionSource,
@@ -924,7 +930,7 @@ internal fun LiquidGlassIconButton(
             contentDescription = contentDescription,
             tint = iconTint,
             modifier = Modifier
-                .size(16.dp)
+                .size(FortnoxGlassMetrics.HudIconSize)
                 .graphicsLayer { rotationZ = animatedRotation.value }
         )
     }
@@ -980,7 +986,7 @@ internal fun LiquidGlassSwatchChip(
             .clip(chipShape)
             .background(bgColor)
             .border(
-                width = if (isSelected) 1.15.dp else 0.85.dp,
+                width = FortnoxGlassMetrics.OutlineWidth,
                 color = rimColor,
                 shape = chipShape
             )
@@ -992,7 +998,7 @@ internal fun LiquidGlassSwatchChip(
             )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
     ) {
         val swatchShape = FortnoxShapes.Pill
         Box(
@@ -1019,12 +1025,7 @@ internal fun LiquidGlassSwatchChip(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 12.5.sp,
-                lineHeight = 15.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
+            style = controlLabelStyle(isSelected),
             color = textColor,
             maxLines = 1,
             softWrap = false,
@@ -1073,7 +1074,7 @@ internal fun LiquidGlassSegmentedRow(
                     .height(if (FortnoxGlassMetrics.compactHeight) 32.dp else 34.dp)
                     .clip(containerShape)
                     .background(StudioTrough)
-                    .border(0.85.dp, HairlineSubtle, containerShape)
+                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, containerShape)
                     .padding(3.dp)
             ) {
                 val segWidth = maxWidth / tabs.size
@@ -1089,7 +1090,7 @@ internal fun LiquidGlassSegmentedRow(
                         .fillMaxHeight()
                         .clip(thumbShape)
                         .background(ControlSelectedCard)
-                        .border(0.85.dp, HairlineStrong, thumbShape)
+                        .border(FortnoxGlassMetrics.OutlineWidth, HairlineStrong, thumbShape)
                 )
                 Row(modifier = Modifier.fillMaxSize()) {
                     tabs.forEachIndexed { idx, label ->
@@ -1132,7 +1133,7 @@ internal fun LiquidGlassSegmentedRow(
                     .fillMaxWidth()
                     .clip(containerShape)
                     .background(StudioTrough)
-                    .border(0.85.dp, HairlineSubtle, containerShape)
+                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, containerShape)
                     .padding(3.dp),
                 verticalArrangement = Arrangement.spacedBy(gap)
             ) {
@@ -1150,7 +1151,7 @@ internal fun LiquidGlassSegmentedRow(
                                     .clip(thumbShape)
                                     .background(fill)
                                     .then(
-                                        if (selected) Modifier.border(0.85.dp, HairlineStrong, thumbShape) else Modifier
+                                        if (selected) Modifier.border(FortnoxGlassMetrics.OutlineWidth, HairlineStrong, thumbShape) else Modifier
                                     )
                                     .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
                                     .selectable(selected = selected, role = Role.Tab) {
@@ -1232,7 +1233,7 @@ internal fun StockCodeBadge(
             .height(height)
             .clip(shape)
             .background(bgColor, shape)
-            .border(width = 0.85.dp, color = rimColor, shape = shape)
+            .border(width = FortnoxGlassMetrics.OutlineWidth, color = rimColor, shape = shape)
             .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center
     ) {

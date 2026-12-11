@@ -86,7 +86,7 @@ internal fun Lut3dStudioSection(
                     .clip(shape)
                     .background(ControlSubtle)
                     .border(
-                        width = 0.85.dp,
+                        width = FortnoxGlassMetrics.OutlineWidth,
                         color = HairlineSubtle,
                         shape = shape
                     )
@@ -130,7 +130,7 @@ internal fun Lut3dStudioSection(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(ControlSelectedCard)
-                    .border(0.85.dp, HairlineStrong, cardShape)
+                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineStrong, cardShape)
                     .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -211,7 +211,7 @@ internal fun Lut3dStudioSection(
                 .clip(exportShape)
                 .background(ControlSubtle)
                 .border(
-                    width = 0.85.dp,
+                    width = FortnoxGlassMetrics.OutlineWidth,
                     color = HairlineSubtle,
                     shape = exportShape
                 )

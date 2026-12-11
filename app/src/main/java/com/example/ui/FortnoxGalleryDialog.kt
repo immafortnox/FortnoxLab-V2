@@ -119,7 +119,7 @@ internal fun StudioGallerySourceDialog(
                         .tactileGlassPress(interactionSource = visualGalleryInteraction, pressedScale = 0.97f)
                         .clip(ctaShape)
                         .background(StudioActionFill)
-                        .border(0.85.dp, StudioAccent, ctaShape)
+                        .border(FortnoxGlassMetrics.OutlineWidth, StudioAccent, ctaShape)
                         .testTag("gallery_open_visual_albums")
                         .clickable(
                             interactionSource = visualGalleryInteraction,
@@ -156,7 +156,7 @@ internal fun StudioGallerySourceDialog(
                             .fillMaxWidth()
                             .testTag("gallery_recent_strip"),
                         contentPadding = PaddingValues(top = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
                     ) {
                         item {
                             Row(
@@ -230,7 +230,7 @@ private fun RecentPlateRow(
                     .size(52.dp)
                     .clip(thumbShape)
                     .background(ControlIdle)
-                    .border(0.85.dp, HairlineSubtle, thumbShape),
+                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, thumbShape),
                 contentAlignment = Alignment.Center
             ) {
                 val bitmap = thumbnail

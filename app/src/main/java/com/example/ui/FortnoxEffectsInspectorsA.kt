@@ -107,12 +107,11 @@ internal fun GlassEffectInspector(
             }
         }
     }
-    LiquidGlassSegmentedRow(
+    EffectVariantOptions(
         tabs = listOf("Матовое", "Мокрое", "Жидкое"),
         selectedIndex = glassSubTab,
         tagPrefix = "glass_mode",
         hostView = hostView,
-        modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
         activeDots = listOf(frostedActive, rainyActive, liquidActive),
         onSelect = { glassSubTab = it }
     )
@@ -374,18 +373,6 @@ internal fun HalationEffectInspector(
             }
         }
     }
-    LiquidGlassSegmentedRow(
-        tabs = listOf("Эмульсия", "Аура"),
-        selectedIndex = halationSubTab,
-        tagPrefix = "halation_fx",
-        hostView = hostView,
-        activeDots = listOf(halationActive, auraActive),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        onSelect = { halationSubTab = it }
-    )
-
     AnimatedContent(
         targetState = halationSubTab,
         transitionSpec = {
@@ -404,6 +391,14 @@ internal fun HalationEffectInspector(
             }
         }
     }
+    EffectVariantOptions(
+        tabs = listOf("Эмульсия", "Аура"),
+        selectedIndex = halationSubTab,
+        tagPrefix = "halation_fx",
+        hostView = hostView,
+        activeDots = listOf(halationActive, auraActive),
+        onSelect = { halationSubTab = it }
+    )
 }
 
 @Composable
@@ -412,57 +407,6 @@ private fun HalationEmulsionSubInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(FortnoxGlassMetrics.ChipHeight),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val halationPaletteScroll = rememberScrollState()
-        EdgeFadedStripContainer(
-            modifier = Modifier
-                .weight(1f)
-                .height(FortnoxGlassMetrics.ChipHeight),
-            scrollState = halationPaletteScroll
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(halationPaletteScroll)
-                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HalationColorMode.entries.forEach { mode ->
-                    LiquidGlassSwatchChip(
-                        label = mode.label,
-                        swatchColor = Color(mode.swatchHex),
-                        isSelected = params.halationIntensity > 0.01f && params.halationColorMode == mode,
-                        testTag = "halation_color_${mode.name.lowercase(Locale.US)}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.selectHalationColorMode(mode)
-                        }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.width(4.dp))
-
-        LiquidGlassChip(
-            label = "Карта",
-            isSelected = params.diagnosticMode == 1,
-            icon = Icons.Rounded.Visibility,
-            testTag = "toggle_diagnostic_map_button",
-            modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
-            onClick = {
-                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                viewModel.toggleDiagnosticMap(1)
-            }
-        )
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -519,6 +463,57 @@ private fun HalationEmulsionSubInspector(
             onValueChange = viewModel::updateHalationSmoothness
         )
     }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(FortnoxGlassMetrics.ChipHeight),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val halationPaletteScroll = rememberScrollState()
+        EdgeFadedStripContainer(
+            modifier = Modifier
+                .weight(1f)
+                .height(FortnoxGlassMetrics.ChipHeight),
+            scrollState = halationPaletteScroll
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(halationPaletteScroll)
+                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HalationColorMode.entries.forEach { mode ->
+                    LiquidGlassSwatchChip(
+                        label = mode.label,
+                        swatchColor = Color(mode.swatchHex),
+                        isSelected = params.halationIntensity > 0.01f && params.halationColorMode == mode,
+                        testTag = "halation_color_${mode.name.lowercase(Locale.US)}",
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            viewModel.selectHalationColorMode(mode)
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        LiquidGlassChip(
+            label = "Карта",
+            isSelected = params.diagnosticMode == 1,
+            icon = Icons.Rounded.Visibility,
+            testTag = "toggle_diagnostic_map_button",
+            modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
+            onClick = {
+                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                viewModel.toggleDiagnosticMap(1)
+            }
+        )
+    }
 }
 
 @Composable
@@ -527,30 +522,6 @@ private fun AuraHaloSubInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    HorizontalGlassStrip {
-        AuraHaloPalette.entries.forEach { palette ->
-            val auraBrush = remember(palette) {
-                Brush.linearGradient(
-                    listOf(
-                        Color(palette.swatchHexA),
-                        Color(palette.swatchHexB)
-                    )
-                )
-            }
-            LiquidGlassSwatchChip(
-                label = palette.label,
-                swatchColor = Color(palette.swatchHexB),
-                swatchBrush = auraBrush,
-                isSelected = params.auraHaloIntensity > 0.01f && params.auraHaloPalette == palette.shaderCode,
-                testTag = "aura_halo_palette_${palette.tagSuffix}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.selectAuraHaloPalette(palette)
-                }
-            )
-        }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -590,6 +561,30 @@ private fun AuraHaloSubInspector(
             hostView = hostView,
             onValueChange = viewModel::updateAuraHaloSoftness
         )
+    }
+
+    HorizontalGlassStrip {
+        AuraHaloPalette.entries.forEach { palette ->
+            val auraBrush = remember(palette) {
+                Brush.linearGradient(
+                    listOf(
+                        Color(palette.swatchHexA),
+                        Color(palette.swatchHexB)
+                    )
+                )
+            }
+            LiquidGlassSwatchChip(
+                label = palette.label,
+                swatchColor = Color(palette.swatchHexB),
+                swatchBrush = auraBrush,
+                isSelected = params.auraHaloIntensity > 0.01f && params.auraHaloPalette == palette.shaderCode,
+                testTag = "aura_halo_palette_${palette.tagSuffix}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.selectAuraHaloPalette(palette)
+                }
+            )
+        }
     }
 }
 
@@ -645,34 +640,6 @@ internal fun BloomEffectInspector(
             }
         }
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LiquidGlassSegmentedRow(
-            tabs = listOf("Основа", "Дымка", "Гель"),
-            selectedIndex = bloomSubTab,
-            tagPrefix = "bloom_fx",
-            hostView = hostView,
-            activeDots = listOf(baseActive, mistActive, gelActive),
-            modifier = Modifier.weight(1f),
-            onSelect = { bloomSubTab = it }
-        )
-        LiquidGlassChip(
-            label = "Карта",
-            isSelected = params.diagnosticMode == 2,
-            icon = Icons.Rounded.Visibility,
-            testTag = "toggle_diagnostic_map_button",
-            onClick = {
-                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                viewModel.toggleDiagnosticMap(2)
-            }
-        )
-    }
-
     AnimatedContent(
         targetState = bloomSubTab,
         transitionSpec = {
@@ -684,46 +651,7 @@ internal fun BloomEffectInspector(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            if (tab == 0) {
-                HorizontalGlassStrip {
-                    BloomGlowMode.entries.forEach { mode ->
-                        val modeBrush = remember(mode) {
-                            when (mode) {
-                                BloomGlowMode.SPECTRAL_BLEED -> Brush.linearGradient(
-                                    listOf(Color(0xFFFF4D8D), Color(0xFFFFD54F), Color(0xFF00B0FF))
-                                )
-                                BloomGlowMode.ORTON_DREAM -> Brush.linearGradient(
-                                    listOf(Color(0xFFBF5AF2), Color(0xFFFF9F43))
-                                )
-                                BloomGlowMode.CYBER_NEON -> Brush.linearGradient(
-                                    listOf(Color(0xFF00E5FF), Color(0xFF5E5CE6))
-                                )
-                                BloomGlowMode.PEARL_OPAL -> Brush.linearGradient(
-                                    listOf(Color(0xFFFFCCE6), Color(0xFF80DEEA), Color(0xFFC4F2FF))
-                                )
-                                BloomGlowMode.GOLD_HOUR -> Brush.linearGradient(
-                                    listOf(Color(0xFFFFE082), Color(0xFFFF9800))
-                                )
-                                BloomGlowMode.CRYSTAL_MIST -> Brush.linearGradient(
-                                    listOf(Color(0xFFB388FF), Color(0xFF80D8FF))
-                                )
-                                else -> null
-                            }
-                        }
-                        LiquidGlassSwatchChip(
-                            label = mode.label,
-                            swatchColor = Color(mode.swatchHex),
-                            swatchBrush = modeBrush,
-                            isSelected = params.bloomIntensity > 0.01f && params.bloomGlowMode == mode,
-                            testTag = "bloom_mode_${mode.name.lowercase(Locale.US)}",
-                            onClick = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.selectBloomGlowMode(mode)
-                            }
-                        )
-                    }
-                }
-            }
+
 
             when (tab) {
                 0 -> Column(
@@ -771,20 +699,7 @@ internal fun BloomEffectInspector(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val activeOrtonTone = OrtonSpillTone.fromTone(params.ortonSpillTone)
-            HorizontalGlassStrip(stripTestTag = "orton_spill_tone_strip") {
-                OrtonSpillTone.entries.forEach { tone ->
-                    LiquidGlassSwatchChip(
-                        label = tone.label,
-                        swatchColor = Color(tone.swatchHex),
-                        isSelected = activeOrtonTone == tone && params.ortonSpillIntensity > 0.01f,
-                        testTag = "orton_spill_tone_${tone.name.lowercase(Locale.US)}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            viewModel.selectOrtonSpillTone(tone)
-                        }
-                    )
-                }
-            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -825,10 +740,84 @@ internal fun BloomEffectInspector(
                     onValueChange = viewModel::updateOrtonSpillIntensity
                 )
             }
+            HorizontalGlassStrip(stripTestTag = "orton_spill_tone_strip") {
+                OrtonSpillTone.entries.forEach { tone ->
+                    LiquidGlassSwatchChip(
+                        label = tone.label,
+                        swatchColor = Color(tone.swatchHex),
+                        isSelected = activeOrtonTone == tone && params.ortonSpillIntensity > 0.01f,
+                        testTag = "orton_spill_tone_${tone.name.lowercase(Locale.US)}",
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            viewModel.selectOrtonSpillTone(tone)
+                        }
+                    )
+                }
+            }
         }
                 else -> BloomGelSubInspector(params = params, viewModel = viewModel, hostView = hostView)
             }
+            if (tab == 0) {
+                HorizontalGlassStrip {
+                    BloomGlowMode.entries.forEach { mode ->
+                        val modeBrush = remember(mode) {
+                            when (mode) {
+                                BloomGlowMode.SPECTRAL_BLEED -> Brush.linearGradient(
+                                    listOf(Color(0xFFFF4D8D), Color(0xFFFFD54F), Color(0xFF00B0FF))
+                                )
+                                BloomGlowMode.ORTON_DREAM -> Brush.linearGradient(
+                                    listOf(Color(0xFFBF5AF2), Color(0xFFFF9F43))
+                                )
+                                BloomGlowMode.CYBER_NEON -> Brush.linearGradient(
+                                    listOf(Color(0xFF00E5FF), Color(0xFF5E5CE6))
+                                )
+                                BloomGlowMode.PEARL_OPAL -> Brush.linearGradient(
+                                    listOf(Color(0xFFFFCCE6), Color(0xFF80DEEA), Color(0xFFC4F2FF))
+                                )
+                                BloomGlowMode.GOLD_HOUR -> Brush.linearGradient(
+                                    listOf(Color(0xFFFFE082), Color(0xFFFF9800))
+                                )
+                                BloomGlowMode.CRYSTAL_MIST -> Brush.linearGradient(
+                                    listOf(Color(0xFFB388FF), Color(0xFF80D8FF))
+                                )
+                                else -> null
+                            }
+                        }
+                        LiquidGlassSwatchChip(
+                            label = mode.label,
+                            swatchColor = Color(mode.swatchHex),
+                            swatchBrush = modeBrush,
+                            isSelected = params.bloomIntensity > 0.01f && params.bloomGlowMode == mode,
+                            testTag = "bloom_mode_${mode.name.lowercase(Locale.US)}",
+                            onClick = {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                viewModel.selectBloomGlowMode(mode)
+                            }
+                        )
+                    }
+                }
+            }
         }
+    }
+    EffectVariantOptions(
+        tabs = listOf("Основа", "Дымка", "Гель"),
+        selectedIndex = bloomSubTab,
+        tagPrefix = "bloom_fx",
+        hostView = hostView,
+        activeDots = listOf(baseActive, mistActive, gelActive),
+        onSelect = { bloomSubTab = it }
+    )
+    HorizontalGlassStrip {
+        LiquidGlassChip(
+            label = "Карта",
+            isSelected = params.diagnosticMode == 2,
+            icon = Icons.Rounded.Visibility,
+            testTag = "toggle_diagnostic_map_button",
+            onClick = {
+                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                viewModel.toggleDiagnosticMap(2)
+            }
+        )
     }
 }
 
@@ -838,30 +827,6 @@ private fun BloomGelSubInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    HorizontalGlassStrip {
-        DualGelPalette.entries.forEach { palette ->
-            val gelBrush = remember(palette) {
-                Brush.linearGradient(
-                    listOfNotNull(
-                        Color(palette.swatchHex),
-                        Color(palette.swatchHexB),
-                        palette.swatchHexC?.let { Color(it) }
-                    )
-                )
-            }
-            LiquidGlassSwatchChip(
-                label = palette.label,
-                swatchColor = Color(palette.swatchHex),
-                swatchBrush = gelBrush,
-                isSelected = params.gelFloodIntensity > 0.01f && params.gelFloodPalette == palette,
-                testTag = "gel_palette_${palette.name.lowercase(Locale.US)}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.selectGelFloodPalette(palette)
-                }
-            )
-        }
-    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -916,6 +881,31 @@ private fun BloomGelSubInspector(
             onValueChange = viewModel::updateGelFloodBalance
         )
     }
+
+    HorizontalGlassStrip {
+        DualGelPalette.entries.forEach { palette ->
+            val gelBrush = remember(palette) {
+                Brush.linearGradient(
+                    listOfNotNull(
+                        Color(palette.swatchHex),
+                        Color(palette.swatchHexB),
+                        palette.swatchHexC?.let { Color(it) }
+                    )
+                )
+            }
+            LiquidGlassSwatchChip(
+                label = palette.label,
+                swatchColor = Color(palette.swatchHex),
+                swatchBrush = gelBrush,
+                isSelected = params.gelFloodIntensity > 0.01f && params.gelFloodPalette == palette,
+                testTag = "gel_palette_${palette.name.lowercase(Locale.US)}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.selectGelFloodPalette(palette)
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -955,12 +945,11 @@ internal fun PorcelainGlossEffectInspector(
             }
         }
     }
-    LiquidGlassSegmentedRow(
+    EffectVariantOptions(
         tabs = listOf("Перламутр", "Голография"),
         selectedIndex = glossSubTab,
         tagPrefix = "gloss_mode",
         hostView = hostView,
-        modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
         activeDots = listOf(porcelainActive, hologramActive),
         onSelect = { glossSubTab = it }
     )
@@ -1199,16 +1188,6 @@ internal fun StarburstEffectInspector(
             }
         }
     }
-    LiquidGlassSegmentedRow(
-        tabs = listOf("Классика", "Дифракция"),
-        selectedIndex = starburstSubTab,
-        tagPrefix = "starburst_mode",
-        hostView = hostView,
-        modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        activeDots = listOf(classicActive, diffActive),
-        onSelect = { starburstSubTab = it }
-    )
-
     AnimatedContent(
         targetState = starburstSubTab,
         transitionSpec = {
@@ -1227,6 +1206,14 @@ internal fun StarburstEffectInspector(
             }
         }
     }
+    EffectVariantOptions(
+        tabs = listOf("Классика", "Дифракция"),
+        selectedIndex = starburstSubTab,
+        tagPrefix = "starburst_mode",
+        hostView = hostView,
+        activeDots = listOf(classicActive, diffActive),
+        onSelect = { starburstSubTab = it }
+    )
 }
 
 @Composable
@@ -1236,55 +1223,6 @@ private fun StarburstClassicSubInspector(
     hostView: View
 ) {
     val isStarburstOn = params.starburst > 0.01f
-    HorizontalGlassStrip {
-        listOf(
-            2 to "Анаморфот",
-            4 to "4 луча",
-            6 to "6 лучей",
-            8 to "8 лучей"
-        ).forEach { (rayCount, label) ->
-            LiquidGlassChip(
-                label = label,
-                isSelected = isStarburstOn && params.starburstRays == rayCount,
-                testTag = "starburst_rays_$rayCount",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.updateStarburstRays(rayCount)
-                }
-            )
-        }
-    }
-
-    HorizontalGlassStrip {
-        StarburstColorMode.entries.forEach { mode ->
-            val rainbowBrush = if (mode == StarburstColorMode.RAINBOW) {
-                Brush.sweepGradient(
-                    listOf(
-                        Color(0xFFFF3B30),
-                        Color(0xFFFFD60A),
-                        Color(0xFF32D74B),
-                        Color(0xFF00E5FF),
-                        Color(0xFFBF5AF2),
-                        Color(0xFFFF3B30)
-                    )
-                )
-            } else {
-                null
-            }
-            LiquidGlassSwatchChip(
-                label = mode.label,
-                swatchColor = Color(mode.swatchHex),
-                swatchBrush = rainbowBrush,
-                isSelected = isStarburstOn && params.starburstColorMode == mode,
-                testTag = "starburst_color_${mode.name.lowercase(Locale.US)}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.selectStarburstColorMode(mode)
-                }
-            )
-        }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1337,6 +1275,55 @@ private fun StarburstClassicSubInspector(
             onValueChange = viewModel::updateStarburstThreshold
         )
     }
+
+    HorizontalGlassStrip {
+        listOf(
+            2 to "Анаморфот",
+            4 to "4 луча",
+            6 to "6 лучей",
+            8 to "8 лучей"
+        ).forEach { (rayCount, label) ->
+            LiquidGlassChip(
+                label = label,
+                isSelected = isStarburstOn && params.starburstRays == rayCount,
+                testTag = "starburst_rays_$rayCount",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.updateStarburstRays(rayCount)
+                }
+            )
+        }
+    }
+
+    HorizontalGlassStrip {
+        StarburstColorMode.entries.forEach { mode ->
+            val rainbowBrush = if (mode == StarburstColorMode.RAINBOW) {
+                Brush.sweepGradient(
+                    listOf(
+                        Color(0xFFFF3B30),
+                        Color(0xFFFFD60A),
+                        Color(0xFF32D74B),
+                        Color(0xFF00E5FF),
+                        Color(0xFFBF5AF2),
+                        Color(0xFFFF3B30)
+                    )
+                )
+            } else {
+                null
+            }
+            LiquidGlassSwatchChip(
+                label = mode.label,
+                swatchColor = Color(mode.swatchHex),
+                swatchBrush = rainbowBrush,
+                isSelected = isStarburstOn && params.starburstColorMode == mode,
+                testTag = "starburst_color_${mode.name.lowercase(Locale.US)}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.selectStarburstColorMode(mode)
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -1361,48 +1348,6 @@ private fun StarburstDiffractionSubInspector(
     }
 
     val isDiffOn = params.starDiffIntensity > 0.01f
-    HorizontalGlassStrip(stripTestTag = "star_diff_shape_strip") {
-        StarDiffShape.entries.forEach { shape ->
-            LiquidGlassChip(
-                label = shape.label,
-                isSelected = isDiffOn && activeShape == shape,
-                testTag = "star_diff_rays_${shape.tagSuffix}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.selectStarDiffShape(shape)
-                }
-            )
-        }
-    }
-
-    HorizontalGlassStrip(stripTestTag = "star_diff_tone_strip") {
-        StarDiffTone.entries.forEach { tone ->
-            val toneBrush = remember(tone) {
-                if (tone == StarDiffTone.SPECTRUM) {
-                    spectrumBrush
-                } else {
-                    Brush.linearGradient(
-                        listOf(
-                            Color(tone.swatchHexA),
-                            Color(tone.swatchHexB)
-                        )
-                    )
-                }
-            }
-            LiquidGlassSwatchChip(
-                label = tone.label,
-                swatchColor = Color(tone.swatchHexA),
-                swatchBrush = toneBrush,
-                isSelected = isDiffOn && activeTone == tone,
-                testTag = "star_diff_tone_${tone.tagSuffix}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.selectStarDiffTone(tone)
-                }
-            )
-        }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1489,5 +1434,47 @@ private fun StarburstDiffractionSubInspector(
             hostView = hostView,
             onValueChange = viewModel::updateStarDiffThreshold
         )
+    }
+
+    HorizontalGlassStrip(stripTestTag = "star_diff_shape_strip") {
+        StarDiffShape.entries.forEach { shape ->
+            LiquidGlassChip(
+                label = shape.label,
+                isSelected = isDiffOn && activeShape == shape,
+                testTag = "star_diff_rays_${shape.tagSuffix}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.selectStarDiffShape(shape)
+                }
+            )
+        }
+    }
+
+    HorizontalGlassStrip(stripTestTag = "star_diff_tone_strip") {
+        StarDiffTone.entries.forEach { tone ->
+            val toneBrush = remember(tone) {
+                if (tone == StarDiffTone.SPECTRUM) {
+                    spectrumBrush
+                } else {
+                    Brush.linearGradient(
+                        listOf(
+                            Color(tone.swatchHexA),
+                            Color(tone.swatchHexB)
+                        )
+                    )
+                }
+            }
+            LiquidGlassSwatchChip(
+                label = tone.label,
+                swatchColor = Color(tone.swatchHexA),
+                swatchBrush = toneBrush,
+                isSelected = isDiffOn && activeTone == tone,
+                testTag = "star_diff_tone_${tone.tagSuffix}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.selectStarDiffTone(tone)
+                }
+            )
+        }
     }
 }

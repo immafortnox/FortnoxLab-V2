@@ -18,7 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,17 +51,10 @@ fun EffectsStudioSection(
     modifier: Modifier = Modifier
 ) {
     val params = uiState.params
-    val selectedTool = uiState.selectedEffectTool
-    val selectedGroup = EffectGroup.entries.first { selectedTool in it.tools }
-    val isSelectedToolActive = uiState.isFocusedEffectActive(selectedTool)
-    val settingsScroll = rememberScrollState()
-
-    LaunchedEffect(selectedTool, uiState.focusedLensOpticMode, uiState.focusedLabPrintMode) {
-        settingsScroll.scrollTo(0)
-    }
+    var selectedGroup by remember { mutableStateOf(EffectGroup.BASIC) }
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
         Row(
             modifier = Modifier
@@ -88,86 +87,78 @@ fun EffectsStudioSection(
                             onClick = {
                                 if (group != selectedGroup) {
                                     FortnoxHaptics.apertureDetent(hostView)
-                                    viewModel.selectEffectTool(group.tools.first())
+                                    selectedGroup = group
                                 }
                             }
                         )
                     }
                 }
             }
-            LiquidGlassResetButton(
-                label = "Сброс эффекта",
-                contentDescription = "Сбросить: ${selectedTool.label}",
-                isActive = isSelectedToolActive,
-                compact = false,
-                testTag = "reset_single_effect_button",
-                onClick = {
-                    FortnoxHaptics.heavyReset(hostView)
-                    viewModel.resetFocusedEffect()
-                }
-            )
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(settingsScroll)
-                .padding(bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (selectedGroup.tools.size > 1) {
-                HorizontalGlassStrip {
-                    selectedGroup.tools.forEach { tool ->
-                        LiquidGlassChip(
-                            leadingContent = if (selectedGroup == EffectGroup.GLOW) {
-                                { GlowEffectSymbol(tool) }
-                            } else null,
-                            label = tool.label,
-                            flat = true,
-                            horizontalPadding = if (selectedGroup == EffectGroup.GLOW) 6.dp else 10.dp,
-                            isSelected = tool == selectedTool,
-                            isActive = params.isEffectActive(tool),
-                            testTag = "effect_tool_${tool.name.lowercase(Locale.US)}",
-                            onClick = {
-                                if (tool != selectedTool) {
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    viewModel.selectEffectTool(tool)
+        key(selectedGroup) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.GroupGap)
+            ) {
+                selectedGroup.tools.forEach { tool ->
+                    key(tool) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
+                            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (selectedGroup == EffectGroup.GLOW) GlowEffectSymbol(tool)
+                                Text(
+                                    text = tool.label,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary
+                                )
+                                if (tool != EffectToolItem.VINTAGE_OPTICS && tool != EffectToolItem.LAB_PRINT) {
+                                    LiquidGlassResetButton(
+                                        label = "Сброс",
+                                        contentDescription = "Сбросить: ${tool.label}",
+                                        isActive = params.isEffectActive(tool),
+                                        testTag = "reset_single_effect_${tool.name.lowercase(Locale.US)}",
+                                        onClick = {
+                                            FortnoxHaptics.heavyReset(hostView)
+                                            viewModel.resetSingleEffect(tool)
+                                        }
+                                    )
                                 }
                             }
-                        )
-                    }
-                }
-            }
-            DirectionalGlassSubpanelTransition(
-                targetKey = selectedTool,
-                ordinalOf = { it.ordinal },
-                modifier = Modifier.fillMaxWidth()
-            ) { tool ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("effect_inspector_${tool.name.lowercase(Locale.US)}"),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    when (tool) {
-                        EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                        EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                        EffectToolItem.BLOOM -> BloomEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                        EffectToolItem.PORCELAIN_GLOSS -> PorcelainGlossEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                        EffectToolItem.STARBURST -> StarburstEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                        EffectToolItem.LIGHT_LEAK -> LightLeakEffectInspector(params, viewModel, hostView)
-                        EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
-                        EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView, uiState.activePresetId)
-                        EffectToolItem.VIGNETTE -> VignetteEffectInspector(params, viewModel, hostView)
-                        EffectToolItem.VINTAGE_OPTICS -> VintageOpticsEffectInspector(uiState, viewModel, hostView)
-                        EffectToolItem.LAB_PRINT -> LabPrintEffectInspector(uiState, viewModel, hostView)
+                            when (tool) {
+                                EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                                EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                                EffectToolItem.BLOOM -> BloomEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                                EffectToolItem.PORCELAIN_GLOSS -> PorcelainGlossEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                                EffectToolItem.STARBURST -> StarburstEffectInspector(params, viewModel, hostView, uiState.activePresetId)
+                                EffectToolItem.LIGHT_LEAK -> LightLeakEffectInspector(params, viewModel, hostView)
+                                EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
+                                EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView)
+                                EffectToolItem.VIGNETTE -> VignetteEffectInspector(params, viewModel, hostView)
+                                EffectToolItem.VINTAGE_OPTICS -> VintageOpticsEffectInspector(uiState, viewModel, hostView)
+                                EffectToolItem.LAB_PRINT -> LabPrintEffectInspector(uiState, viewModel, hostView)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
 
 
 @Composable
@@ -201,6 +192,39 @@ private fun GlowEffectSymbol(tool: EffectToolItem) {
                 }, TextPrimary)
             }
             else -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun EffectVariantOptions(
+    tabs: List<String>,
+    selectedIndex: Int,
+    tagPrefix: String,
+    hostView: View,
+    activeDots: List<Boolean> = emptyList(),
+    onSelect: (Int) -> Unit
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            text = "Вариант",
+            modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary
+        )
+        HorizontalGlassStrip {
+            tabs.forEachIndexed { index, label ->
+                LiquidGlassChip(
+                    label = label,
+                    isSelected = index == selectedIndex,
+                    isActive = activeDots.getOrNull(index) == true,
+                    testTag = "${tagPrefix}_subtab_$index",
+                    onClick = {
+                        FortnoxHaptics.apertureDetent(hostView)
+                        onSelect(index)
+                    }
+                )
+            }
         }
     }
 }

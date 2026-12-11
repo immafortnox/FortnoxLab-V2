@@ -107,7 +107,7 @@ internal fun PresetCategoryStrip(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.StripHorizontalPadding),
@@ -190,7 +190,7 @@ internal fun PresetCategoryStrip(
                     .clip(searchShape)
                     .background(StudioTrough)
                     .border(
-                        width = 0.85.dp,
+                        width = FortnoxGlassMetrics.OutlineWidth,
                         color = if (searchQuery.isNotEmpty()) HairlineStrong else HairlineSubtle,
                         shape = searchShape
                     )
@@ -202,7 +202,7 @@ internal fun PresetCategoryStrip(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     tint = TextSecondary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(FortnoxGlassMetrics.HudIconSize)
                 )
                 Box(
                     modifier = Modifier.weight(1f),
@@ -321,7 +321,7 @@ internal fun FilterSettings(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
     ) {
         FilterApplyModeBar(uiState.filterApplyMode, hostView, viewModel::setFilterApplyMode)
         StudioParameterSlider(
@@ -371,7 +371,7 @@ internal fun PresetList(
         state = listState,
         modifier = modifier.testTag("presets_vertical_list"),
         contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
         if (visiblePresets.isEmpty()) {
             val searching = uiState.presetSearchQuery.isNotBlank()
