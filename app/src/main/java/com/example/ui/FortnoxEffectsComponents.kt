@@ -25,7 +25,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.toggleable
+import com.example.FilmPreset
 import com.example.LabControlTab
+import com.example.ui.theme.TextMuted
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.TextSecondary
@@ -141,6 +144,42 @@ fun EffectsStudioSection(
 }
 
 @Composable
+internal fun EffectSectionHeader(
+    label: String,
+    active: Boolean,
+    resetTag: String,
+    tool: EffectToolItem? = null,
+    showTitle: Boolean = true,
+    onReset: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
+    ) {
+        if (showTitle) {
+            if (tool != null) EffectSymbol(tool, TextSecondary)
+            Text(
+                label, Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall, color = TextPrimary
+            )
+        } else {
+            Box(Modifier.weight(1f))
+        }
+        LiquidGlassResetButton(
+            label = "Сброс",
+            contentDescription = "Сбросить: $label",
+            isActive = active,
+            testTag = resetTag,
+            compact = showTitle,
+            quiet = true,
+            onClick = onReset
+        )
+    }
+}
+
+@Composable
 private fun EffectInspectorSection(
     tool: EffectToolItem,
     uiState: FortnoxUiState,
@@ -154,31 +193,15 @@ private fun EffectInspectorSection(
         modifier = Modifier.fillMaxWidth().testTag("effect_inspector_$tagSuffix"),
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        EffectSectionHeader(
+            label = tool.label,
+            active = params.isEffectActive(tool),
+            resetTag = "reset_single_effect_$tagSuffix",
+            tool = tool,
+            showTitle = showTitle
         ) {
-            if (showTitle) EffectSymbol(tool)
-            if (showTitle) Text(
-                text = tool.label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
-            )
-            if (!showTitle) Box(Modifier.weight(1f))
-            LiquidGlassResetButton(
-                label = "Сброс",
-                contentDescription = "Сбросить: ${tool.label}",
-                isActive = params.isEffectActive(tool),
-                testTag = "reset_single_effect_$tagSuffix",
-                quiet = true,
-                onClick = {
-                    FortnoxHaptics.heavyReset(hostView)
-                    viewModel.resetSingleEffect(tool)
-                }
-            )
+            FortnoxHaptics.heavyReset(hostView)
+            viewModel.resetSingleEffect(tool)
         }
         when (tool) {
             EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
@@ -306,7 +329,8 @@ internal fun AppliedEditsPanel(
     hostView: View,
     selectedEffect: EffectToolItem?,
     onSelectEffect: (EffectToolItem) -> Unit,
-    onOpenTab: (LabControlTab) -> Unit
+    onOpenTab: (LabControlTab) -> Unit,
+    presets: List<FilmPreset>
 ) {
     val params = uiState.params
     val listState = rememberLazyListState()
@@ -328,6 +352,12 @@ internal fun AppliedEditsPanel(
     }
 
     val tools = EffectToolItem.entries.filter { params.isEffectActive(it) || !params.isEffectEnabled(it) }
+    val activeId = uiState.activePresetId.takeUnless { it == "bypass_raw" } ?: uiState.activeFilterId
+    val lookName = remember(activeId, presets, uiState.userRecipes) {
+        if (activeId == "bypass_raw") null
+        else (uiState.userRecipes.firstOrNull { it.id == activeId }
+            ?: presets.firstOrNull { it.id == activeId })?.name
+    }
     val editedTabs = buildList {
         if (uiState.activeFilterId != "bypass_raw" || uiState.activePresetId != "bypass_raw" ||
             params.pushProcess != 0f) add(LabControlTab.FILTERS)
@@ -352,7 +382,10 @@ internal fun AppliedEditsPanel(
         }
         editedTabs.forEachIndexed { index, tab ->
             item(tab.name) {
-                AppliedEditRow(tab.title, onOpen = { onOpenTab(tab) }) {
+                AppliedEditRow(
+                    tab.title, onOpen = { onOpenTab(tab) },
+                    detail = lookName.takeIf { tab == LabControlTab.FILTERS }
+                ) { tint ->
                     val icon = when (tab) {
                         LabControlTab.FILTERS -> FiltersTriRingIcon
                         LabControlTab.LIGHT -> Icons.Rounded.WbSunny
@@ -360,7 +393,7 @@ internal fun AppliedEditsPanel(
                         LabControlTab.GEOMETRY -> Icons.Rounded.Crop
                         LabControlTab.EFFECTS -> error("Effects are listed individually")
                     }
-                    Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
                 }
                 if (index < editedTabs.lastIndex) AppliedEditDivider()
             }
@@ -383,8 +416,8 @@ internal fun AppliedEditsPanel(
                 AppliedEditRow(tool.label, onOpen = { onSelectEffect(tool) }, onToggle = {
                     FortnoxHaptics.apertureDetent(hostView)
                     viewModel.toggleAppliedEffect(tool)
-                }, effectEnabled = enabled) {
-                    EffectSymbol(tool)
+                }, effectEnabled = enabled) { tint ->
+                    EffectSymbol(tool, tint)
                 }
                 if (index < tools.lastIndex) AppliedEditDivider()
             }
@@ -398,8 +431,13 @@ private fun AppliedEditRow(
     onOpen: () -> Unit,
     onToggle: ((Boolean) -> Unit)? = null,
     effectEnabled: Boolean = false,
-    icon: @Composable () -> Unit
+    detail: String? = null,
+    icon: @Composable (Color) -> Unit
 ) {
+    val muted = onToggle != null && !effectEnabled
+    val ink by animateColorAsState(
+        if (muted) TextMuted else TextPrimary, tween(140), label = "edit_ink"
+    )
     val iconFill by animateColorAsState(
         if (effectEnabled) ControlSelectedCard else ControlSelectedCard.copy(alpha = 0f),
         tween(140), label = "edit_icon_fill"
@@ -409,7 +447,7 @@ private fun AppliedEditRow(
             Box(
                 Modifier.size(28.dp).background(iconFill, CircleShape),
                 contentAlignment = Alignment.Center
-            ) { icon() }
+            ) { icon(if (onToggle == null) TextSecondary else ink) }
         }
     }
     val openModifier = Modifier.clickable(role = Role.Button, onClick = onOpen)
@@ -435,7 +473,17 @@ private fun AppliedEditRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, Modifier.weight(1f), color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                label, Modifier.weight(1f, fill = detail == null),
+                color = ink, style = MaterialTheme.typography.bodyMedium
+            )
+            if (detail != null) {
+                Text(
+                    detail, Modifier.weight(1.6f), color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,

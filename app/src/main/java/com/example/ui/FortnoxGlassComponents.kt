@@ -877,6 +877,7 @@ internal fun LiquidGlassIconButton(
         modifier = modifier
             .tactileGlassPress(enabled = enabled, pressedScale = 0.92f)
             .size(FortnoxGlassMetrics.IconButtonSize)
+            .clip(FortnoxShapes.IconButton)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable(
                 interactionSource = interactionSource,
@@ -1017,7 +1018,15 @@ internal fun GlassSegments(
             }
             ranges
         }
-        key(pages) {
+        if (pages.size == 1) {
+            val equal = minimums.max() <= available / labels.size
+            val extra = (available - minimums.sum()).coerceAtLeast(0).toFloat() / labels.size
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                labels.indices.forEach { index ->
+                    item(index, Modifier.weight(if (equal) 1f else minimums[index] + extra))
+                }
+            }
+        } else key(pages) {
             val selectedPage = pages.indexOfFirst { selectedIndex in it }
             val pager = rememberPagerState(initialPage = selectedPage.coerceAtLeast(0)) { pages.size }
             val scope = rememberCoroutineScope()
@@ -1042,15 +1051,14 @@ internal fun GlassSegments(
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         for (index in range) {
                             val weight = if (equal) 1f else minimums[index] + extra.toFloat() / count
-                            val slot = Modifier.weight(weight)
-                            item(index, if (minimums[index] > available) slot.horizontalScroll(rememberScrollState()) else slot)
+                            item(index, Modifier.weight(weight))
                         }
                     }
                 }
                 if (arrows > 0) {
                     val atEnd = arrows == 1 && pager.settledPage == pages.lastIndex
                     LiquidGlassIconButton(
-                        icon = if (atEnd) Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                        icon = if (atEnd && pages.size == 2) Icons.AutoMirrored.Filled.KeyboardArrowLeft
                             else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = if (atEnd) "В начало" else "Следующие варианты",
                         isActive = false,

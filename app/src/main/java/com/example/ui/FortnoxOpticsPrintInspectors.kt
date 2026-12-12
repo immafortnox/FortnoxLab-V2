@@ -1,18 +1,14 @@
 package com.example.ui
 
 import android.view.View
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,7 +30,6 @@ import com.example.VintageOpticMode
 import com.example.Y2kLcdStyle
 import com.example.ZineColorMode
 import com.example.ui.theme.StudioAccent
-import com.example.ui.theme.TextPrimary
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -67,29 +62,13 @@ private fun LazyListScope.vintageOpticModeItems(
     modes.forEach { mode ->
         item(key = mode.name) {
             Column(verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                EffectSectionHeader(
+                    label = mode.label,
+                    active = uiState.params.isVintageOpticActive(mode),
+                    resetTag = "reset_optic_${mode.name.lowercase(Locale.US)}"
                 ) {
-                    Text(
-                        text = mode.label,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary
-                    )
-                    LiquidGlassResetButton(
-                        label = "Сброс",
-                        contentDescription = "Сбросить: ${mode.label}",
-                        isActive = uiState.params.isVintageOpticActive(mode),
-                        testTag = "reset_optic_${mode.name.lowercase(Locale.US)}",
-                        quiet = true,
-                        onClick = {
-                            FortnoxHaptics.heavyReset(hostView)
-                            viewModel.resetVintageOpticMode(mode)
-                        }
-                    )
+                    FortnoxHaptics.heavyReset(hostView)
+                    viewModel.resetVintageOpticMode(mode)
                 }
                 VintageOpticModeSlider(mode, uiState.params, viewModel, hostView)
             }

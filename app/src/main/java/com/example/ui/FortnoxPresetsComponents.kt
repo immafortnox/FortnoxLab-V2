@@ -21,6 +21,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -114,49 +116,63 @@ internal fun PresetCategoryStrip(
             val categories = PresetCategory.entries.filter {
                 it != PresetCategory.RECIPES && it != PresetCategory.FAVORITES
             }
-            GlassSegments(
-                categories.map { it.label }, categories.indexOf(selectedCategory),
-                modifier = Modifier.weight(1f),
-                compactPaging = true
-            ) { index, slot ->
-                val category = categories[index]
-                LiquidGlassChip(
-                    label = category.label,
-                    isSelected = selectedCategory == category,
-                    segment = true,
-                    modifier = slot,
-                    testTag = "category_${category.name.lowercase(Locale.US)}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSelectCategory(category)
-                    }
+            BoxWithConstraints(
+                Modifier.weight(1f).padding(
+                    start = FortnoxGlassMetrics.ContentHorizontalPadding,
+                    end = FortnoxGlassMetrics.ChipSpacing
                 )
+            ) {
+                val narrow = maxWidth < 154.dp * LocalDensity.current.fontScale
+                val labels = categories.map {
+                    if (narrow && it == PresetCategory.CINE_FILM) "Кино" else it.label
+                }
+                GlassSegments(
+                    labels, categories.indexOf(selectedCategory),
+                    horizontalPadding = 0.dp,
+                    compactPaging = true
+                ) { index, slot ->
+                    val category = categories[index]
+                    LiquidGlassChip(
+                        label = labels[index],
+                        isSelected = selectedCategory == category,
+                        segment = true,
+                        modifier = slot,
+                        testTag = "category_${category.name.lowercase(Locale.US)}",
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSelectCategory(category)
+                        }
+                    )
+                }
             }
-            listOf(
-                PresetCategory.RECIPES to Icons.Rounded.Folder,
-                PresetCategory.FAVORITES to Icons.Rounded.Star
-            ).forEach { (category, icon) ->
-                val active = selectedCategory == category
-                val fill by animateColorAsState(
-                    if (active) ControlSelectedCard else ControlSelectedCard.copy(alpha = 0f),
-                    tween(140), label = "collection_fill"
-                )
-                LiquidGlassIconButton(
-                    icon = icon,
-                    contentDescription = category.label,
-                    isActive = active,
-                    accentColor = StudioAccent,
-                    modifier = Modifier
-                        .semantics { selected = active }
-                        .clip(FortnoxShapes.IconButton)
-                        .background(fill),
-                    testTag = "category_${category.name.lowercase(Locale.US)}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSelectCategory(category)
-                    }
-                )
+            Row(Modifier.clip(FortnoxShapes.Pill).background(StudioTrough)) {
+                listOf(
+                    PresetCategory.RECIPES to Icons.Rounded.Folder,
+                    PresetCategory.FAVORITES to Icons.Rounded.Star
+                ).forEach { (category, icon) ->
+                    val active = selectedCategory == category
+                    val fill by animateColorAsState(
+                        if (active) ControlSelectedCard else ControlSelectedCard.copy(alpha = 0f),
+                        tween(140), label = "collection_fill"
+                    )
+                    LiquidGlassIconButton(
+                        icon = icon,
+                        contentDescription = category.label,
+                        isActive = active,
+                        accentColor = StudioAccent,
+                        modifier = Modifier
+                            .semantics { selected = active }
+                            .clip(FortnoxShapes.IconButton)
+                            .background(fill),
+                        testTag = "category_${category.name.lowercase(Locale.US)}",
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSelectCategory(category)
+                        }
+                    )
+                }
             }
+            Spacer(Modifier.width(FortnoxGlassMetrics.ControlGap))
             LiquidGlassIconButton(
                 icon = Icons.Rounded.Search,
                 contentDescription = "Поиск пресетов",
@@ -164,7 +180,6 @@ internal fun PresetCategoryStrip(
                 testTag = "search_presets_toggle",
                 onClick = onToggleSearch
             )
-            Spacer(Modifier.width(6.dp))
             LiquidGlassIconButton(
                 icon = Icons.Rounded.Inventory2,
                 contentDescription = stringResource(R.string.archive_title),
@@ -430,7 +445,7 @@ private fun PresetListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(maxOf(44.dp, with(LocalDensity.current) { 15.sp.toDp() } + 12.dp))
             .clip(cardShape)
             .background(cardBg),
         verticalAlignment = Alignment.CenterVertically

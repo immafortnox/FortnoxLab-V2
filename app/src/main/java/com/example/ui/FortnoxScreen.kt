@@ -30,8 +30,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -100,7 +100,7 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropRotate
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import com.example.EffectToolItem
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -571,19 +571,26 @@ fun FortnoxScreen(
                 }
             )
         }
+        // Comparison belongs to this preview only. Edits, history and export use the actual settings.
+        var comparing by remember(uiState.plateLoadSequence, uiState.params, uiState.customLut) {
+            mutableStateOf(false)
+        }
+        val previewState = if (comparing) uiState.copy(
+            params = uiState.params.copy(isSplitEnabled = true, splitPosition = 1f, diagnosticMode = 0)
+        ) else uiState
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
                 modifier = frame
             ) {
                 OpenGlViewportCanvas(
-                    uiState = uiState,
+                    uiState = previewState,
                     hostView = hostView,
                     surfaceWidth = previewSurfaceWidth,
                     surfaceHeight = previewSurfaceHeight,
                     onTransformGesture = viewModel::onTransformGesture,
                     onResetZoom = viewModel::resetViewportTransform,
                     onUpdateCropRect = viewModel::updateCropRect,
-                    onHoldOriginalChanged = viewModel::setHoldingOriginal,
+                    onHoldOriginalChanged = { comparing = it },
                     onSetSpotlightCenter = viewModel::setSpotlightCenterAtPoint
                 )
 
@@ -658,6 +665,8 @@ fun FortnoxScreen(
                 onResetZoom = resetZoom,
                 onCycleDiagnostic = cycleDiagnostic,
                 onResetAll = resetAll,
+                onUndo = undo,
+                onRedo = redo,
                 modifier = hudModifier
             )
         }
@@ -678,7 +687,7 @@ fun FortnoxScreen(
                 }
                 if (isPanelOpen && uiState.activeTab != LabControlTab.GEOMETRY) {
                     ViewportFloatingHud(
-                        uiState = uiState,
+                        uiState = previewState,
                         presets = viewModel.presets,
                         hostView = hostView,
                         onResetZoom = resetZoom,
@@ -698,8 +707,8 @@ fun FortnoxScreen(
                         uiState = uiState,
                         onDismissBanner = viewModel::clearStatusBanner,
                         onUndoArchive = undoArchive,
-                        modifier = Modifier.align(if (isPanelOpen) Alignment.BottomStart else Alignment.BottomCenter)
-                            .padding(bottom = if (isPanelOpen) 48.dp else 10.dp)
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = if (isPanelOpen) FortnoxGlassMetrics.OrbSize + 20.dp - panelGap else 10.dp)
                     )
                 }
             }
@@ -771,10 +780,7 @@ fun FortnoxScreen(
                             .height(panelHeight)
                     )
                 } else {
-                    collapsedHud(Modifier.fillMaxWidth().padding(horizontal = 14.dp))
-                    if (uiState.bitmap != null) {
-                        HistoryCapsule(uiState, undo, redo, Modifier.padding(bottom = 12.dp))
-                    }
+                    if (uiState.bitmap != null) collapsedHud(Modifier.fillMaxSize())
                 }
             }
             dock(14.dp)
@@ -879,7 +885,7 @@ private fun StudioTopBar(
                     testTag = "load_image_button"
                 )
                 LiquidGlassOrbButton(
-                    icon = Icons.Rounded.PlaylistPlay,
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                     contentDescription = "Правки",
                     enabled = hasPhoto,
                     size = orbSize,
@@ -1030,6 +1036,7 @@ private fun OpenGlViewportCanvas(
     var activeCropHandle by remember { mutableStateOf(CropDragHandle.NONE) }
     var isMultiTouchOrPanActive by remember { mutableStateOf(false) }
 
+    val changeComparison by rememberUpdatedState(onHoldOriginalChanged)
     val currentParams by rememberUpdatedState(uiState.params)
     val renderingParams = remember(uiState.params) { uiState.params.forRendering() }
     val currentImageW by rememberUpdatedState(uiState.imageWidth)
@@ -1102,6 +1109,24 @@ private fun OpenGlViewportCanvas(
         cropCenter.y + cropHalfHeight
     )
     val updatedCropRect by rememberUpdatedState(cropImageRect)
+    val comparisonBounds by rememberUpdatedState(
+        if (cropParams.isGeometryEditActive) Rect.Zero else {
+            val w = (baseW * (cropParams.cropRight - cropParams.cropLeft).coerceIn(0.1f, 1f)).roundToInt()
+            val h = (baseH * (cropParams.cropBottom - cropParams.cropTop).coerceIn(0.1f, 1f)).roundToInt()
+            val layout = GeometryMath.computeFramedLayout(w, h, cropParams.galleryFrame)
+            val (sx, sy) = GeometryMath.computeViewportQuadScaleForCanvas(
+                canvasWidthPx, canvasHeightPx, layout.canvasWidth, layout.canvasHeight
+            )
+            val width = sx * canvasWidthPx * cropParams.zoom
+            val height = sy * canvasHeightPx * cropParams.zoom
+            Rect(
+                cropCenter.x + (layout.innerLeft - 0.5f) * width,
+                cropCenter.y + (layout.innerTop - 0.5f) * height,
+                cropCenter.x + (layout.innerRight - 0.5f) * width,
+                cropCenter.y + (layout.innerBottom - 0.5f) * height
+            )
+        }
+    )
     val updatedImageRect by rememberUpdatedState(imageRectInCanvas)
 
     Box(
@@ -1113,7 +1138,7 @@ private fun OpenGlViewportCanvas(
                 canvasHeightPx = size.height.coerceAtLeast(1)
                 glViewRef[0]?.setPreviewSize(canvasWidthPx, canvasHeightPx)
             }
-            .pointerInput(uiState.params.isGeometryEditActive) {
+            .pointerInput(uiState.plateLoadSequence, uiState.params.isGeometryEditActive) {
                 if (uiState.params.isGeometryEditActive) {
                     detectDragGestures(
                         onDragStart = { startOffset ->
@@ -1227,10 +1252,10 @@ private fun OpenGlViewportCanvas(
                                 if (isMultiTouch || movedPastSlop) {
                                     if (!isMultiTouchOrPanActive) {
                                         isMultiTouchOrPanActive = true
-                                        onHoldOriginalChanged(false)
+                                        changeComparison(false)
                                     }
                                 }
-                                if (isMultiTouch || (isZoomedIn && (abs(panChange.x) > 1.5f || abs(panChange.y) > 1.5f))) {
+                                if (isMultiTouch || (isZoomedIn && isMultiTouchOrPanActive && panChange != Offset.Zero)) {
                                     val normDx = (panChange.x / canvasWidthPx.toFloat()) * 2.0f
                                     val normDy = (panChange.y / canvasHeightPx.toFloat()) * 2.0f
                                     onTransformGesture(zoomChange, normDx, normDy)
@@ -1242,11 +1267,11 @@ private fun OpenGlViewportCanvas(
                                 }
                             }
                         } while (event.changes.any { it.pressed })
-                        isMultiTouchOrPanActive = false
                     }
                 }
             }
             .pointerInput(
+                uiState.plateLoadSequence,
                 uiState.params.isGeometryEditActive,
                 uiState.isSpotlightPlacementActive
             ) {
@@ -1265,13 +1290,14 @@ private fun OpenGlViewportCanvas(
                         }
                     )
                 } else {
+                    var held = false
                     detectTapGestures(
                         onTap = { tap ->
-                            if (hasBitmap && !isMultiTouchOrPanActive && !currentParams.isGeometryEditActive &&
-                                updatedImageRect.contains(tap)
+                            if (!held && hasBitmap && !isMultiTouchOrPanActive && !currentParams.isGeometryEditActive &&
+                                comparisonBounds.contains(tap)
                             ) {
                                 FortnoxHaptics.zeroDetent(hostView)
-                                onHoldOriginalChanged(!currentParams.isSplitEnabled)
+                                changeComparison(!currentParams.isSplitEnabled)
                             }
                         },
                         onDoubleTap = {
@@ -1284,27 +1310,27 @@ private fun OpenGlViewportCanvas(
                                 }
                             }
                         },
-                        onPress = {
-                            if (!uiState.params.isGeometryEditActive &&
+                        onPress = { down ->
+                            held = false
+                            if (comparisonBounds.contains(down) && !uiState.params.isGeometryEditActive &&
                                 !isSpotlightActive &&
                                 hasBitmap
                             ) {
                                 coroutineScope {
                                     val wasComparing = currentParams.isSplitEnabled
-                                    var didHold = false
                                     val holdJob = launch {
-                                        delay(140L)
+                                        delay(240L)
                                         if (!isMultiTouchOrPanActive && !currentParams.isGeometryEditActive) {
                                             FortnoxHaptics.zeroDetent(hostView)
-                                            didHold = true
-                                            onHoldOriginalChanged(true)
+                                            held = true
+                                            changeComparison(true)
                                         }
                                     }
                                     try {
                                         tryAwaitRelease()
                                     } finally {
                                         holdJob.cancel()
-                                        if (didHold && !isMultiTouchOrPanActive) onHoldOriginalChanged(wasComparing)
+                                        if (held && !isMultiTouchOrPanActive) changeComparison(wasComparing)
                                     }
                                 }
                             }
@@ -1629,15 +1655,9 @@ private fun ViewportFloatingHud(
                         }
                     }
 
-                    val hasEdits = uiState.params.hasAnyEffectOrEdit ||
-                        uiState.params.hasLightAdjustments ||
-                        abs(uiState.params.filterIntensity - 1.0f) > 0.01f ||
-                        uiState.activePresetId != "bypass_raw" ||
-                        uiState.activeFilterId != "bypass_raw" ||
-                        uiState.params.diagnosticMode != 0
                     LiquidGlassResetButton(
                         label = "Сброс",
-                        isActive = hasEdits,
+                        isActive = canResetPreview(uiState),
                         compact = true,
                         overPhoto = true,
                         testTag = "reset_parameters_button",
@@ -1650,8 +1670,9 @@ private fun ViewportFloatingHud(
     }
 }
 
-private fun hasCollapsedHudReset(uiState: FortnoxUiState): Boolean =
+private fun canResetPreview(uiState: FortnoxUiState): Boolean =
     uiState.params.diagnosticMode != 0 ||
+        abs(uiState.params.filterIntensity - 1f) > 0.01f ||
         uiState.params.hasAnyEffectOrEdit ||
         uiState.params.hasLightAdjustments ||
         uiState.activePresetId != "bypass_raw" ||
@@ -1663,58 +1684,39 @@ private fun CollapsedCanvasLiquidHudRow(
     onResetZoom: () -> Unit,
     onCycleDiagnostic: () -> Unit,
     onResetAll: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasEdits = hasCollapsedHudReset(uiState)
-    val isZoomed = uiState.params.zoom > 1.01f
-
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier.align(Alignment.CenterStart),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedVisibility(
-                visible = isZoomed,
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = FortnoxMotion.pillSpring()),
-                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.8f)
-            ) {
-                LiquidGlassOrbButton(
-                    icon = Icons.Rounded.ZoomOutMap,
-                    contentDescription = "Сбросить масштаб",
-                    isSelected = true,
-                    onClick = onResetZoom,
-                    testTag = "reset_zoom_chip"
-                )
-            }
-
-            AnimatedVisibility(
-                visible = uiState.params.diagnosticMode != 0,
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = FortnoxMotion.pillSpring()),
-                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.8f)
-            ) {
-                LiquidGlassOrbButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = "Выключить диагностическую карту",
-                    isSelected = true,
-                    onClick = onCycleDiagnostic,
-                    testTag = "diagnostic_mode_chip"
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = hasEdits,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = FortnoxMotion.pillSpring()),
-            exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.8f)
-        ) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (uiState.params.zoom > 1.01f) {
             LiquidGlassOrbButton(
-                icon = Icons.Rounded.RestartAlt,
-                contentDescription = stringResource(R.string.cd_reset_params),
-                onClick = onResetAll,
-                testTag = "reset_parameters_button"
+                icon = Icons.Rounded.ZoomOutMap,
+                contentDescription = "Сбросить масштаб",
+                onClick = onResetZoom,
+                testTag = "reset_zoom_chip"
             )
         }
+        if (uiState.params.diagnosticMode != 0) {
+            LiquidGlassOrbButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Выключить диагностическую карту",
+                onClick = onCycleDiagnostic,
+                testTag = "diagnostic_mode_chip"
+            )
+        }
+        HistoryCapsule(uiState, onUndo, onRedo)
+        LiquidGlassOrbButton(
+            icon = Icons.Rounded.RestartAlt,
+            contentDescription = stringResource(R.string.cd_reset_params),
+            enabled = canResetPreview(uiState),
+            onClick = onResetAll,
+            testTag = "reset_parameters_button"
+        )
     }
 }
 
@@ -1726,13 +1728,14 @@ private fun HistoryCapsule(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.height(32.dp).studioHudSurface(shape = CircleShape),
+        modifier = modifier.height(FortnoxGlassMetrics.OrbSize).studioHudSurface(shape = CircleShape),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LiquidGlassIconButton(
             icon = Icons.AutoMirrored.Filled.Undo,
             contentDescription = stringResource(R.string.cd_undo_step),
             isActive = true,
+            modifier = Modifier.size(44.dp, FortnoxGlassMetrics.OrbSize),
             enabled = uiState.canUndo,
             onClick = onUndo,
             testTag = "undo_button"
@@ -1742,6 +1745,7 @@ private fun HistoryCapsule(
             icon = Icons.AutoMirrored.Filled.Redo,
             contentDescription = stringResource(R.string.cd_redo_step),
             isActive = true,
+            modifier = Modifier.size(44.dp, FortnoxGlassMetrics.OrbSize),
             enabled = uiState.canRedo,
             onClick = onRedo,
             testTag = "redo_button"
@@ -1764,35 +1768,29 @@ private fun ViewportStatusBannerPill(
     val showStatus = isBusy || uiState.statusBannerMessage != null
     val hasUndoArchive = allowArchiveUndo && !isBusy && uiState.lastArchivedPresetId != null
 
-    LaunchedEffect(uiState.statusBannerMessage, isBusy, hasUndoArchive) {
-        if (!isBusy && uiState.statusBannerMessage != null) {
-            delay(if (hasUndoArchive) 3400L else 1800L)
-            onDismissBanner()
-        }
+    val message = when {
+        uiState.isExporting -> stringResource(R.string.export_in_progress)
+        uiState.isAnalyzingPerspective -> "Выравнивание…"
+        uiState.isLoadingImage -> "Загрузка снимка…"
+        else -> uiState.statusBannerMessage
     }
-
+    // Keep the outgoing content intact until the fade completes.
+    var lastMessage by remember { mutableStateOf("") }
+    LaunchedEffect(message) { if (message != null) lastMessage = message }
     AnimatedVisibility(
         visible = showStatus,
-        enter = fadeIn(tween(160)) +
-            slideInVertically(animationSpec = FortnoxMotion.pillSpring()) { it / 2 } +
-            scaleIn(initialScale = 0.92f, animationSpec = FortnoxMotion.pillSpring()),
-        exit = fadeOut(tween(130)) +
-            slideOutVertically(animationSpec = tween(140)) { it / 2 } +
-            scaleOut(targetScale = 0.94f),
+        enter = fadeIn(tween(140)),
+        exit = fadeOut(tween(110)),
         modifier = modifier.padding(horizontal = horizontalPadding)
     ) {
-        val activeText = when {
-            uiState.isExporting -> stringResource(R.string.export_in_progress)
-            uiState.isAnalyzingPerspective -> "Выравнивание горизонта и перспективы…"
-            uiState.isLoadingImage -> "Загрузка снимка…"
-            else -> uiState.statusBannerMessage ?: ""
-        }
         Row(
             modifier = Modifier
-                .studioHudSurface(shape = CircleShape)
+                .widthIn(max = 420.dp)
+                .studioHudSurface(shape = RoundedCornerShape(16.dp))
                 .testTag("status_banner")
-                .clickable { onDismissBanner() }
-                .padding(horizontal = 14.dp, vertical = 7.dp),
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .clickable(enabled = !isBusy, onClickLabel = "Скрыть уведомление", onClick = onDismissBanner)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isBusy) {
@@ -1804,10 +1802,11 @@ private fun ViewportStatusBannerPill(
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
-                text = activeText,
+                text = message ?: lastMessage,
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelMedium,
                 color = TextPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
@@ -1831,14 +1830,7 @@ private fun ViewportStatusBannerPill(
                         color = ControlSelectedInk
                     )
                 }
-            } else if (!isBusy && uiState.statusBannerMessage != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Скрыть уведомление",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(12.dp)
-                )
+
             }
         }
     }
@@ -2027,7 +2019,10 @@ private fun StudioFloatingLiquidSheet(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (compactSheet) 4.dp else 5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) 2.dp
+                        else FortnoxGlassMetrics.ControlGap
+                    )
                 ) {
                     if (!showAppliedEdits) when (uiState.activeTab) {
                         LabControlTab.LIGHT -> {
@@ -2089,21 +2084,26 @@ private fun StudioFloatingLiquidSheet(
                             val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
                                 uiState.activeFilterId != "bypass_raw" ||
                                 abs(uiState.params.pushProcess) > 0.01f
-                            LiquidGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Предыдущий фильтр",
-                                isActive = false,
-                                testTag = "quick_prev_preset_button",
-                                onClick = { viewModel.stepActivePreset(-1) }
-                            )
-                            LiquidGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Следующий фильтр",
-                                isActive = false,
-                                testTag = "quick_next_preset_button",
-                                onClick = { viewModel.stepActivePreset(1) }
-                            )
-                            Spacer(Modifier.width(4.dp))
+                            Row(
+                                Modifier.clip(FortnoxShapes.Pill).background(StudioTrough),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LiquidGlassIconButton(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Предыдущий фильтр",
+                                    isActive = false,
+                                    testTag = "quick_prev_preset_button",
+                                    onClick = { viewModel.stepActivePreset(-1) }
+                                )
+                                LiquidGlassIconButton(
+                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Следующий фильтр",
+                                    isActive = false,
+                                    testTag = "quick_next_preset_button",
+                                    onClick = { viewModel.stepActivePreset(1) }
+                                )
+                            }
+
                             LiquidGlassIconButton(
                                 icon = Icons.Rounded.BookmarkAdd,
                                 contentDescription = stringResource(R.string.action_save_preset),
@@ -2155,7 +2155,7 @@ private fun StudioFloatingLiquidSheet(
                 .padding(top = if (compactSheet) 4.dp else 6.dp)
         ) {
             if (showAppliedEdits) {
-                AppliedEditsPanel(uiState, viewModel, hostView, appliedEffectSettings, onSelectAppliedEffect, onOpenEditTab)
+                AppliedEditsPanel(uiState, viewModel, hostView, appliedEffectSettings, onSelectAppliedEffect, onOpenEditTab, presets)
                 return@Box
             }
             val tab = uiState.activeTab
