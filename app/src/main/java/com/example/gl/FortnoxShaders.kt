@@ -1178,19 +1178,41 @@ object FortnoxShaders {
             float warm = smoothstep(0.015, 0.25, c.r - c.b);
             float scarlet = smoothstep(0.08, 0.38, c.r - max(c.g,c.b));
             vec3 dye;
-            if (profile == 125) {
+            if (profile == 130) {
+                // Near-IR print: chlorophyll goes luminous pink while blue light prints down.
+                float foliage = smoothstep(0.0,0.22,c.g-c.b)*(1.0-scarlet);
+                vec3 lake = mix(vec3(0.016,0.012,0.084),vec3(0.27,0.15,0.98),y);
+                vec3 petals = mix(vec3(0.42,0.008,0.22),vec3(1.0,0.57,0.83),y);
+                dye = mix(lake,petals,foliage*toe);
+                dye = mix(dye,vec3(1.0,0.42,0.19)*peak,scarlet);
+                dye += vec3(0.29,0.38,0.05)*y*y*(1.0-cool);
+            } else if (profile == 131) {
+                // Sulphur light on aubergine. Keep dark branches below the yellow crossover.
+                float light = smoothstep(0.27,0.73,y+0.34*cool-0.26*leaf);
+                vec3 plum = vec3(0.035,0.004,0.068)+vec3(0.87,0.09,0.73)*y;
+                vec3 acid = mix(vec3(0.56,0.69,0.016),vec3(1.0,0.99,0.18),y);
+                dye = mix(plum,acid,light) + vec3(0.22,0.0,0.04)*scarlet;
+            } else if (profile == 132) {
+                // Cobalt shadows, green-to-copper inversion and peach photographic paper.
+                float mineral = smoothstep(0.04,0.29,c.g-c.b+0.08*(c.g-c.r));
+                vec3 ink = vec3(0.015,0.036,0.12)+vec3(0.06,0.44,1.16)*y;
+                vec3 clay = vec3(0.54,0.055,0.015)+vec3(0.50,0.47,0.23)*y;
+                dye = mix(ink,clay,min(1.0,mineral+scarlet)*toe);
+                dye = mix(dye,vec3(1.0,0.76,0.55)*sqrt(y),smoothstep(0.44,0.81,y+0.16*cool));
+            } else if (profile == 125) {
                 // Silver foliage, sand and a dense cyan sky with isolated vermilion.
-                float density = y * (0.73 + 0.18*y);
+                float density = y * (0.62 + 0.24*y);
+                density += leaf*0.23*smoothstep(0.05,0.44,y);
                 vec3 sand = vec3(1.05, 0.97, 0.90);
                 vec3 sage = mix(vec3(0.81,1.04,1.04), vec3(0.19,1.02,1.08), cool);
                 dye = density * mix(sage, sand, smoothstep(-0.04,0.12,c.r-c.b)*(1.0-leaf));
-                dye += vec3(0.022,0.012,0.009) + 0.10*(c-y);
+                dye += vec3(0.022,0.012,0.009) + 0.045*(c-y);
                 dye = mix(dye, c*vec3(1.02,0.77,0.68), scarlet*toe);
             } else if (profile == 126) {
                 // Print cool glass in indigo, cyan reflections separately from magenta concrete.
                 float aqua = smoothstep(0.01,0.19,c.g-c.r)*smoothstep(-0.06,0.07,c.b-c.r);
-                aqua = max(aqua, smoothstep(0.42,0.79,y)*(1.0-smoothstep(0.02,0.30,chroma)));
-                vec3 base = mix(vec3(0.022,0.003,0.042),vec3(0.90,0.085,0.43),y);
+                aqua = max(aqua, smoothstep(0.31,0.68,y)*(1.0-smoothstep(0.02,0.30,chroma)));
+                vec3 base = mix(vec3(0.022,0.003,0.042),vec3(1.00,0.035,0.42),y*smoothstep(0.01,0.39,y));
                 base = mix(base, vec3(0.23,0.14,0.76)*y, cool);
                 base = mix(base, vec3(0.06,0.94,1.04)*y, aqua);
                 dye = base + vec3(0.15,0.51,0.32)*y*y*(1.0-0.75*aqua) + 0.29*(c-y);
@@ -1205,12 +1227,12 @@ object FortnoxShaders {
                 dye = mix(c*vec3(0.51,0.95,0.91),dye,smoothstep(0.035,0.38,y));
             } else if (profile == 128) {
                 // Blue-hour concrete, copper blacks and luminous red rather than yellow signs.
-                vec3 slate = y*vec3(0.59,0.81,1.24) + vec3(0.055,0.019,0.006)*(1.0-y);
+                vec3 slate = y*vec3(0.45,0.70,1.28) + vec3(0.055,0.019,0.006)*(1.0-y);
                 vec3 lamp = vec3(peak, y*(0.88-0.54*scarlet), 0.20*y);
                 float greenBias = smoothstep(-0.06,0.09,c.g-c.r)*smoothstep(0.025,0.20,c.g-c.b);
                 float fire = warm * (1.0-greenBias) * smoothstep(0.09,0.45,peak);
                 dye = mix(slate, lamp, fire) + 0.24*(c-y);
-                dye = mix(dye,c*vec3(1.04,0.91,0.84),fire*(1.0-scarlet)*0.68);
+                dye = mix(dye,c*vec3(1.04,0.91,0.84),fire*(1.0-scarlet)*0.38);
                 dye.r = mix(dye.r,peak,scarlet);
             } else {
                 // Convert coloured tissue to fluorescent dye, leave neutral filaments silver.
@@ -1218,8 +1240,8 @@ object FortnoxShaders {
                 pigment *= 1.0 - 0.89*cool;
                 float pink = smoothstep(-0.18,0.25,c.b-c.g+0.30*(c.r-c.g));
                 vec3 stain = mix(vec3(1.0,0.055,0.12),vec3(1.0,0.025,0.74),pink);
-                vec3 silver = vec3(0.022,0.017,0.043) + y*y*vec3(0.94,0.84,1.0);
-                dye = mix(silver,stain*peak+vec3(0.0,0.37,0.21)*y*y,pigment);
+                vec3 silver = vec3(0.014,0.009,0.031) + y*y*smoothstep(0.10,0.55,y)*vec3(0.94,0.84,1.0);
+                dye = mix(silver,stain*peak+vec3(0.0,0.17,0.18)*y*y,pigment);
                 dye += vec3(0.018,0.0,0.075)*cool*y;
             }
             float paper = smoothstep(0.68,0.99,y)*(1.0-smoothstep(0.06,0.48,chroma));
@@ -1266,24 +1288,26 @@ object FortnoxShaders {
                 dye = mix(dye, vec3(1.0,0.93,0.55), paper);
                 return mix(c, dye, 0.94);
             } else if (profile == 121) {
-                vec3 cloud = mix(vec3(0.19,0.085,0.31), vec3(0.73,0.90,0.98), y);
+                vec3 cloud = mix(vec3(0.19,0.085,0.31), vec3(0.65,0.88,1.0), y);
                 vec3 coral = mix(vec3(0.83,0.075,0.045), vec3(1.0,0.83,0.33), y*y);
                 dye = mix(cloud, coral, red);
-                dye = mix(c, dye, 0.46 * smoothstep(0.01,0.28,y));
+                dye = mix(c, dye, 0.62 * smoothstep(0.01,0.28,y));
             } else if (profile == 122) {
-                float frost = y + 0.70*y*(1.0-y);
+                float frost = y + 0.92*y*(1.0-y);
+                frost *= mix(0.22,1.0,smoothstep(0.04,0.35,y));
                 vec3 ice = vec3(frost*0.84, frost*0.98, sqrt(frost)*1.01);
                 vec3 ruby = vec3(sqrt(y), y*y*0.52, y*0.48);
-                dye = mix(c, mix(ice, ruby, smoothstep(0.21,0.55,c.r-c.g)), 0.79*smoothstep(0.01,0.22,y));
+                dye = mix(c, mix(ice, ruby, smoothstep(0.21,0.55,c.r-c.g)), 0.88*smoothstep(0.01,0.15,y));
             } else if (profile == 123) {
-                vec3 pine = vec3(0.035,0.36,0.33)*y;
+                vec3 pine = vec3(0.028,0.42,0.37)*y;
                 vec3 ember = mix(vec3(0.46,0.078,0.009), vec3(1.0,0.55,0.14), y*y);
-                dye = mix(c, mix(pine,ember,smoothstep(0.07,0.61,y+0.14*red-0.10*blue)),0.80);
+                dye = mix(c, mix(pine,ember,smoothstep(0.14,0.66,y+0.21*red-0.22*blue)),0.88);
             } else {
                 float mid = smoothstep(0.11,0.52,y)*(1.0-smoothstep(0.70,0.97,y));
+                c *= mix(0.48,1.0,smoothstep(0.04,0.39,y));
                 vec3 gold = vec3(1.0,0.73,0.36);
-                dye = mix(c, gold, mid * (0.14 + red * 0.31));
-                dye += vec3(-0.044,0.058,0.036)*smoothstep(0.0,0.18,y)*(1.0-smoothstep(0.21,0.54,y));
+                dye = mix(c, gold, mid * (0.23 + red * 0.36));
+                dye += vec3(-0.048,0.044,0.028)*smoothstep(0.0,0.18,y)*(1.0-smoothstep(0.21,0.54,y));
                 dye = mix(dye, vec3(y)*vec3(1.0,0.988,0.953), smoothstep(0.61,0.96,y)*0.68);
             }
             return mix(dye, c, paper);
@@ -3413,7 +3437,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 125 && uSpectralProfile <= 129) {
+            if (uSpectralProfile >= 125 && uSpectralProfile <= 132) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);
