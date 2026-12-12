@@ -100,7 +100,6 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropRotate
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import com.example.EffectToolItem
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -793,6 +792,30 @@ fun FortnoxScreen(
 }
 
 @Composable
+private fun HeaderAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String,
+    enabled: Boolean = true,
+    isSelected: Boolean = false
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .testTag(testTag)
+            .clip(CircleShape)
+            .background(if (isSelected) ControlSelectedCard else Color.Transparent)
+            .tactileGlassPress(interactionSource = interaction, enabled = enabled)
+            .clickable(interaction, LocalIndication.current, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription, tint = if (enabled) TextPrimary else TextDisabled, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
 private fun StudioTopBar(
     uiState: FortnoxUiState,
     showAppliedEdits: Boolean,
@@ -831,8 +854,8 @@ private fun StudioTopBar(
     }
     val subtitleText = when {
         effectiveDims != null -> {
-            val suffix = if (uiState.isRawDng) "DNG" else shortFormat
-            "${effectiveDims.first} × ${effectiveDims.second} · $suffix"
+            val suffix = if (uiState.isRawDng) " · DNG" else ""
+            "${effectiveDims.first} × ${effectiveDims.second}$suffix"
         }
         uiState.isLoadingImage -> "Загрузка…"
         else -> "Выберите снимок"
@@ -857,27 +880,22 @@ private fun StudioTopBar(
         val isNarrowBar = maxWidth < 380.dp || density.fontScale > 1.15f
         val barInset = if (isNarrowBar) 8.dp else 16.dp
         val barGap = if (isNarrowBar) 4.dp else 8.dp
-        val orbSize = if (isNarrowBar) 40.dp else FortnoxGlassMetrics.OrbSize
-        val formatLabel = if (isNarrowBar) shortFormat else uiState.exportQualityPreset.label.let {
-            if (it.length > 6) shortFormat else it
-        }
+        val buttonSize = 48.dp
+        val formatLabel = shortFormat
         val formatTextStyle = MaterialTheme.typography.labelLarge.copy(
             fontWeight = FontWeight.Medium,
             fontSize = if (isNarrowBar) 11.5.sp else 12.5.sp,
             fontFeatureSettings = "tnum",
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
-        val formatChipHorizontalPad = if (isNarrowBar) 10.dp else 13.dp
-        val formatTextWidth = remember(textMeasurer, formatTextStyle, density, isNarrowBar) {
-            val widest = listOf("JPG", "PNG", "2K") +
-                ExportQualityPreset.entries.map { it.label }.filter { !isNarrowBar && it.length <= 6 }
-            with(density) { widest.maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp() }
+        val formatTextWidth = remember(textMeasurer, formatTextStyle, density) {
+            with(density) {
+                listOf("JPG", "PNG", "2K").maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp()
+            }
         }
-        val measuredFormatWidth = formatTextWidth + formatChipHorizontalPad * 2 + 18.dp
-        val touchWidth = LocalMinimumInteractiveComponentSize.current
-        val rightClusterEstimatedWidth = maxOf(touchWidth, measuredFormatWidth) +
-            barGap + maxOf(touchWidth, orbSize)
-        val leftClusterWidth = maxOf(touchWidth, orbSize) * 2 + barGap
+        val formatWidth = maxOf(buttonSize, formatTextWidth + 30.dp)
+        val rightClusterEstimatedWidth = formatWidth + buttonSize
+        val leftClusterWidth = buttonSize * 2
         val symmetricPad = maxOf(rightClusterEstimatedWidth, leftClusterWidth) + barGap
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
             with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
@@ -886,19 +904,17 @@ private fun StudioTopBar(
         val centerWidth = maxWidth - (barInset + barGap) * 2 - leftClusterWidth - rightClusterEstimatedWidth
 
         val leftPickerButton: @Composable (Modifier) -> Unit = { btnMod ->
-            Row(btnMod, horizontalArrangement = Arrangement.spacedBy(barGap)) {
-                LiquidGlassOrbButton(
+            Row(btnMod.clip(CircleShape).background(ControlSubtle)) {
+                HeaderAction(
                     icon = Icons.Outlined.Image,
                     contentDescription = stringResource(R.string.cd_load_image),
                     onClick = onOpenPhotoPicker,
-                    size = orbSize,
                     testTag = "load_image_button"
                 )
-                LiquidGlassOrbButton(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                HeaderAction(
+                    icon = Icons.Rounded.Tune,
                     contentDescription = "Правки",
                     enabled = hasPhoto,
-                    size = orbSize,
                     isSelected = showAppliedEdits,
                     onClick = onOpenAppliedEdits,
                     testTag = "applied_edits_button"
@@ -931,14 +947,13 @@ private fun StudioTopBar(
 
         val rightExportCluster: @Composable (Modifier) -> Unit = { rowMod ->
             Row(
-                modifier = rowMod,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(barGap)
+                modifier = rowMod.clip(CircleShape).background(ControlSubtle),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 val formatInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
+                        .width(formatWidth).height(buttonSize)
                         .tactileGlassPress(interactionSource = formatInteraction, pressedScale = 0.94f)
                         .testTag("export_format_toggle")
                         .clickable(
@@ -949,10 +964,6 @@ private fun StudioTopBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        modifier = Modifier
-                            .height(if (isNarrowBar) 36.dp else 40.dp)
-                            .studioHudSurface(shape = CircleShape)
-                            .padding(horizontal = formatChipHorizontalPad),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -980,11 +991,10 @@ private fun StudioTopBar(
                     }
                 }
 
-                LiquidGlassOrbButton(
+                HeaderAction(
                     icon = Icons.Rounded.IosShare,
                     contentDescription = stringResource(R.string.action_export_image),
                     enabled = exportEnabled && !uiState.isExporting && hasPhoto,
-                    size = orbSize,
                     onClick = onExportImage,
                     testTag = "export_image_button"
                 )
@@ -1303,7 +1313,7 @@ private fun OpenGlViewportCanvas(
                         }
                     )
                 } else {
-                    val holdTimeout = viewConfiguration.longPressTimeoutMillis
+                    val holdTimeout = minOf(220L, viewConfiguration.longPressTimeoutMillis)
                     detectTapGestures(
                         onDoubleTap = {
                             if (!isMultiTouchOrPanActive) {
@@ -1325,7 +1335,6 @@ private fun OpenGlViewportCanvas(
                                     val holdJob = launch {
                                         delay(holdTimeout)
                                         if (!isMultiTouchOrPanActive && !currentParams.isGeometryEditActive) {
-                                            FortnoxHaptics.zeroDetent(hostView)
                                             held = true
                                             changeComparison(true)
                                         }
@@ -1479,7 +1488,8 @@ private fun ViewportFloatingHud(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1531,7 +1541,7 @@ private fun ViewportFloatingHud(
                                 enabled = isLeftPillClickable,
                                 pressedScale = 0.95f
                             )
-                            .height(32.dp)
+                            .height(FortnoxGlassMetrics.IconButtonSize)
                             .studioHudSurface(
                                 shape = CircleShape,
                                 isSelected = isDiagnosticOrSplit
@@ -1626,7 +1636,7 @@ private fun ViewportFloatingHud(
                         Row(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
-                                .height(32.dp)
+                                .height(FortnoxGlassMetrics.IconButtonSize)
                                 .studioHudSurface(shape = CircleShape, isSelected = true)
                                 .testTag("reset_zoom_chip")
                                 .clickable(

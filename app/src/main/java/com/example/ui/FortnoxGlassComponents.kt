@@ -796,7 +796,7 @@ internal fun LiquidGlassResetButton(
         animationSpec = tween(durationMillis = 130),
         label = "reset_content"
     )
-    val compactShape = FortnoxShapes.IconButton
+    val compactShape = if (overPhoto) CircleShape else FortnoxShapes.IconButton
     val pillShape = FortnoxShapes.Pill
 
     if (compact) {
