@@ -2434,22 +2434,25 @@ private fun LightQuickModeStrip(
             .height(FortnoxGlassMetrics.StripHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ScrollableGlassSegments(modifier = Modifier.weight(1f)) {
-            LightSubGroup.entries.forEach { group ->
-                val selected = uiState.selectedLightSubGroup == group
-                val isActive = uiState.params.isLightSubGroupActive(group)
-                LiquidGlassChip(
-                    label = group.label,
-                    isSelected = selected,
-                    segment = true,
-                    isActive = isActive,
-                    testTag = "light_group_${group.name.lowercase(Locale.US)}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSelectSubGroup(group)
-                    }
-                )
-            }
+        GlassSegments(
+            LightSubGroup.entries.map { it.label }, uiState.selectedLightSubGroup.ordinal,
+            modifier = Modifier.weight(1f)
+        ) { index, slot ->
+            val group = LightSubGroup.entries[index]
+            val selected = uiState.selectedLightSubGroup == group
+            val isActive = uiState.params.isLightSubGroupActive(group)
+            LiquidGlassChip(
+                label = group.label,
+                isSelected = selected,
+                segment = true,
+                modifier = slot,
+                isActive = isActive,
+                testTag = "light_group_${group.name.lowercase(Locale.US)}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onSelectSubGroup(group)
+                }
+            )
         }
 
         Spacer(modifier = Modifier.width(6.dp))
@@ -2472,33 +2475,33 @@ private fun ColorQuickModeStrip(
     hostView: View,
     onSelectSubGroup: (ColorSubGroup) -> Unit
 ) {
-    ScrollableGlassSegments {
-        listOf(
-            ColorSubGroup.BALANCE,
-            ColorSubGroup.SPLIT_TONE,
-            ColorSubGroup.HSL,
-            ColorSubGroup.CHEMISTRY,
-            ColorSubGroup.GEL_SPLIT,
-            ColorSubGroup.LUT_3D
-        ).forEach { group ->
-            val selected = uiState.selectedColorSubGroup == group
-            val isActive = uiState.params.isColorSubGroupActive(group)
-            LiquidGlassChip(
-                label = when (group) {
-                    ColorSubGroup.BALANCE -> "Общие"
-                    ColorSubGroup.HSL -> "HSL"
-                    else -> group.label
-                },
-                isSelected = selected,
-                segment = true,
-                isActive = isActive,
-                testTag = "color_group_${group.name.lowercase(Locale.US)}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onSelectSubGroup(group)
-                }
-            )
+    val groups = listOf(
+        ColorSubGroup.BALANCE, ColorSubGroup.SPLIT_TONE, ColorSubGroup.HSL,
+        ColorSubGroup.CHEMISTRY, ColorSubGroup.GEL_SPLIT, ColorSubGroup.LUT_3D
+    )
+    val labels = groups.map { group ->
+        when (group) {
+            ColorSubGroup.BALANCE -> "Общие"
+            ColorSubGroup.HSL -> "HSL"
+            else -> group.label
         }
+    }
+    GlassSegments(labels, groups.indexOf(uiState.selectedColorSubGroup)) { index, slot ->
+        val group = groups[index]
+        val selected = uiState.selectedColorSubGroup == group
+        val isActive = uiState.params.isColorSubGroupActive(group)
+        LiquidGlassChip(
+            label = labels[index],
+            isSelected = selected,
+            segment = true,
+            modifier = slot,
+            isActive = isActive,
+            testTag = "color_group_${group.name.lowercase(Locale.US)}",
+            onClick = {
+                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onSelectSubGroup(group)
+            }
+        )
     }
 }
 
@@ -2891,24 +2894,27 @@ private fun HslMatrixStudioEditor(
             .testTag("hsl_matrix_editor"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        ScrollableGlassSegments {
-            HslColorBand.entries.forEach { band ->
-                val isSelected = selectedBand == band
-                val isBandActive = params.isHslBandActive(band)
-                val swatch = Color(band.swatchHex)
-                LiquidGlassSwatchChip(
-                    label = band.label,
-                    swatchColor = swatch,
-                    isSelected = isSelected,
-                    segment = true,
-                    isActive = isBandActive,
-                    testTag = "hsl_band_${band.name.lowercase(Locale.US)}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSelectBand(band)
-                    }
-                )
-            }
+        GlassSegments(
+            HslColorBand.entries.map { it.label }, selectedBand.ordinal,
+            leadingWidth = 12.dp + FortnoxGlassMetrics.ChipSpacing
+        ) { index, slot ->
+            val band = HslColorBand.entries[index]
+            val isSelected = selectedBand == band
+            val isBandActive = params.isHslBandActive(band)
+            val swatch = Color(band.swatchHex)
+            LiquidGlassSwatchChip(
+                label = band.label,
+                swatchColor = swatch,
+                isSelected = isSelected,
+                segment = true,
+                modifier = slot,
+                isActive = isBandActive,
+                testTag = "hsl_band_${band.name.lowercase(Locale.US)}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onSelectBand(band)
+                }
+            )
         }
 
         Column(
@@ -3361,28 +3367,29 @@ private fun CurvesInteractiveEditor(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Top row: full-bleed Channel selector (RGB, R, G, B) + Quick Curve Presets
-        HorizontalGlassStrip {
-            GlassSegmentTrack {
-                CurveChannel.entries.forEach { channel ->
-                    val isSelected = selectedChannel == channel
-                    val isChannelActive = params.isCurveChannelActive(channel)
-                    val chColor = Color(channel.colorHex)
-                    LiquidGlassSwatchChip(
-                        label = channel.label,
-                        swatchColor = chColor,
-                        isSelected = isSelected,
-                        segment = true,
-                        isActive = isChannelActive,
-                        testTag = "curve_channel_${channel.name.lowercase()}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectChannel(channel)
-                        }
-                    )
+        GlassSegments(
+            CurveChannel.entries.map { it.label }, selectedChannel.ordinal,
+            leadingWidth = 12.dp + FortnoxGlassMetrics.ChipSpacing
+        ) { index, slot ->
+            val channel = CurveChannel.entries[index]
+            val isSelected = selectedChannel == channel
+            val isChannelActive = params.isCurveChannelActive(channel)
+            val chColor = Color(channel.colorHex)
+            LiquidGlassSwatchChip(
+                label = channel.label,
+                swatchColor = chColor,
+                isSelected = isSelected,
+                segment = true,
+                modifier = slot,
+                isActive = isChannelActive,
+                testTag = "curve_channel_${channel.name.lowercase()}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onSelectChannel(channel)
                 }
-            }
-
+            )
+        }
+        HorizontalGlassStrip {
             LiquidGlassChip(
                 label = "Киноконтраст",
                 onClick = {
@@ -3736,16 +3743,17 @@ private fun GeometryControlSection(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        ScrollableGlassSegments {
-            listOf("Формат", "Геометрия", "Рамки").forEachIndexed { index, label ->
-                LiquidGlassChip(
-                    label = label,
-                    isSelected = section == index,
-                    segment = true,
-                    testTag = "crop_section_subtab_$index",
-                    onClick = { section = index }
-                )
-            }
+        val sections = listOf("Формат", "Геометрия", "Рамки")
+        GlassSegments(sections, section) { index, slot ->
+            val label = sections[index]
+            LiquidGlassChip(
+                label = label,
+                isSelected = section == index,
+                segment = true,
+                modifier = slot,
+                testTag = "crop_section_subtab_$index",
+                onClick = { section = index }
+            )
         }
 
         Column(
@@ -3753,21 +3761,24 @@ private fun GeometryControlSection(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (section == 1) {
-                ScrollableGlassSegments(stripTestTag = "upright_modes_row") {
-                    UprightMode.entries.forEach { mode ->
-                        val isSelected = uiState.activeUprightMode == mode
-                        LiquidGlassChip(
-                            label = mode.label,
-                            isSelected = isSelected,
-                            segment = true,
-                            testTag = mode.testTag,
-                            enabled = !uiState.isAnalyzingPerspective,
-                            onClick = {
-                                FortnoxHaptics.shutterConfirm(hostView)
-                                viewModel.autoAlignPerspective(mode)
-                            }
-                        )
-                    }
+                GlassSegments(
+                    UprightMode.entries.map { it.label }, UprightMode.entries.indexOfFirst { it == uiState.activeUprightMode },
+                    stripTestTag = "upright_modes_row"
+                ) { index, slot ->
+                    val mode = UprightMode.entries[index]
+                    val isSelected = uiState.activeUprightMode == mode
+                    LiquidGlassChip(
+                        label = mode.label,
+                        isSelected = isSelected,
+                        segment = true,
+                        modifier = slot,
+                        testTag = mode.testTag,
+                        enabled = !uiState.isAnalyzingPerspective,
+                        onClick = {
+                            FortnoxHaptics.shutterConfirm(hostView)
+                            viewModel.autoAlignPerspective(mode)
+                        }
+                    )
                 }
             }
             key(section) {

@@ -85,35 +85,39 @@ fun EffectsStudioSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
-        ScrollableGlassSegments(stripTestTag = "effects_tools_strip") {
-            EffectGroup.entries.forEach { group ->
-                LiquidGlassChip(
-                    label = group.label,
-                    isSelected = group == selectedGroup,
-                    isActive = group.tools.any { params.isEffectActive(it) },
-                    segment = true,
-                    leadingContent = { tint ->
-                        when (group) {
-                            EffectGroup.BASIC -> Icon(
-                                Icons.Rounded.Tune, contentDescription = null,
-                                tint = tint, modifier = Modifier.size(16.dp)
-                            )
-                            EffectGroup.VIGNETTE -> EffectSymbol(EffectToolItem.VIGNETTE, tint)
-                            EffectGroup.GRAIN -> EffectSymbol(EffectToolItem.GRAIN, tint)
-                            EffectGroup.GLOW -> EffectSymbol(EffectToolItem.BLOOM, tint)
-                            EffectGroup.OPTICS -> EffectSymbol(EffectToolItem.VINTAGE_OPTICS, tint)
-                            EffectGroup.RETRO -> EffectSymbol(EffectToolItem.VHS_TAPE, tint)
-                        }
-                    },
-                    testTag = "effect_group_${group.name.lowercase(Locale.US)}",
-                    onClick = {
-                        if (group != selectedGroup) {
-                            FortnoxHaptics.apertureDetent(hostView)
-                            selectedGroup = group
-                        }
+        GlassSegments(
+            EffectGroup.entries.map { it.label }, selectedGroup.ordinal,
+            stripTestTag = "effects_tools_strip",
+            leadingWidth = 16.dp + FortnoxGlassMetrics.ChipSpacing
+        ) { index, slot ->
+            val group = EffectGroup.entries[index]
+            LiquidGlassChip(
+                label = group.label,
+                isSelected = group == selectedGroup,
+                isActive = group.tools.any { params.isEffectActive(it) },
+                segment = true,
+                modifier = slot,
+                leadingContent = { tint ->
+                    when (group) {
+                        EffectGroup.BASIC -> Icon(
+                            Icons.Rounded.Tune, contentDescription = null,
+                            tint = tint, modifier = Modifier.size(16.dp)
+                        )
+                        EffectGroup.VIGNETTE -> EffectSymbol(EffectToolItem.VIGNETTE, tint)
+                        EffectGroup.GRAIN -> EffectSymbol(EffectToolItem.GRAIN, tint)
+                        EffectGroup.GLOW -> EffectSymbol(EffectToolItem.BLOOM, tint)
+                        EffectGroup.OPTICS -> EffectSymbol(EffectToolItem.VINTAGE_OPTICS, tint)
+                        EffectGroup.RETRO -> EffectSymbol(EffectToolItem.VHS_TAPE, tint)
                     }
-                )
-            }
+                },
+                testTag = "effect_group_${group.name.lowercase(Locale.US)}",
+                onClick = {
+                    if (group != selectedGroup) {
+                        FortnoxHaptics.apertureDetent(hostView)
+                        selectedGroup = group
+                    }
+                }
+            )
         }
 
         key(selectedGroup) {

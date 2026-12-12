@@ -44,6 +44,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
@@ -702,7 +708,7 @@ internal fun LiquidGlassChip(
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = horizontalPadding),
+            .padding(horizontal = if (segment) 4.dp else horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -946,35 +952,120 @@ internal fun LiquidGlassSwatchChip(
 }
 
 @Composable
-internal fun GlassSegmentTrack(content: @Composable RowScope.() -> Unit) {
-    val shape = FortnoxShapes.Pill
-    Row(
-        modifier = Modifier.clip(shape)
-            .background(StudioTrough)
-            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, shape)
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
-}
-
-@Composable
-internal fun ScrollableGlassSegments(
+internal fun GlassSegments(
+    labels: List<String>,
+    selectedIndex: Int,
     modifier: Modifier = Modifier,
     stripTestTag: String? = null,
     horizontalPadding: Dp = FortnoxGlassMetrics.ContentHorizontalPadding,
-    content: @Composable RowScope.() -> Unit
+    leadingWidth: Dp = 0.dp,
+    compactPaging: Boolean = false,
+    item: @Composable (Int, Modifier) -> Unit
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(FortnoxGlassMetrics.StripHeight)
-            .horizontalScroll(rememberScrollState())
+    if (labels.isEmpty()) return
+    val style = controlLabelStyle()
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val button = FortnoxGlassMetrics.IconButtonSize
+    val shape = FortnoxShapes.Pill
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(FortnoxGlassMetrics.StripHeight)
             .padding(horizontal = horizontalPadding)
-            .then(if (stripTestTag != null) Modifier.testTag(stripTestTag) else Modifier),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(shape).background(StudioTrough)
+            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, shape)
+            .padding(2.dp)
+            .then(if (stripTestTag != null) Modifier.testTag(stripTestTag) else Modifier)
     ) {
-        GlassSegmentTrack(content)
+        val minimums = remember(labels, measurer, style, density, leadingWidth) {
+            labels.map { label ->
+                val textWidth = measurer.measure(label, style, softWrap = false).size.width
+                with(density) { (textWidth + (leadingWidth + 16.dp).roundToPx()).coerceAtLeast(44.dp.roundToPx()) }
+            }
+        }
+        val width = constraints.maxWidth
+        val arrowWidth = with(density) { button.roundToPx() }
+        val overflow = minimums.sum() > width
+        val arrows = when {
+            !overflow -> 0
+            !compactPaging && width >= minimums.max() + 2 * arrowWidth -> 2
+            width >= minimums.max() + arrowWidth -> 1
+            else -> 0
+        }
+        val available = width - arrows * arrowWidth
+        // Partition by label width only. Selection never changes the page boundaries.
+        val pages = remember(minimums, available) {
+            val ranges = mutableListOf<IntRange>()
+            var start = 0
+            var used = 0
+            for ((index, size) in minimums.withIndex()) {
+                if (index > start && used + size > available) {
+                    ranges.add(start until index)
+                    start = index
+                    used = 0
+                }
+                used += size
+            }
+            ranges.add(start..minimums.lastIndex)
+            // Avoid an isolated last tab when the preceding page can share one.
+            if (ranges.size > 1 && ranges.last().count() == 1) {
+                val previous = ranges[ranges.lastIndex - 1]
+                val last = minimums.lastIndex
+                if (previous.count() > 2 && minimums[last - 1] + minimums[last] <= available) {
+                    ranges[ranges.lastIndex - 1] = previous.first until previous.last
+                    ranges[ranges.lastIndex] = previous.last..last
+                }
+            }
+            ranges
+        }
+        key(pages) {
+            val selectedPage = pages.indexOfFirst { selectedIndex in it }
+            val pager = rememberPagerState(initialPage = selectedPage.coerceAtLeast(0)) { pages.size }
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(selectedPage) {
+                if (selectedPage >= 0 && pager.currentPage != selectedPage) pager.scrollToPage(selectedPage)
+            }
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                if (arrows == 2) {
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Предыдущие варианты",
+                        isActive = false,
+                        enabled = pager.canScrollBackward,
+                        onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }
+                    )
+                }
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxHeight()) { page ->
+                    val range = pages[page]
+                    val extra = (available - range.sumOf { minimums[it] }).coerceAtLeast(0)
+                    val count = range.count()
+                    val equal = range.all { minimums[it] <= available / count }
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        for (index in range) {
+                            val weight = if (equal) 1f else minimums[index] + extra.toFloat() / count
+                            val slot = Modifier.weight(weight)
+                            item(index, if (minimums[index] > available) slot.horizontalScroll(rememberScrollState()) else slot)
+                        }
+                    }
+                }
+                if (arrows > 0) {
+                    val atEnd = arrows == 1 && pager.settledPage == pages.lastIndex
+                    LiquidGlassIconButton(
+                        icon = if (atEnd) Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                            else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (atEnd) "В начало" else "Следующие варианты",
+                        isActive = false,
+                        enabled = arrows == 1 || pager.canScrollForward,
+                        onClick = {
+                            scope.launch {
+                                val next = pager.currentPage + 1
+                                if (next < pages.size) pager.animateScrollToPage(next)
+                                else if (arrows == 1) pager.animateScrollToPage(0)
+                            }
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -988,36 +1079,18 @@ internal fun LiquidGlassSegmentedRow(
     modifier: Modifier = Modifier,
     itemTestTags: List<String> = emptyList()
 ) {
-    if (tabs.isEmpty()) return
-    val density = LocalDensity.current
-    val labelStyle = controlLabelStyle()
-    val measurer = rememberTextMeasurer()
-    val minSegmentWidth = with(density) {
-        tabs.maxOf { measurer.measure(it, labelStyle).size.width }.toDp()
-    } + 24.dp
-
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val widthPerSegment = (maxWidth - 4.dp) / tabs.size
-        val segmentModifier = if (widthPerSegment >= minSegmentWidth) {
-            Modifier.width(widthPerSegment)
-        } else {
-            Modifier
-        }
-        ScrollableGlassSegments(horizontalPadding = 0.dp) {
-            tabs.forEachIndexed { index, label ->
-                LiquidGlassChip(
-                    label = label,
-                    modifier = segmentModifier,
-                    isSelected = index == selectedIndex,
-                    segment = true,
-                    testTag = itemTestTags.getOrNull(index) ?: "${tagPrefix}_subtab_$index",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSelect(index)
-                    }
-                )
+    GlassSegments(tabs, selectedIndex, modifier, horizontalPadding = 0.dp) { index, slot ->
+        LiquidGlassChip(
+            label = tabs[index],
+            modifier = slot,
+            isSelected = index == selectedIndex,
+            segment = true,
+            testTag = itemTestTags.getOrNull(index) ?: "${tagPrefix}_subtab_$index",
+            onClick = {
+                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onSelect(index)
             }
-        }
+        )
     }
 }
 

@@ -111,21 +111,26 @@ internal fun PresetCategoryStrip(
             modifier = Modifier.fillMaxWidth().padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ScrollableGlassSegments(modifier = Modifier.weight(1f)) {
-                PresetCategory.entries.forEach { category ->
-                    if (category != PresetCategory.RECIPES && category != PresetCategory.FAVORITES) {
-                        LiquidGlassChip(
-                            label = category.label,
-                            isSelected = selectedCategory == category,
-                            segment = true,
-                            testTag = "category_${category.name.lowercase(Locale.US)}",
-                            onClick = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSelectCategory(category)
-                            }
-                        )
+            val categories = PresetCategory.entries.filter {
+                it != PresetCategory.RECIPES && it != PresetCategory.FAVORITES
+            }
+            GlassSegments(
+                categories.map { it.label }, categories.indexOf(selectedCategory),
+                modifier = Modifier.weight(1f),
+                compactPaging = true
+            ) { index, slot ->
+                val category = categories[index]
+                LiquidGlassChip(
+                    label = category.label,
+                    isSelected = selectedCategory == category,
+                    segment = true,
+                    modifier = slot,
+                    testTag = "category_${category.name.lowercase(Locale.US)}",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectCategory(category)
                     }
-                }
+                )
             }
             listOf(
                 PresetCategory.RECIPES to Icons.Rounded.Folder,

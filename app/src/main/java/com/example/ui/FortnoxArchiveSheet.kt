@@ -846,19 +846,22 @@ internal fun PresetArchiveSheetDialog(
                         ArchiveSheetTab.MANAGE -> {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 // Фильтр категорий
-                                ScrollableGlassSegments(horizontalPadding = 18.dp) {
-                                    manageCategories.forEach { cat ->
-                                        LiquidGlassChip(
-                                            label = cat.label,
-                                            isSelected = manageCategory == cat,
-                                            segment = true,
-                                            testTag = "archive_manage_cat_${cat.name.lowercase()}",
-                                            onClick = {
-                                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                                manageCategory = cat
-                                            }
-                                        )
-                                    }
+                                GlassSegments(
+                                    manageCategories.map { it.label }, manageCategories.indexOf(manageCategory),
+                                    horizontalPadding = 18.dp
+                                ) { index, slot ->
+                                    val cat = manageCategories[index]
+                                    LiquidGlassChip(
+                                        label = cat.label,
+                                        isSelected = manageCategory == cat,
+                                        segment = true,
+                                        modifier = slot,
+                                        testTag = "archive_manage_cat_${cat.name.lowercase()}",
+                                        onClick = {
+                                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                            manageCategory = cat
+                                        }
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
