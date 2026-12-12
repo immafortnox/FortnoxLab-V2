@@ -74,7 +74,9 @@ enum class BloomGlowMode(
     ANGELIC_SILK("Мягкий шёлк", 0xFFF48FB1, 3),
     PEARL_OPAL("Перламутр", 0xFF80DEEA, 4),
     GOLD_HOUR("Золотой час", 0xFFFFD54F, 5),
-    CRYSTAL_MIST("Хрусталь", 0xFFB388FF, 6)
+    CRYSTAL_MIST("Хрусталь", 0xFFB388FF, 6),
+    EMBER_SPILL("Свет вывесок", 0xFFFF5225, 9),
+    GILT_EDGE("Золотая кромка", 0xFFFFCA42, 10)
 }
 
 /**
@@ -100,7 +102,9 @@ enum class DualGelPalette(
     CYAN_OCHRE("Циан / Охра", 0xFF14EBFF, 10, 0xFFFFB838, 0xFFDBFF66),
     PASTEL_CLOUD("Пастельное облако", 0xFF8FFAFF, 11, 0xFFFF9EDE, 0xFFFFBD8A),
     ULTRA_PEACH("Ультра / Персик", 0xFF2442FF, 12, 0xFFFFAD70),
-    EMERALD_MAGENTA("Изумруд / Маджента", 0xFF14FFA3, 13, 0xFFFF29D1)
+    EMERALD_MAGENTA("Изумруд / Маджента", 0xFF14FFA3, 13, 0xFFFF29D1),
+    FUCHSIA_AQUA("Фуксия / Аква", 0xFFF21878, 14, 0xFF32E7EF),
+    CORAL_UV("Коралл / Ультрафиолет", 0xFFFF5269, 15, 0xFF6842FF)
 }
 
 /**
@@ -4961,8 +4965,11 @@ class FortnoxViewModel : ViewModel() {
                 BloomGlowMode.PEARL_OPAL -> 0.64f
                 BloomGlowMode.GOLD_HOUR -> 0.60f
                 BloomGlowMode.CRYSTAL_MIST -> 0.64f
+                BloomGlowMode.EMBER_SPILL -> 0.52f
+                BloomGlowMode.GILT_EDGE -> 0.68f
             }
             val defaultMist = when (mode) {
+                BloomGlowMode.EMBER_SPILL, BloomGlowMode.GILT_EDGE -> 0f
                 BloomGlowMode.ORTON_DREAM -> 0.36f
                 BloomGlowMode.SPECTRAL_BLEED -> 0.24f
                 BloomGlowMode.ANGELIC_SILK -> 0.22f
@@ -4971,7 +4978,7 @@ class FortnoxViewModel : ViewModel() {
                 else -> 0.14f
             }
             val boostIntensity = cur.bloomIntensity < 0.05f
-            val boostMist = cur.dreamMist < 0.02f
+            val boostMist = defaultMist > 0f && cur.dreamMist < 0.02f
             val extraOverrides = buildSet {
                 add("bloomGlowMode")
                 if (boostIntensity) add("bloomIntensity")

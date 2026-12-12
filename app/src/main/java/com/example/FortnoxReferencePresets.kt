@@ -802,5 +802,116 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
                 pointIsolation = 0.90f
             )
         )
+    ),
+    FilmPreset(
+        id = "silver_yucca",
+        name = "Серебряная юкка",
+        subtitle = "Матовый пустынный слайд",
+        filterSubtitle = "Серебристая полынь, петроль и алые акценты",
+        stockCode = "SYUC",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF588887,
+        params = FortnoxParams(
+            spectralProfile = 125,
+            filmRollOff = 0.12f,
+            grainAmount = 0.28f,
+            grainSize = 0.29f,
+            grainRoughness = 0.51f,
+            grainShadows = 0.36f,
+            grainMidtones = 0.80f
+        )
+    ),
+    FilmPreset(
+        id = "glass_arcade",
+        name = "Стеклянный пассаж",
+        subtitle = "Архитектурный кросс-свет",
+        filterSubtitle = "Фуксия на бетоне и циан в отражениях",
+        stockCode = "GLPA",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFCE196D,
+        params = FortnoxParams(
+            spectralProfile = 126,
+            highlights = -0.11f,
+            filmRollOff = 0.22f,
+            gelFloodPalette = DualGelPalette.FUCHSIA_AQUA,
+            gelFloodIntensity = 0.54f,
+            gelFloodAngle = 326.0f,
+            sharpness = 0.09f,
+            editorial = EditorialEffectsParams(
+                gelFloodSoftness = 0.24f,
+                gelFloodBalance = -0.32f,
+                gelOffset = 0.13f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "ion_garden",
+        name = "Ионный сад",
+        subtitle = "Цветное рассеяние",
+        filterSubtitle = "Коралловый свет в ультрафиолетовой дымке",
+        stockCode = "IONG",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFFF526C,
+        params = FortnoxParams(
+            spectralProfile = 127,
+            filmRollOff = 0.19f,
+            gelFloodPalette = DualGelPalette.CORAL_UV,
+            gelFloodAngle = 290.0f,
+            gelFloodIntensity = 0.52f,
+            bloomGlowMode = BloomGlowMode.SPECTRAL_BLEED,
+            bloomThreshold = 0.48f,
+            bloomIntensity = 0.26f,
+            bloomRadius = 7.6f,
+            dreamMist = 0.29f,
+            grainAmount = 0.14f,
+            editorial = EditorialEffectsParams(
+                gelFloodSoftness = 0.88f,
+                mistScatter = 0.64f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "last_service",
+        name = "Ночная смена",
+        subtitle = "Сумеречная киноплёнка",
+        filterSubtitle = "Стальной синий и красный свет вывесок",
+        stockCode = "LSRV",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFF84016,
+        params = FortnoxParams(
+            spectralProfile = 128,
+            filmRollOff = 0.25f,
+            highlights = -0.12f,
+            bloomGlowMode = BloomGlowMode.EMBER_SPILL,
+            bloomThreshold = 0.46f,
+            bloomIntensity = 0.52f,
+            bloomRadius = 6.8f,
+            bloomSaveLights = 0.88f,
+            grainAmount = 0.22f,
+            grainSize = 0.25f,
+            grainRoughness = 0.44f
+        )
+    ),
+    FilmPreset(
+        id = "carmine_foil",
+        name = "Карминовая фольга",
+        subtitle = "Флуоресцентная макропечать",
+        filterSubtitle = "Кармин, золотая кромка и серебряные нити",
+        stockCode = "CMFL",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFF70668,
+        params = FortnoxParams(
+            spectralProfile = 129,
+            filmRollOff = 0.15f,
+            bloomGlowMode = BloomGlowMode.GILT_EDGE,
+            bloomIntensity = 0.72f,
+            bloomThreshold = 0.35f,
+            bloomRadius = 3.6f,
+            bloomSaveLights = 0.84f,
+            grainAmount = 0.27f,
+            grainSize = 0.23f,
+            grainShadows = 0.32f,
+            grainHighlights = 0.53f
+        )
     )
 )

@@ -1167,6 +1167,87 @@ object FortnoxShaders {
     """
 
     private const val COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE = """
+        // Separate dyes by input chroma and exposure. Neutral highlights return to paper white.
+        vec3 nightDyes(vec3 c, int profile) {
+            float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            float peak = max(c.r, max(c.g, c.b));
+            float chroma = peak - min(c.r, min(c.g, c.b));
+            float toe = smoothstep(0.015, 0.21, peak);
+            float cool = smoothstep(0.0, 0.23, c.b - c.r);
+            float leaf = smoothstep(0.0, 0.16, c.g - max(c.r, c.b));
+            float warm = smoothstep(0.015, 0.25, c.r - c.b);
+            float scarlet = smoothstep(0.08, 0.38, c.r - max(c.g,c.b));
+            vec3 dye;
+            if (profile == 125) {
+                // Silver foliage, sand and a dense cyan sky with isolated vermilion.
+                float density = y * (0.73 + 0.18*y);
+                vec3 sand = vec3(1.05, 0.97, 0.90);
+                vec3 sage = mix(vec3(0.81,1.04,1.04), vec3(0.19,1.02,1.08), cool);
+                dye = density * mix(sage, sand, smoothstep(-0.04,0.12,c.r-c.b)*(1.0-leaf));
+                dye += vec3(0.022,0.012,0.009) + 0.10*(c-y);
+                dye = mix(dye, c*vec3(1.02,0.77,0.68), scarlet*toe);
+            } else if (profile == 126) {
+                // Print cool glass in indigo, cyan reflections separately from magenta concrete.
+                float aqua = smoothstep(0.01,0.19,c.g-c.r)*smoothstep(-0.06,0.07,c.b-c.r);
+                aqua = max(aqua, smoothstep(0.42,0.79,y)*(1.0-smoothstep(0.02,0.30,chroma)));
+                vec3 base = mix(vec3(0.022,0.003,0.042),vec3(0.90,0.085,0.43),y);
+                base = mix(base, vec3(0.23,0.14,0.76)*y, cool);
+                base = mix(base, vec3(0.06,0.94,1.04)*y, aqua);
+                dye = base + vec3(0.15,0.51,0.32)*y*y*(1.0-0.75*aqua) + 0.29*(c-y);
+                dye = mix(dye,vec3(0.98,0.065,0.39)*peak,scarlet*0.68);
+            } else if (profile == 127) {
+                // Violet air, pink illumination and dark green transmission through leaves.
+                float coral = smoothstep(-0.11,0.22,c.r-c.b+0.14*(c.r-c.g));
+                vec3 violet = vec3(0.34,0.27,1.0)*sqrt(y);
+                vec3 rose = vec3(1.0,0.38,0.53)*sqrt(peak);
+                dye = mix(violet,rose,coral) + 0.27*(c-y);
+                dye = mix(dye,vec3(0.025,0.58,0.46)*y+0.12*c,leaf);
+                dye = mix(c*vec3(0.51,0.95,0.91),dye,smoothstep(0.035,0.38,y));
+            } else if (profile == 128) {
+                // Blue-hour concrete, copper blacks and luminous red rather than yellow signs.
+                vec3 slate = y*vec3(0.59,0.81,1.24) + vec3(0.055,0.019,0.006)*(1.0-y);
+                vec3 lamp = vec3(peak, y*(0.88-0.54*scarlet), 0.20*y);
+                float greenBias = smoothstep(-0.06,0.09,c.g-c.r)*smoothstep(0.025,0.20,c.g-c.b);
+                float fire = warm * (1.0-greenBias) * smoothstep(0.09,0.45,peak);
+                dye = mix(slate, lamp, fire) + 0.24*(c-y);
+                dye = mix(dye,c*vec3(1.04,0.91,0.84),fire*(1.0-scarlet)*0.68);
+                dye.r = mix(dye.r,peak,scarlet);
+            } else {
+                // Convert coloured tissue to fluorescent dye, leave neutral filaments silver.
+                float pigment = smoothstep(0.045,0.27,chroma)*toe;
+                pigment *= 1.0 - 0.89*cool;
+                float pink = smoothstep(-0.18,0.25,c.b-c.g+0.30*(c.r-c.g));
+                vec3 stain = mix(vec3(1.0,0.055,0.12),vec3(1.0,0.025,0.74),pink);
+                vec3 silver = vec3(0.022,0.017,0.043) + y*y*vec3(0.94,0.84,1.0);
+                dye = mix(silver,stain*peak+vec3(0.0,0.37,0.21)*y*y,pigment);
+                dye += vec3(0.018,0.0,0.075)*cool*y;
+            }
+            float paper = smoothstep(0.68,0.99,y)*(1.0-smoothstep(0.06,0.48,chroma));
+            return mix(c, applySoftGamutProtection(dye), (1.0-paper)*0.92);
+        }
+
+        // Use the existing bright-pass pyramid. White lamps and cool reflections cancel out.
+        float emberEnergy(vec3 light) {
+            return max(0.0,light.r-max(light.b,light.g*0.86))*smoothstep(0.015,0.18,light.r);
+        }
+
+        // Sample only the illuminated, coloured side of an edge, preserving fine neutral lines.
+        vec3 giltBoundary(vec3 source, vec2 uv, vec2 stepUv, vec3 light) {
+            float peak = max(source.r,max(source.g,source.b));
+            float saturation = peak-min(source.r,min(source.g,source.b));
+            float mask = smoothstep(0.06,0.27,saturation)*smoothstep(0.23,0.72,peak);
+            if (mask < 0.001) return vec3(0.0);
+            vec3 mean = 0.25*(
+                texture(uBaseTexture,uprightToTightSourceUv(uv+vec2(stepUv.x,0.0))).rgb +
+                texture(uBaseTexture,uprightToTightSourceUv(uv-vec2(stepUv.x,0.0))).rgb +
+                texture(uBaseTexture,uprightToTightSourceUv(uv+vec2(0.0,stepUv.y))).rgb +
+                texture(uBaseTexture,uprightToTightSourceUv(uv-vec2(0.0,stepUv.y))).rgb);
+            vec3 delta = source-mean;
+            float edge = smoothstep(0.028,0.25,max(delta.r,max(delta.g,delta.b)));
+            float energy = smoothstep(0.002,0.12,max(light.r,max(light.g,light.b)));
+            return vec3(1.35,0.93,0.055)*(mask*edge*energy);
+        }
+
         // Dye density follows the incoming colour and exposure, never a horizon or face coordinate.
         vec3 lightPrint(vec3 c, int profile) {
             float y = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
@@ -3332,7 +3413,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
+            if (uSpectralProfile >= 125 && uSpectralProfile <= 129) {
+                graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 110 && uSpectralProfile <= 119) {
                 graded = referenceRegrade(graded, uSpectralProfile);
@@ -5697,11 +5780,22 @@ object FortnoxShaders {
                 graded = clamp(subjectLift * surroundDim, vec3(0.0), vec3(1.0));
             }
 
-            // 3. 9 Selectable Optical Bloom & Multi-Stage Black Pro-Mist Diffusion Modes
+            // 3. Selectable Optical Bloom & Multi-Stage Black Pro-Mist Diffusion Modes
             vec3 shapedBloom = bloomCombined;
             vec3 mistTint = vec3(1.02, 0.98, 1.02);
 
-            if (uBloomMode == 7) {
+            if (uBloomMode == 9) {
+                float core = emberEnergy(bloomNear);
+                float spread = emberEnergy(bloomWide);
+                float warmth = emberEnergy(bloomCombined);
+                shapedBloom = vec3(1.45,0.16,0.018)*warmth + vec3(0.93,0.27,0.025)*spread;
+                shapedBloom *= 1.0 - 0.64*smoothstep(0.12,0.66,core);
+                mistTint = vec3(1.0,0.64,0.41);
+            } else if (uBloomMode == 10) {
+                vec2 radius = frameNormTexel * mix(1.2,6.8,softnessMix);
+                shapedBloom = giltBoundary(rawOriginalColor, uprightUv, radius, bloomNear);
+                mistTint = vec3(1.0,0.83,0.47);
+            } else if (uBloomMode == 7) {
                 // Mode 7 = Свет кадра (Native Light)
                 float shadowGuard = smoothstep(0.05, 0.44, dot(graded, vec3(0.2126, 0.7152, 0.0722)));
                 float bLum = dot(shapedBloom, vec3(0.2126, 0.7152, 0.0722));
@@ -5884,6 +5978,18 @@ object FortnoxShaders {
                     gelB = vec3(1.38, 0.16, 0.82);
                     gelC = vec3(0.56, 0.96, 1.28);
                     zoneC = exp(-pow((axisProj + crossWave * 0.5) / mix(0.18, 0.38, gelSoft), 2.0)) * 0.42;
+                } else if (uGelFloodPalette == 14 || uGelFloodPalette == 15) {
+                    // Hard cross-light on planar surfaces or a soft pool around coloured light.
+                    bool planar = uGelFloodPalette == 14;
+                    gelA = planar ? vec3(1.42,0.025,0.49) : vec3(1.49,0.12,0.22);
+                    gelB = planar ? vec3(0.015,1.24,1.34) : vec3(0.34,0.12,1.54);
+                    float width = mix(0.025,0.46,gelSoft);
+                    float response = planar ? (graded.b-graded.r)*0.22 : (bloomWide.b-bloomWide.r)*0.65;
+                    zoneB = smoothstep(-width,width,axisProj+response);
+                    zoneA = 1.0-zoneB;
+                    float anchor = smoothstep(0.035,0.27,max(graded.r,max(graded.g,graded.b)));
+                    anchor *= 1.0-smoothstep(0.70,0.97,min(graded.r,min(graded.g,graded.b)));
+                    gelMix *= anchor;
                 }
 
                 // Surface relief gradient along the gel beam so object contours catch directional gel rim light
