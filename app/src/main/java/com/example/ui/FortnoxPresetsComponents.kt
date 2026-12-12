@@ -435,6 +435,7 @@ private fun PresetListRow(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val cardShape = FortnoxShapes.Card
+    val actionWidth = 44.dp
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
@@ -500,11 +501,12 @@ private fun PresetListRow(
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = StudioAccent, modifier = Modifier.size(16.dp))
                 }
             }
+            if (preset.id == "bypass_raw") Spacer(Modifier.width(actionWidth))
         }
         if (preset.isUserRecipe) {
             Box(
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(actionWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .testTag("rename_recipe_${preset.id}")
@@ -525,7 +527,7 @@ private fun PresetListRow(
         if (preset.id != "bypass_raw") {
             Box(
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(actionWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .testTag("favorite_toggle_${preset.id}")

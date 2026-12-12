@@ -156,6 +156,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -773,7 +774,11 @@ fun FortnoxScreen(
             toolbar()
             photo(Modifier.weight(1f).fillMaxWidth())
             Box(
-                Modifier.fillMaxWidth().height(toolAreaHeight).clipToBounds(),
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val height = toolAreaHeight.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                    layout(child.width, height) { child.placeRelative(0, 0) }
+                }.clipToBounds(),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 if (isPanelOpen) {
@@ -1050,14 +1055,6 @@ private fun OpenGlViewportCanvas(
     val hasBitmap by rememberUpdatedState(uiState.bitmap != null)
     val isSpotlightActive by rememberUpdatedState(uiState.isSpotlightPlacementActive)
 
-    LaunchedEffect(uiState.bitmap, uiState.params, uiState.customLut) {
-        if (glViewRef[0] == null) {
-            uiState.bitmap?.let { renderer.setBitmap(it) }
-            renderer.updateParams(renderingParams)
-            renderer.setCustomLut(uiState.customLut)
-        }
-    }
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -1296,16 +1293,8 @@ private fun OpenGlViewportCanvas(
                         }
                     )
                 } else {
-                    var held = false
+                    val holdTimeout = viewConfiguration.longPressTimeoutMillis
                     detectTapGestures(
-                        onTap = { tap ->
-                            if (!held && hasBitmap && !isMultiTouchOrPanActive && !currentParams.isGeometryEditActive &&
-                                comparisonBounds.contains(tap)
-                            ) {
-                                FortnoxHaptics.zeroDetent(hostView)
-                                changeComparison(!currentParams.isSplitEnabled)
-                            }
-                        },
                         onDoubleTap = {
                             if (!isMultiTouchOrPanActive) {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -1317,15 +1306,14 @@ private fun OpenGlViewportCanvas(
                             }
                         },
                         onPress = { down ->
-                            held = false
                             if (comparisonBounds.contains(down) && !uiState.params.isGeometryEditActive &&
                                 !isSpotlightActive &&
                                 hasBitmap
                             ) {
                                 coroutineScope {
-                                    val wasComparing = currentParams.isSplitEnabled
+                                    var held = false
                                     val holdJob = launch {
-                                        delay(240L)
+                                        delay(holdTimeout)
                                         if (!isMultiTouchOrPanActive && !currentParams.isGeometryEditActive) {
                                             FortnoxHaptics.zeroDetent(hostView)
                                             held = true
@@ -1336,7 +1324,7 @@ private fun OpenGlViewportCanvas(
                                         tryAwaitRelease()
                                     } finally {
                                         holdJob.cancel()
-                                        if (held && !isMultiTouchOrPanActive) changeComparison(wasComparing)
+                                        if (held) changeComparison(false)
                                     }
                                 }
                             }
@@ -2255,15 +2243,12 @@ private fun StudioFloatingLiquidSheet(
                                     .height(0.85.dp)
                                     .background(HairlineSubtle)
                             )
-                            val sheetScrollState = rememberScrollState()
                             val activeSubGroup = when (tab) {
                                 LabControlTab.LIGHT -> uiState.selectedLightSubGroup
                                 LabControlTab.COLOR -> uiState.selectedColorSubGroup
                                 else -> null
                             }
-                            LaunchedEffect(activeSubGroup) {
-                                sheetScrollState.scrollTo(0)
-                            }
+                            val sheetScrollState = key(activeSubGroup) { rememberScrollState() }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2326,9 +2311,9 @@ private fun StudioLiquidDock(
             fontWeight = FontWeight.Medium,
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
-        val labelWidth = with(density) {
+        val labelWidth = remember(density, textMeasurer, tabStyle) {
             val selectedStyle = tabStyle.copy(fontWeight = FontWeight.SemiBold)
-            tabs.maxOf { textMeasurer.measure(it.title, selectedStyle).size.width }.toDp() + 8.dp
+            with(density) { tabs.maxOf { textMeasurer.measure(it.title, selectedStyle).size.width }.toDp() + 8.dp }
         }
         val selectedTabIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
         val totalGap = navGap * (tabs.size - 1)
@@ -2354,7 +2339,7 @@ private fun StudioLiquidDock(
             )
             Box(
                 modifier = Modifier
-                    .offset(x = pillOffset)
+                    .offset { androidx.compose.ui.unit.IntOffset(pillOffset.roundToPx(), 0) }
                     .width(uniformWidth)
                     .fillMaxHeight()
                     .graphicsLayer { alpha = pillAlpha }
@@ -2461,7 +2446,8 @@ private fun LightQuickModeStrip(
     ) {
         GlassSegments(
             LightSubGroup.entries.map { it.label }, uiState.selectedLightSubGroup.ordinal,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).padding(start = FortnoxGlassMetrics.ContentHorizontalPadding),
+            horizontalPadding = 0.dp
         ) { index, slot ->
             val group = LightSubGroup.entries[index]
             val selected = uiState.selectedLightSubGroup == group
@@ -3695,7 +3681,7 @@ private fun GeometrySubToolbar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(geomScrollState)
-                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 12.dp),
+                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -3768,7 +3754,7 @@ private fun GeometryControlSection(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val sections = listOf("Формат", "Геометрия", "Рамки")
+        val sections = listOf("Обрезка и геометрия", "Рамки")
         GlassSegments(sections, section) { index, slot ->
             val label = sections[index]
             LiquidGlassChip(
@@ -3781,11 +3767,47 @@ private fun GeometryControlSection(
             )
         }
 
+        val cropScroll = rememberScrollState()
+        val frameScroll = rememberScrollState()
         Column(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .verticalScroll(if (section == 0) cropScroll else frameScroll),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            if (section == 1) {
+            if (section == 0) {
+                HorizontalGlassStrip {
+                    CropAspectPreset.entries.forEach { preset ->
+                        val isSelected = params.cropAspectPreset == preset
+                        val chipLabel = if (isSelected) {
+                            preset.displayLabel(params.isCropAspectInverted)
+                        } else {
+                            preset.label
+                        }
+                        LiquidGlassChip(
+                            label = chipLabel,
+                            isSelected = isSelected,
+                            testTag = "crop_aspect_${preset.name.lowercase(Locale.US)}",
+                            onClick = {
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                viewModel.selectCropAspectPreset(preset)
+                            }
+                        )
+                    }
+                }
+                GeometrySubToolbar(
+                    params = params,
+                    hostView = hostView,
+                    onRotate90 = viewModel::rotate90Clockwise,
+                    onFlipHorizontal = viewModel::toggleFlipHorizontal,
+                    onFlipVertical = viewModel::toggleFlipVertical,
+                    onToggleCropOrientation = viewModel::toggleCropAspectOrientation,
+                    onEnableCropEdit = viewModel::enableGeometryCropEdit
+                )
+                Text(
+                    "Геометрия",
+                    Modifier.padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, top = 6.dp),
+                    style = MaterialTheme.typography.titleSmall, color = TextSecondary
+                )
                 GlassSegments(
                     UprightMode.entries.map { it.label }, UprightMode.entries.indexOfFirst { it == uiState.activeUprightMode },
                     stripTestTag = "upright_modes_row"
@@ -3805,160 +3827,122 @@ private fun GeometryControlSection(
                         }
                     )
                 }
-            }
-            key(section) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    if (section == 0) {
-                        HorizontalGlassStrip {
-                            CropAspectPreset.entries.forEach { preset ->
-                                val isSelected = params.cropAspectPreset == preset
-                                val chipLabel = if (isSelected) {
-                                    preset.displayLabel(params.isCropAspectInverted)
-                                } else {
-                                    preset.label
-                                }
-                                LiquidGlassChip(
-                                    label = chipLabel,
-                                    isSelected = isSelected,
-                                    testTag = "crop_aspect_${preset.name.lowercase(Locale.US)}",
-                                    onClick = {
-                                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        viewModel.selectCropAspectPreset(preset)
-                                    }
-                                )
-                            }
-                        }
-                        GeometrySubToolbar(
-                            params = params,
-                            hostView = hostView,
-                            onRotate90 = viewModel::rotate90Clockwise,
-                            onFlipHorizontal = viewModel::toggleFlipHorizontal,
-                            onFlipVertical = viewModel::toggleFlipVertical,
-                            onToggleCropOrientation = viewModel::toggleCropAspectOrientation,
-                            onEnableCropEdit = viewModel::enableGeometryCropEdit
-                        )
-                    } else if (section == 2) {
-                        HorizontalGlassStrip(stripTestTag = "gallery_frame_color_row") {
-                            GalleryFrameColor.entries.forEach { colorMode ->
-                                val isSelected = params.frameColorMode == colorMode
-                                val tag = "frame_color_${colorMode.name.lowercase(Locale.US)}"
-                                if (colorMode == GalleryFrameColor.NONE) {
-                                    LiquidGlassChip(
-                                        label = colorMode.label,
-                                        isSelected = isSelected,
-                                        testTag = tag,
-                                        onClick = {
-                                            FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.selectGalleryFrameColor(colorMode)
-                                        }
-                                    )
-                                } else {
-                                    LiquidGlassSwatchChip(
-                                        label = colorMode.label,
-                                        swatchColor = Color(colorMode.swatchHex),
-                                        isSelected = isSelected,
-                                        testTag = tag,
-                                        onClick = {
-                                            FortnoxHaptics.apertureDetent(hostView)
-                                            viewModel.selectGalleryFrameColor(colorMode)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
-                        ) {
-                            StudioParameterSlider(
-                                label = stringResource(R.string.param_frame_thickness),
-                                value = params.frameThickness,
-                                defaultValue = 0.07f,
-                                valueRange = 0.02f..0.22f,
-                                formattedValue = "${(params.frameThickness * 100).roundToInt()}%",
-                                accentColor = StudioAccent,
-                                testTag = "slider_frame_thickness",
-                                enabled = params.hasGalleryFrame,
-                                hostView = hostView,
-                                onValueChange = viewModel::updateGalleryFrameThickness
-                            )
-                        }
-
-                        HorizontalGlassStrip(
-                            stripTestTag = "gallery_frame_ratio_row"
-                        ) {
-                            GalleryFrameRatio.entries.forEach { ratio ->
-                                LiquidGlassChip(
-                                    label = ratio.label,
-                                    isSelected = params.frameCanvasRatio == ratio,
-                                    enabled = params.hasGalleryFrame,
-                                    testTag = "frame_ratio_${ratio.name.lowercase(Locale.US)}",
-                                    onClick = {
-                                        FortnoxHaptics.apertureDetent(hostView)
-                                        viewModel.selectGalleryFrameRatio(ratio)
-                                    }
-                                )
-                            }
-                        }
-                        HorizontalGlassStrip {
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_geom_straighten),
+                        value = params.straightenDegrees,
+                        defaultValue = 0.0f,
+                        valueRange = -20.0f..20.0f,
+                        formattedValue = String.format(Locale.US, "%+.1f°", params.straightenDegrees),
+                        accentColor = StudioAccent,
+                        testTag = "slider_geom_straighten",
+                        hostView = hostView,
+                        hapticStep = 1.0f,
+                        onValueChange = viewModel::updateStraightenDegrees
+                    )
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_geom_vertical),
+                        value = params.verticalPerspective,
+                        defaultValue = 0.0f,
+                        valueRange = -0.75f..0.75f,
+                        formattedValue = String.format(Locale.US, "%+d%%", (params.verticalPerspective * 100).roundToInt()),
+                        accentColor = StudioAccent,
+                        testTag = "slider_geom_vertical",
+                        hostView = hostView,
+                        onValueChange = viewModel::updateVerticalPerspective
+                    )
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_geom_horizontal),
+                        value = params.horizontalPerspective,
+                        defaultValue = 0.0f,
+                        valueRange = -0.75f..0.75f,
+                        formattedValue = String.format(Locale.US, "%+d%%", (params.horizontalPerspective * 100).roundToInt()),
+                        accentColor = StudioAccent,
+                        testTag = "slider_geom_horizontal",
+                        hostView = hostView,
+                        onValueChange = viewModel::updateHorizontalPerspective
+                    )
+                }
+            } else {
+                HorizontalGlassStrip(stripTestTag = "gallery_frame_color_row") {
+                    GalleryFrameColor.entries.forEach { colorMode ->
+                        val isSelected = params.frameColorMode == colorMode
+                        val tag = "frame_color_${colorMode.name.lowercase(Locale.US)}"
+                        if (colorMode == GalleryFrameColor.NONE) {
                             LiquidGlassChip(
-                                label = stringResource(R.string.param_frame_gallery_bottom),
-                                isSelected = params.frameGalleryBottom,
-                                enabled = params.hasGalleryFrame,
-                                testTag = "frame_gallery_bottom_toggle",
+                                label = colorMode.label,
+                                isSelected = isSelected,
+                                testTag = tag,
                                 onClick = {
                                     FortnoxHaptics.apertureDetent(hostView)
-                                    viewModel.toggleGalleryFrameBottom()
+                                    viewModel.selectGalleryFrameColor(colorMode)
                                 }
                             )
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            StudioParameterSlider(
-                                label = stringResource(R.string.param_geom_straighten),
-                                value = params.straightenDegrees,
-                                defaultValue = 0.0f,
-                                valueRange = -20.0f..20.0f,
-                                formattedValue = String.format(Locale.US, "%+.1f°", params.straightenDegrees),
-                                accentColor = StudioAccent,
-                                testTag = "slider_geom_straighten",
-                                hostView = hostView,
-                                hapticStep = 1.0f,
-                                onValueChange = viewModel::updateStraightenDegrees
-                            )
-                            StudioParameterSlider(
-                                label = stringResource(R.string.param_geom_vertical),
-                                value = params.verticalPerspective,
-                                defaultValue = 0.0f,
-                                valueRange = -0.75f..0.75f,
-                                formattedValue = String.format(Locale.US, "%+d%%", (params.verticalPerspective * 100).roundToInt()),
-                                accentColor = StudioAccent,
-                                testTag = "slider_geom_vertical",
-                                hostView = hostView,
-                                onValueChange = viewModel::updateVerticalPerspective
-                            )
-                            StudioParameterSlider(
-                                label = stringResource(R.string.param_geom_horizontal),
-                                value = params.horizontalPerspective,
-                                defaultValue = 0.0f,
-                                valueRange = -0.75f..0.75f,
-                                formattedValue = String.format(Locale.US, "%+d%%", (params.horizontalPerspective * 100).roundToInt()),
-                                accentColor = StudioAccent,
-                                testTag = "slider_geom_horizontal",
-                                hostView = hostView,
-                                onValueChange = viewModel::updateHorizontalPerspective
+                        } else {
+                            LiquidGlassSwatchChip(
+                                label = colorMode.label,
+                                swatchColor = Color(colorMode.swatchHex),
+                                isSelected = isSelected,
+                                testTag = tag,
+                                onClick = {
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    viewModel.selectGalleryFrameColor(colorMode)
+                                }
                             )
                         }
                     }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
+                ) {
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_frame_thickness),
+                        value = params.frameThickness,
+                        defaultValue = 0.07f,
+                        valueRange = 0.02f..0.22f,
+                        formattedValue = "${(params.frameThickness * 100).roundToInt()}%",
+                        accentColor = StudioAccent,
+                        testTag = "slider_frame_thickness",
+                        enabled = params.hasGalleryFrame,
+                        hostView = hostView,
+                        onValueChange = viewModel::updateGalleryFrameThickness
+                    )
+                }
+
+                HorizontalGlassStrip(
+                    stripTestTag = "gallery_frame_ratio_row"
+                ) {
+                    GalleryFrameRatio.entries.forEach { ratio ->
+                        LiquidGlassChip(
+                            label = ratio.label,
+                            isSelected = params.frameCanvasRatio == ratio,
+                            enabled = params.hasGalleryFrame,
+                            testTag = "frame_ratio_${ratio.name.lowercase(Locale.US)}",
+                            onClick = {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                viewModel.selectGalleryFrameRatio(ratio)
+                            }
+                        )
+                    }
+                }
+                HorizontalGlassStrip {
+                    LiquidGlassChip(
+                        label = stringResource(R.string.param_frame_gallery_bottom),
+                        isSelected = params.frameGalleryBottom,
+                        enabled = params.hasGalleryFrame,
+                        testTag = "frame_gallery_bottom_toggle",
+                        onClick = {
+                            FortnoxHaptics.apertureDetent(hostView)
+                            viewModel.toggleGalleryFrameBottom()
+                        }
+                    )
                 }
             }
         }
@@ -4072,6 +4056,10 @@ internal fun StudioParameterSlider(
         formattedValue.replace(ZeroSliderValue, "0")
     }
 
+    val tintBrush = remember(tintTrack) {
+        if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)))
+        else null
+    }
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
         Box(
             modifier = trackModifier
@@ -4149,13 +4137,10 @@ internal fun StudioParameterSlider(
                 val trackStart = Offset(0f, centerY - trackStroke * 0.5f)
                 val trackSize = Size(trackW, trackStroke)
                 val trackCorner = CornerRadius(trackStroke * 0.5f)
-                if (tintTrack) {
+                if (tintBrush != null) {
                     // Negative correction adds green. Positive correction adds red and blue.
                     drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)),
-                            endX = trackW
-                        ),
+                        brush = tintBrush,
                         topLeft = trackStart,
                         size = trackSize,
                         cornerRadius = trackCorner

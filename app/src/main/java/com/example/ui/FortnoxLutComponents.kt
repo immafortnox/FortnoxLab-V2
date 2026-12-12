@@ -140,7 +140,7 @@ internal fun Lut3dStudioSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(FortnoxShapes.InnerTile)
                             .background(ControlActive),
                         contentAlignment = Alignment.Center
@@ -149,12 +149,14 @@ internal fun Lut3dStudioSection(
                             imageVector = Icons.Rounded.GridOn,
                             contentDescription = null,
                             tint = StudioAccent,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = activeLut.title,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary
@@ -240,7 +242,7 @@ internal fun Lut3dStudioSection(
                     CircularProgressIndicator(
                         color = StudioAccent,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 } else {
                     Icon(

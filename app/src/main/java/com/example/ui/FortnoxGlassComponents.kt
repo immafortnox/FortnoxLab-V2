@@ -69,7 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -562,25 +562,25 @@ internal fun EdgeFadedStripContainer(
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }
             }
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val lAlpha = leftFadeAlpha
                 val rAlpha = rightFadeAlpha
-                if ((lAlpha > 0.01f || rAlpha > 0.01f) && size.width > 4f) {
+                val mask = if ((lAlpha > 0.01f || rAlpha > 0.01f) && size.width > 4f) {
                     val fadeWidthPx = 14.dp.toPx().coerceAtMost(size.width * 0.22f)
                     val leftFrac = (fadeWidthPx / size.width).coerceIn(0.01f, 0.45f)
                     val rightFrac = (1f - fadeWidthPx / size.width).coerceIn(0.55f, 0.99f)
                     val leftEdge = (1f - lAlpha).coerceIn(0f, 1f)
                     val rightEdge = (1f - rAlpha).coerceIn(0f, 1f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Black.copy(alpha = leftEdge),
-                            leftFrac to Color.Black,
-                            rightFrac to Color.Black,
-                            1f to Color.Black.copy(alpha = rightEdge)
-                        ),
-                        blendMode = BlendMode.DstIn
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = leftEdge),
+                        leftFrac to Color.Black,
+                        rightFrac to Color.Black,
+                        1f to Color.Black.copy(alpha = rightEdge)
                     )
+                } else null
+                onDrawWithContent {
+                    drawContent()
+                    if (mask != null) drawRect(brush = mask, blendMode = BlendMode.DstIn)
                 }
             },
         contentAlignment = Alignment.CenterStart,

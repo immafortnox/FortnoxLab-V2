@@ -1,11 +1,34 @@
 package com.example.ui
 
 import android.view.View
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.rounded.PanoramaWideAngle
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.FilterBAndW
+import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Flare
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.FilterVintage
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.ViewModule
+import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Tonality
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Grid4x4
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
@@ -85,21 +108,51 @@ internal data class EffectEntry(val tool: EffectToolItem, val mode: VintageOptic
 
 private val effectCatalog = buildList {
     fun tools(vararg items: EffectToolItem) = items.map { EffectEntry(it) }
-    val lab = VintageOpticMode.unifiedPrintModes.map { EffectEntry(EffectToolItem.LAB_PRINT, it) }
-    val (glow, media) = lab.partition { it.mode == VintageOpticMode.EDGE_CORONA }
-    val (print, screen) = media.partition {
-        it.mode == VintageOpticMode.OFFSET_SCREEN || it.mode == VintageOpticMode.ZINE_COPY
+    fun optics(group: LensOpticsGroup) = VintageOpticMode.modesForLensGroup(group).map {
+        EffectEntry(EffectToolItem.VINTAGE_OPTICS, it)
     }
-    add("Плёнка" to tools(EffectToolItem.GRAIN, EffectToolItem.VIGNETTE, EffectToolItem.LIGHT_LEAK))
-    add("Свечение" to tools(EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST) + glow)
-    add("Фактуры" to tools(EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
-    LensOpticsGroup.entries.forEach { group ->
-        add(group.label to VintageOpticMode.modesForLensGroup(group).map {
-            EffectEntry(EffectToolItem.VINTAGE_OPTICS, it)
-        })
+    val (corona, media) = VintageOpticMode.unifiedPrintModes
+        .map { EffectEntry(EffectToolItem.LAB_PRINT, it) }
+        .partition { it.mode == VintageOpticMode.EDGE_CORONA }
+    add("Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
+        EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona)
+    add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
+    add("Оптика" to optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION))
+    add("Призмы" to optics(LensOpticsGroup.PRISMS))
+    add("Ретро" to tools(EffectToolItem.VHS_TAPE) + media)
+}
+
+@Composable
+private fun CatalogSymbol(entry: EffectEntry, tint: Color) {
+    val icon = when (entry.mode) {
+        VintageOpticMode.ANAMORPHIC -> Icons.Rounded.PanoramaWideAngle
+        VintageOpticMode.FISHEYE -> Icons.Rounded.CameraAlt
+        VintageOpticMode.HELIOS_SWIRL -> Icons.Rounded.BlurCircular
+        VintageOpticMode.CHROMATIC -> Icons.Rounded.FilterBAndW
+        VintageOpticMode.SPECTRAL_FRINGE -> Icons.Rounded.Gradient
+        VintageOpticMode.VASELINE_GLOW -> Icons.Rounded.BlurOn
+        VintageOpticMode.SILK_NET -> Icons.Rounded.GridOn
+        VintageOpticMode.CCD_FLASH -> Icons.Rounded.FlashOn
+        VintageOpticMode.PRISM_EDGE -> Icons.Rounded.Flare
+        VintageOpticMode.FRACTAL_ECHO -> Icons.Rounded.ContentCopy
+        VintageOpticMode.SPLIT_PRISM -> Icons.Rounded.VerticalSplit
+        VintageOpticMode.HALO_PRISM -> Icons.Rounded.DonutLarge
+        VintageOpticMode.SPECTRAL_PRISM -> Icons.Rounded.FilterVintage
+        VintageOpticMode.DREAMCORE_PRISM -> Icons.Rounded.AutoAwesome
+        VintageOpticMode.RADIAL_ZOOM -> Icons.Rounded.ZoomIn
+        VintageOpticMode.SHUTTER_TRAIL -> Icons.Rounded.TrendingUp
+        VintageOpticMode.ICM_SHUTTER -> Icons.Rounded.Waves
+        VintageOpticMode.OFFSET_SCREEN -> Icons.Rounded.ViewModule
+        VintageOpticMode.ZINE_COPY -> Icons.Rounded.FileCopy
+        VintageOpticMode.TELECINE_PRINT -> Icons.Rounded.Movie
+        VintageOpticMode.EDGE_CORONA -> Icons.Rounded.Tonality
+        VintageOpticMode.RETRO_PIXEL -> Icons.Rounded.Apps
+        VintageOpticMode.CRT_MONITOR -> Icons.Rounded.Tv
+        VintageOpticMode.Y2K_LCD -> Icons.Rounded.Grid4x4
+        else -> null
     }
-    add("Печать" to print)
-    add("Видео и экран" to tools(EffectToolItem.VHS_TAPE) + screen)
+    if (icon == null) EffectSymbol(entry.tool, tint)
+    else Icon(icon, null, Modifier.size(18.dp), tint = tint)
 }
 
 @Composable
@@ -111,7 +164,8 @@ internal fun EffectsStudioSection(
     onSelect: (EffectEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val catalogState = rememberLazyGridState()
+    var group by rememberSaveable { mutableIntStateOf(0) }
+    val positions = effectCatalog.map { rememberLazyListState() }
     if (selected != null) {
         Column(
             modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
@@ -126,22 +180,26 @@ internal fun EffectsStudioSection(
         return
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(138.dp),
-        state = catalogState,
-        modifier = modifier.testTag("effects_catalog"),
-        contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        effectCatalog.forEachIndexed { index, (title, entries) ->
-            item(key = title, span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    title, Modifier.padding(top = if (index == 0) 0.dp else 10.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall, color = TextSecondary
-                )
-            }
-            items(entries, key = { it.id }) { entry ->
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        GlassSegments(effectCatalog.map { it.first }, group, stripTestTag = "effects_tools_strip") { index, slot ->
+            LiquidGlassChip(
+                label = effectCatalog[index].first,
+                isSelected = group == index,
+                segment = true,
+                modifier = slot,
+                onClick = {
+                    if (group != index) FortnoxHaptics.apertureDetent(hostView)
+                    group = index
+                }
+            )
+        }
+        LazyColumn(
+            state = positions[group],
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("effects_catalog"),
+            contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
+        ) {
+            items(effectCatalog[group].second, key = { it.id }) { entry ->
                 val enabled = uiState.params.isEffectEnabled(entry.tool)
                 val active = enabled && entry.isActive(uiState.params)
                 Row(
@@ -164,11 +222,15 @@ internal fun EffectsStudioSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (entry.mode == null) EffectSymbol(entry.tool, TextSecondary)
-                    Text(
-                        entry.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                        color = if (enabled) TextPrimary else TextMuted
-                    )
+                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        CatalogSymbol(entry, if (active) TextPrimary else TextSecondary)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.label, style = MaterialTheme.typography.bodyMedium,
+                            color = if (enabled) TextPrimary else TextMuted)
+                        Text(entry.mode?.shortHint ?: entry.tool.shortHint,
+                            style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = TextMuted)
                 }
             }
@@ -506,16 +568,19 @@ private fun AppliedEditRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                label, Modifier.weight(1f, fill = detail == null),
-                color = ink, style = MaterialTheme.typography.bodyMedium
-            )
-            if (detail != null) {
-                Text(
-                    detail, Modifier.weight(1.6f), color = TextSecondary,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, color = ink, style = MaterialTheme.typography.bodyMedium)
+                if (detail != null) {
+                    Text(
+                        detail, Modifier.weight(1f), color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,

@@ -472,7 +472,7 @@ private fun HalationEmulsionSubInspector(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(halationPaletteScroll)
-                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 22.dp),
+                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = FortnoxGlassMetrics.ChipSpacing),
                 horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -491,7 +491,7 @@ private fun HalationEmulsionSubInspector(
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(FortnoxGlassMetrics.ChipSpacing))
 
         LiquidGlassChip(
             label = "Карта",
