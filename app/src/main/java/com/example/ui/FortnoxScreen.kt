@@ -894,17 +894,19 @@ private fun StudioTopBar(
             }
         }
         val formatWidth = maxOf(buttonSize, formatTextWidth + 30.dp)
-        val rightClusterEstimatedWidth = formatWidth + buttonSize
-        val leftClusterWidth = buttonSize * 2
-        val symmetricPad = maxOf(rightClusterEstimatedWidth, leftClusterWidth) + barGap
+        val clusterWidth = formatWidth + buttonSize
+        val symmetricPad = clusterWidth + barGap
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
             with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
         }
         val canCenterSymmetrically = maxWidth - barInset * 2 - symmetricPad * 2 >= titleWidth
-        val centerWidth = maxWidth - (barInset + barGap) * 2 - leftClusterWidth - rightClusterEstimatedWidth
+        val centerWidth = maxWidth - (barInset + barGap) * 2 - clusterWidth * 2
 
         val leftPickerButton: @Composable (Modifier) -> Unit = { btnMod ->
-            Row(btnMod.clip(CircleShape).background(ControlSubtle)) {
+            Row(
+                modifier = btnMod.width(clusterWidth).clip(CircleShape).background(ControlSubtle),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
                 HeaderAction(
                     icon = Icons.Outlined.Image,
                     contentDescription = stringResource(R.string.cd_load_image),
@@ -1484,11 +1486,11 @@ private fun ViewportFloatingHud(
     modifier: Modifier = Modifier
 ) {
     val iconSize = FortnoxGlassMetrics.HudIconSize
-    Box(modifier = modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = if (maxWidth < 380.dp || LocalDensity.current.fontScale > 1.15f) 8.dp else 16.dp)
                 .padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -1542,10 +1544,8 @@ private fun ViewportFloatingHud(
                                 pressedScale = 0.95f
                             )
                             .height(FortnoxGlassMetrics.IconButtonSize)
-                            .studioHudSurface(
-                                shape = CircleShape,
-                                isSelected = isDiagnosticOrSplit
-                            )
+                            .clip(CircleShape)
+                            .background(if (isDiagnosticOrSplit) ControlActive else ControlIdle)
                             .testTag("diagnostic_mode_chip")
                             .then(
                                 if (isLeftPillClickable) {
@@ -1621,7 +1621,8 @@ private fun ViewportFloatingHud(
                 isDiagnosticOrSplit || uiState.params.zoom > 1.01f || hasPhotoLoaded) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.clip(CircleShape).background(ControlIdle),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     AnimatedVisibility(
                         visible = uiState.params.zoom > 1.01f,
@@ -1637,7 +1638,7 @@ private fun ViewportFloatingHud(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
                                 .height(FortnoxGlassMetrics.IconButtonSize)
-                                .studioHudSurface(shape = CircleShape, isSelected = true)
+                                .clip(CircleShape)
                                 .testTag("reset_zoom_chip")
                                 .clickable(
                                     interactionSource = zoomInteraction,
@@ -1667,15 +1668,25 @@ private fun ViewportFloatingHud(
                         }
                     }
 
-                    LiquidGlassResetButton(
-                        label = "Сброс",
-                        isActive = canResetPreview(uiState),
-                        compact = true,
-                        overPhoto = true,
-                        testTag = "reset_parameters_button",
-                        contentDescription = stringResource(R.string.cd_reset_params),
-                        onClick = onResetAll
-                    )
+                    if (uiState.params.zoom > 1.01f) {
+                        Box(Modifier.width(1.dp).height(14.dp).background(HudScrimBorder))
+                    }
+                    val resetEnabled = canResetPreview(uiState)
+                    Box(
+                        modifier = Modifier
+                            .size(FortnoxGlassMetrics.IconButtonSize)
+                            .clip(CircleShape)
+                            .testTag("reset_parameters_button")
+                            .clickable(enabled = resetEnabled, onClick = onResetAll),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.RestartAlt,
+                            contentDescription = stringResource(R.string.cd_reset_params),
+                            tint = if (resetEnabled) TextPrimary else TextDisabled,
+                            modifier = Modifier.size(iconSize)
+                        )
+                    }
                 }
             }
         }
@@ -2260,7 +2271,13 @@ private fun StudioFloatingLiquidSheet(
                                     visiblePresets = visiblePresets,
                                     uiState = uiState,
                                     hostView = hostView,
-                                    onSelectPreset = viewModel::applyFilterOrPreset,
+                                    onSelectPreset = { preset ->
+                                        // Pin the current viewport for the selection remeasure, including a partial row.
+                                        val index = presetListState.firstVisibleItemIndex
+                                        val offset = presetListState.firstVisibleItemScrollOffset
+                                        viewModel.applyFilterOrPreset(preset)
+                                        presetListState.requestScrollToItem(index, offset)
+                                    },
                                     onLongPressPreset = { contextMenuPreset = it },
                                     onToggleFavorite = { viewModel.toggleFavoritePreset(it, localContext) },
                                     onRenameRecipe = { recipeToRename = it },

@@ -509,6 +509,7 @@ internal fun PresetArchiveSheetDialog(
         } else {
             archivedList.filter {
                 it.name.contains(trimmedQuery, ignoreCase = true) ||
+                    it.previousName?.contains(trimmedQuery, ignoreCase = true) == true ||
                     it.subtitle.contains(trimmedQuery, ignoreCase = true) ||
                     it.stockCode.contains(trimmedQuery, ignoreCase = true)
             }
@@ -536,6 +537,7 @@ internal fun PresetArchiveSheetDialog(
         } else {
             byCat.filter {
                 it.name.contains(trimmedQuery, ignoreCase = true) ||
+                    it.previousName?.contains(trimmedQuery, ignoreCase = true) == true ||
                     it.subtitle.contains(trimmedQuery, ignoreCase = true) ||
                     it.stockCode.contains(trimmedQuery, ignoreCase = true)
             }

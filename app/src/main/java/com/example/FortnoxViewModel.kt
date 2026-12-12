@@ -1994,7 +1994,8 @@ data class FilmPreset(
     val category: PresetCategory,
     val accentHex: Long,
     val params: FortnoxParams,
-    val isUserRecipe: Boolean = false
+    val isUserRecipe: Boolean = false,
+    val previousName: String? = null
 )
 
 @Immutable
@@ -4899,6 +4900,7 @@ class FortnoxViewModel : ViewModel() {
         } else {
             byCategory.filter {
                 it.name.contains(query, ignoreCase = true) ||
+                    it.previousName?.contains(query, ignoreCase = true) == true ||
                     it.subtitle.contains(query, ignoreCase = true) ||
                     it.stockCode.contains(query, ignoreCase = true)
             }

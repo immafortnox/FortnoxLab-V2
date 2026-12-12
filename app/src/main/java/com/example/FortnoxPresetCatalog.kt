@@ -862,7 +862,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "amber_boulevard_dusk",
-            name = "Закатный Бульвар",
+            name = "Бульвар заката",
+            previousName = "Закатный Бульвар",
             subtitle = "Янтарь и кобальт",
             filterSubtitle = "Вечерний асфальт",
             stockCode = "BLVD",
@@ -1074,7 +1075,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "day_for_night_35mm",
-            name = "Американская Ночь",
+            name = "День за ночь",
+            previousName = "Американская Ночь",
             subtitle = "Сумерки кино 35мм",
             filterSubtitle = "Кобальт и вольфрам",
             stockCode = "DFN",
@@ -1123,7 +1125,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "cinema_push_3200",
-            name = "Глубокий Пуш",
+            name = "Глубина",
+            previousName = "Глубокий Пуш",
             subtitle = "Малахит и медь",
             filterSubtitle = "Ночной пуш 3200",
             stockCode = "P3200",
@@ -1228,7 +1231,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "telecine_vhs_archive",
-            name = "Телекино Мастер",
+            name = "Телекино",
+            previousName = "Телекино Мастер",
             subtitle = "Развёртка 90-х",
             filterSubtitle = "Тёплый кинескоп",
             stockCode = "TELE",
@@ -1377,7 +1381,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "wong_kar_wai_express",
-            name = "Ночной Гонконг",
+            name = "Гонконг в полночь",
+            previousName = "Ночной Гонконг",
             subtitle = "Ночной экспресс",
             filterSubtitle = "Неон Гонконга",
             stockCode = "HK94",
@@ -1486,7 +1491,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "alpine_daylight_16mm",
-            name = "Альпийский Свет",
+            name = "Альпийское утро",
+            previousName = "Альпийский Свет",
             subtitle = "Горное озеро",
             filterSubtitle = "Свежая хвоя",
             stockCode = "16MM",
@@ -1537,7 +1543,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "noir_silver_titanium",
-            name = "Титановое Серебро",
+            name = "Титан",
+            previousName = "Титановое Серебро",
             subtitle = "Удержание серебра",
             filterSubtitle = "Холодный металл",
             stockCode = "AG35",
@@ -1635,7 +1642,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "anamorphic_teal_orange",
-            name = "Анаморфот Кино",
+            name = "Широкий экран",
+            previousName = "Анаморфот Кино",
             subtitle = "Широкий экран",
             filterSubtitle = "Оптический блик",
             stockCode = "2.39",
@@ -1687,7 +1695,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "dual_gel_neonoir",
-            name = "Нео-Нуар Дуо-Гель",
+            name = "Двойной нуар",
+            previousName = "Нео-Нуар Дуо-Гель",
             subtitle = "Театральный свет",
             filterSubtitle = "Кобальт и рубин",
             stockCode = "DUOG",
@@ -1736,7 +1745,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "solar_backlight_bloom",
-            name = "Контровой Свет",
+            name = "Контражур",
+            previousName = "Контровой Свет",
             subtitle = "Мягкий контрсвет",
             filterSubtitle = "Золотой контрсвет",
             stockCode = "SBLM",
@@ -1792,7 +1802,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "nordic_pine_cabin",
-            name = "Северный Кедр",
+            name = "Кедровый бор",
+            previousName = "Северный Кедр",
             subtitle = "Хвоя и иней",
             filterSubtitle = "Бирюза и медь",
             stockCode = "PINE",
@@ -1853,7 +1864,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "thermal_neon_flame",
-            name = "Термо-Спектр",
+            name = "Термограмма",
+            previousName = "Термо-Спектр",
             subtitle = "Солярис и зерно",
             filterSubtitle = "Тёплая инверсия",
             stockCode = "FLME",
@@ -1908,7 +1920,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "crimson_dusk_canopy",
-            name = "Малиновый Закат",
+            name = "Малиновый час",
+            previousName = "Малиновый Закат",
             subtitle = "Пурпур и хвоя",
             filterSubtitle = "Сумеречный кросс",
             stockCode = "DUSK",
@@ -1965,7 +1978,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "chartreuse_sunset_stairs",
-            name = "Тёплый Шартрез",
+            name = "Шартрез",
+            previousName = "Тёплый Шартрез",
             subtitle = "Лимон и сирень",
             filterSubtitle = "Тёплый кросс",
             stockCode = "STAIR",
@@ -2023,7 +2037,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "crimson_cyan_garden",
-            name = "Алый Сад",
+            name = "Алый сад",
+            previousName = "Алый Сад",
             subtitle = "Кармин и бирюза",
             filterSubtitle = "Алая листва",
             stockCode = "FGDN",
@@ -2116,7 +2131,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "cobalt_lime_nocturne",
-            name = "Кобальт и Лайм",
+            name = "Кобальтовый лайм",
+            previousName = "Кобальт и Лайм",
             subtitle = "Ночные окна",
             filterSubtitle = "Холодный кросс",
             stockCode = "CBLM",
@@ -2160,7 +2176,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "fjord_prismatic_chrome",
-            name = "Призма Фьорда",
+            name = "Фьорд",
+            previousName = "Призма Фьорда",
             subtitle = "Призма и звёзды",
             filterSubtitle = "Цветная призма",
             stockCode = "FPRZ",
@@ -2291,7 +2308,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "cross_process_e6",
-            name = "Слайд Кросс",
+            name = "Обратный слайд",
+            previousName = "Слайд Кросс",
             subtitle = "Кросс-проявка слайда",
             filterSubtitle = "Сдвиг каналов",
             stockCode = "XE6",
@@ -2393,7 +2411,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "ultraviolet_moon_ir",
-            name = "Ультрафиолет ИК",
+            name = "Ультрафиолет",
+            previousName = "Ультрафиолет ИК",
             subtitle = "Лунный парк",
             filterSubtitle = "Холодный спектр",
             stockCode = "UVIR",
@@ -2438,7 +2457,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "fairy_stained_glass",
-            name = "Эффект Ортона",
+            name = "Сон Ортона",
+            previousName = "Эффект Ортона",
             subtitle = "Мягкий витраж",
             filterSubtitle = "Рассеянный свет",
             stockCode = "ORTN",
@@ -2488,7 +2508,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "helios_dream_swirl",
-            name = "Вихрь Гелиоса",
+            name = "Гелиос",
+            previousName = "Вихрь Гелиоса",
             subtitle = "Вихревое боке",
             filterSubtitle = "Портретная оптика",
             stockCode = "HL44",
@@ -2535,7 +2556,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "cyber_sakura_800",
-            name = "Неоновая Сакура",
+            name = "Сакура",
+            previousName = "Неоновая Сакура",
             subtitle = "Огни витрин",
             filterSubtitle = "Розовый оттенок",
             stockCode = "SKRA",
@@ -2590,7 +2612,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "solaris_copper_teal",
-            name = "Солярис Спектр",
+            name = "Солярис",
+            previousName = "Солярис Спектр",
             subtitle = "Медный закат",
             filterSubtitle = "Бронза и океан",
             stockCode = "SLRS",
@@ -2642,7 +2665,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "acid_cross_cyan",
-            name = "Ледяной Кросс",
+            name = "Ледяной слайд",
+            previousName = "Ледяной Кросс",
             subtitle = "Циан и жёлтый",
             filterSubtitle = "Жёлтый сдвиг",
             stockCode = "ACID",
@@ -2700,7 +2724,8 @@ object FortnoxPresetCatalog {
         // Ref 3: selectsForWeb-71 (Chinatown Hong Kong grocer under fluorescent tubes & red awning)
         FilmPreset(
             id = "chinatown_grocer_800",
-            name = "Ночной Флуоресцент",
+            name = "Флуоресцент",
+            previousName = "Ночной Флуоресцент",
             subtitle = "Лампы витрин",
             filterSubtitle = "Холодный вольфрам",
             stockCode = "HK88",
@@ -2757,7 +2782,8 @@ object FortnoxPresetCatalog {
         // Ref 5: Screenshot chandelier (Blonde portrait under crystal chandelier & turquoise drapes)
         FilmPreset(
             id = "crystal_salon_500t",
-            name = "Хрустальный Салон",
+            name = "Хрустальный зал",
+            previousName = "Хрустальный Салон",
             subtitle = "Лампы накаливания",
             filterSubtitle = "Студийный вольфрам",
             stockCode = "CHND",
@@ -2818,7 +2844,8 @@ object FortnoxPresetCatalog {
         // Analog Magnetic Video Tape Presets (VHS / Betacam SP)
         FilmPreset(
             id = "vhs_cassette_1994",
-            name = "Старая Кассета",
+            name = "Кассета",
+            previousName = "Старая Кассета",
             subtitle = "Домашний архив",
             filterSubtitle = "Домашний архив",
             stockCode = "VHS94",
@@ -2872,7 +2899,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "vhs_night_broadcast",
-            name = "Ночной Эфир",
+            name = "Полночный эфир",
+            previousName = "Ночной Эфир",
             subtitle = "Запись с ТВ",
             filterSubtitle = "Запись с ТВ",
             stockCode = "TV90",
@@ -2928,7 +2956,8 @@ object FortnoxPresetCatalog {
         // Calibrated Reference Studio, Cinema & Experimental Collection
         FilmPreset(
             id = "editorial_gloss_98",
-            name = "Журнальный Глянец",
+            name = "Глянец",
+            previousName = "Журнальный Глянец",
             subtitle = "Растр и ореол",
             filterSubtitle = "Растр и ореол",
             stockCode = "GLZ98",
@@ -2986,7 +3015,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "amber_smog_concrete",
-            name = "Янтарный Смог",
+            name = "Янтарный смог",
+            previousName = "Янтарный Смог",
             subtitle = "Охра и бетон",
             filterSubtitle = "Охра и бетон",
             stockCode = "SMOG",
@@ -3044,7 +3074,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "bistro_scarlet_400",
-            name = "Алое Бистро",
+            name = "Алое бистро",
+            previousName = "Алое Бистро",
             subtitle = "Алый и сланец",
             filterSubtitle = "Алый и сланец",
             stockCode = "BST4",
@@ -3107,7 +3138,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "harbor_neon_cross",
-            name = "Ночной Причал",
+            name = "Причал",
+            previousName = "Ночной Причал",
             subtitle = "Аква и фуксия",
             filterSubtitle = "Аква и фуксия",
             stockCode = "PORT",
@@ -3164,7 +3196,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "terracotta_night_1600",
-            name = "Терракота Ночь",
+            name = "Терракота",
+            previousName = "Терракота Ночь",
             subtitle = "Медь и индиго",
             filterSubtitle = "Медь и индиго",
             stockCode = "TERR",
@@ -3223,7 +3256,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "iridescent_pearl_xr",
-            name = "Опаловый Перламутр",
+            name = "Перламутр",
+            previousName = "Опаловый Перламутр",
             subtitle = "Шартрез и циан",
             filterSubtitle = "Шартрез и циан",
             stockCode = "PRLM",
@@ -3285,7 +3319,8 @@ object FortnoxPresetCatalog {
         // =========================================================================
         FilmPreset(
             id = "jade_blinds_500t",
-            name = "Нефритовые Жалюзи",
+            name = "Нефритовые тени",
+            previousName = "Нефритовые Жалюзи",
             subtitle = "Янтарь и изумруд",
             filterSubtitle = "Янтарь и изумруд",
             stockCode = "JD5T",
@@ -3349,7 +3384,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "diner_vinyl_400",
-            name = "Ретро Винил",
+            name = "Винил",
+            previousName = "Ретро Винил",
             subtitle = "Тёплый кармин",
             filterSubtitle = "Тёплый кармин",
             stockCode = "VNL4",
@@ -3414,7 +3450,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "showa_tatami_800",
-            name = "Тёплое Татами",
+            name = "Татами",
+            previousName = "Тёплое Татами",
             subtitle = "Охра и киноварь",
             filterSubtitle = "Охра и киноварь",
             stockCode = "TATM",
@@ -3482,7 +3519,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "hangar_flash_800t",
-            name = "Вспышка Ангара",
+            name = "Ангар",
+            previousName = "Вспышка Ангара",
             subtitle = "Холодная вспышка",
             filterSubtitle = "Холодная вспышка",
             stockCode = "HNG8",
@@ -3550,7 +3588,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "tangerine_cyan_gel",
-            name = "Гель Бирюза",
+            name = "Бирюзовый свет",
+            previousName = "Гель Бирюза",
             subtitle = "Циан и танжерин",
             filterSubtitle = "Циан и танжерин",
             stockCode = "GELC",
@@ -3620,7 +3659,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "fiery_veil_dream",
-            name = "Огненная Вуаль",
+            name = "Огненная вуаль",
+            previousName = "Огненная Вуаль",
             subtitle = "Тёплая диффузия",
             filterSubtitle = "Тёплая диффузия",
             stockCode = "FVL9",
@@ -3703,7 +3743,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "emerald_smoke_90s",
-            name = "Изумрудный Дым",
+            name = "Изумрудный дым",
+            previousName = "Изумрудный Дым",
             subtitle = "Янтарь и нефрит",
             filterSubtitle = "Янтарь и нефрит",
             stockCode = "EMSM",
@@ -3784,90 +3825,11 @@ object FortnoxPresetCatalog {
                 curveBlueHighlights = 0.68f
             )
         ),
-        FilmPreset(
-            id = "cinnabar_mint_canopy",
-            name = "Киноварь и Мята",
-            subtitle = "Огни и патина",
-            filterSubtitle = "Огни и патина",
-            stockCode = "CNMT",
-            category = PresetCategory.CINE_FILM,
-            accentHex = 0xFFFF521B,
-            params = FortnoxParams(
-                halationThreshold = 0.40f,
-                halationRadius = 7.6f,
-                halationIntensity = 0.42f,
-                halationWarmth = 0.68f,
-                halationBackgroundGain = 0.84f,
-                halationSmoothness = 0.82f,
-                halationColorMode = HalationColorMode.PHOENIX_ORANGE,
-                bloomThreshold = 0.42f,
-                bloomRadius = 8.2f,
-                bloomIntensity = 0.38f,
-                bloomDetails = 0.38f,
-                bloomSaveLights = 0.76f,
-                dreamMist = 0.22f,
-                bloomGlowMode = BloomGlowMode.GOLD_HOUR,
-                spectralProfile = 14,
-                softFocusDiffusion = 0.62f,
-                stepPrintGhost = 0.22f,
-                grainAmount = 0.22f,
-                grainSize = 0.26f,
-                grainResolution = 0.62f,
-                grainShadows = 0.72f,
-                grainMidtones = 0.62f,
-                grainHighlights = 0.22f,
-                grainRoughness = 0.40f,
-                filmRollOff = 0.54f,
-                vignette = -0.20f,
-                vignetteSize = 0.58f,
-                vignetteFeather = 0.70f,
-                exposure = -0.02f,
-                brightness = 0.00f,
-                contrast = 0.16f,
-                clarity = -0.08f,
-                highlights = -0.22f,
-                shadows = 0.14f,
-                warmthShift = 0.26f,
-                tintShift = -0.04f,
-                saturation = 1.20f,
-                colorDensity = 0.28f,
-                subtractiveDepth = 0.28f,
-                fade = 0.06f,
-                shadowTintR = -0.06f,
-                shadowTintG = 0.09f,
-                shadowTintB = 0.07f,
-                highlightTintR = 0.22f,
-                highlightTintG = 0.07f,
-                highlightTintB = -0.14f,
-                hslRedHue = 0.06f,
-                hslRedSat = 0.36f,
-                hslRedLum = -0.04f,
-                hslOrangeHue = -0.06f,
-                hslOrangeSat = 0.32f,
-                hslOrangeLum = 0.04f,
-                hslYellowHue = -0.14f,
-                hslYellowSat = 0.24f,
-                hslGreenHue = 0.20f,
-                hslGreenSat = 0.24f,
-                hslGreenLum = -0.04f,
-                hslCyanHue = -0.08f,
-                hslCyanSat = 0.28f,
-                hslCyanLum = 0.02f,
-                hslBlueHue = -0.16f,
-                hslBlueSat = -0.10f,
-                hslBlueLum = -0.08f,
-                curveMasterBlack = 0.025f,
-                curveMasterShadows = 0.23f,
-                curveMasterHighlights = 0.76f,
-                curveRedHighlights = 0.81f,
-                curveGreenShadows = 0.27f,
-                curveBlueShadows = 0.24f,
-                curveBlueHighlights = 0.67f
-            )
-        ),
+
         FilmPreset(
             id = "botanica_70s_greenpeak",
-            name = "Винтажная Ботаника",
+            name = "Гербарий",
+            previousName = "Винтажная Ботаника",
             subtitle = "Лайм и фарфор",
             filterSubtitle = "Лайм и фарфор",
             stockCode = "BT70",
@@ -3950,7 +3912,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "teahouse_apricot_celadon",
-            name = "Чайная Дымка",
+            name = "Чайный пар",
+            previousName = "Чайная Дымка",
             subtitle = "Абрикос и селадон",
             filterSubtitle = "Абрикос и селадон",
             stockCode = "TH94",
@@ -4034,7 +3997,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "amber_prism_editorial",
-            name = "Янтарный Хрусталь",
+            name = "Янтарная грань",
+            previousName = "Янтарный Хрусталь",
             subtitle = "Тёплая каустика",
             filterSubtitle = "Тёплая каустика",
             stockCode = "AMCR",
@@ -4113,7 +4077,8 @@ object FortnoxPresetCatalog {
         // Ref #1: Warm amber frosted/fluted glass portrait with deep obsidian shadows & subtle eucalyptus edge reflection
         FilmPreset(
             id = "frosted_amber_glass",
-            name = "Матовый Янтарь",
+            name = "Матовая смола",
+            previousName = "Матовый Янтарь",
             subtitle = "Тёплое стекло",
             filterSubtitle = "Тёплое стекло",
             stockCode = "FRAM",
@@ -4187,7 +4152,8 @@ object FortnoxPresetCatalog {
         // Ref #2: Deep emerald-jade neon portrait with iridescent aqua glitter, warm peach skin & right-edge prism smear
         FilmPreset(
             id = "emerald_prism_edge",
-            name = "Неон Призмы",
+            name = "Неоновая грань",
+            previousName = "Неон Призмы",
             subtitle = "Изумрудный неон",
             filterSubtitle = "Изумрудный неон",
             stockCode = "NPRM",
@@ -4261,7 +4227,8 @@ object FortnoxPresetCatalog {
         // Refs #3 & #4: Dreamy chartreuse / yellow-green haze with glowing golden-lemon skin & translucent fractal prism echoes
         FilmPreset(
             id = "chartreuse_fractal_echo",
-            name = "Эхо Шартрез",
+            name = "Эхо лайма",
+            previousName = "Эхо Шартрез",
             subtitle = "Жёлто-зелёная дымка",
             filterSubtitle = "Жёлто-зелёная дымка",
             stockCode = "ECHO",
@@ -4337,7 +4304,8 @@ object FortnoxPresetCatalog {
         // Ref #5: Pastel slate-cyan sky + painterly copper-persimmon poppies + curved ICM slow shutter + crisp film grain on top
         FilmPreset(
             id = "copper_icm_dusk",
-            name = "Медный Ветер",
+            name = "Медный ветер",
+            previousName = "Медный Ветер",
             subtitle = "Пастельный закат",
             filterSubtitle = "Пастельный закат",
             stockCode = "ICM8",
@@ -4416,7 +4384,8 @@ object FortnoxPresetCatalog {
         // Y2K Ref #1: Electric Yves Klein Cobalt backdrop, warm peach-amber face light, tangerine lips & icy platinum hair glow
         FilmPreset(
             id = "y2k_cobalt_flash",
-            name = "Кобальтовая Вспышка",
+            name = "Синяя вспышка",
+            previousName = "Кобальтовая Вспышка",
             subtitle = "Кобальт и персик",
             filterSubtitle = "Вспышка и кобальт",
             stockCode = "CB2K",
@@ -4488,7 +4457,8 @@ object FortnoxPresetCatalog {
         // Y2K Ref #2: High-key Cerulean Sky Y2K Pop Editorial, rosy peach cheeks, silver star tiara speculars & jet-black hair
         FilmPreset(
             id = "y2k_cyber_gloss",
-            name = "Кибер Глянец",
+            name = "Киберлак",
+            previousName = "Кибер Глянец",
             subtitle = "Глянец и звёзды",
             filterSubtitle = "Циан и румянец",
             stockCode = "GL2K",
@@ -4558,7 +4528,8 @@ object FortnoxPresetCatalog {
         // Y2K Ref #3: Porcelain Sakura-Pink glossy skin, powdery pink highlights, periwinkle-slate studio shadows & crystal sparkle
         FilmPreset(
             id = "y2k_porcelain_sakura",
-            name = "Фарфор Сакура",
+            name = "Фарфоровый цвет",
+            previousName = "Фарфор Сакура",
             subtitle = "Фарфор и сакура",
             filterSubtitle = "Розовый перламутр",
             stockCode = "SK2K",
@@ -4627,7 +4598,8 @@ object FortnoxPresetCatalog {
         // Y2K Night Flash & 6-Ray Crystal Diffraction on Liquid Silver Highlights
         FilmPreset(
             id = "y2k_chrome_star",
-            name = "Хром Звезда",
+            name = "Хромовая звезда",
+            previousName = "Хром Звезда",
             subtitle = "Хром и 6 лучей",
             filterSubtitle = "Ночная вспышка 2000-х",
             stockCode = "ST2K",
@@ -4696,7 +4668,8 @@ object FortnoxPresetCatalog {
         // Vivid Y2K Music-Video & Magazine Gel Split: Neon Magenta Highlights + Electric Cyan Shadows
         FilmPreset(
             id = "y2k_neon_editorial",
-            name = "Неон Журнал",
+            name = "Неоновая обложка",
+            previousName = "Неон Журнал",
             subtitle = "Фуксия и циан",
             filterSubtitle = "Неоновый глянец",
             stockCode = "NE2K",
@@ -4764,7 +4737,8 @@ object FortnoxPresetCatalog {
         // 1. Holo CD 2001: Y2K Glossy Iridescent Foil + Porcelain Ice Sheen + 6-Ray Chrome Catchlights
         FilmPreset(
             id = "y2k_holo_cd_2001",
-            name = "Радужный Диск",
+            name = "Голограмма",
+            previousName = "Радужный Диск",
             subtitle = "Голография и хром",
             filterSubtitle = "Хром 2001",
             stockCode = "HL01",
@@ -4826,7 +4800,8 @@ object FortnoxPresetCatalog {
         // 4. Silk Portrait 88: Classic 80s-90s Stocking Silk Net Diffusion + Warm Film Skin Glow
         FilmPreset(
             id = "dreamy_silk_portrait_88",
-            name = "Шёлковый Портрет",
+            name = "Портрет на шёлке",
+            previousName = "Шёлковый Портрет",
             subtitle = "Шёлковый портрет",
             filterSubtitle = "Тёплый портрет 88",
             stockCode = "SL88",
@@ -4884,7 +4859,8 @@ object FortnoxPresetCatalog {
         // 1. Призрачная Вуаль (Dreamcore: Obsidian-Velvet Blacks, Intense Crimson Silhouette Halo, Cobalt-Indigo Darks & Luminous Icy Porcelain Highlights)
         FilmPreset(
             id = "dreamcore_ghost_veil",
-            name = "Призрачная Вуаль",
+            name = "Призрак",
+            previousName = "Призрачная Вуаль",
             subtitle = "Алый ореол и лёд",
             filterSubtitle = "Алый ореол и лёд",
             stockCode = "DGHV",
@@ -4945,7 +4921,8 @@ object FortnoxPresetCatalog {
         // 2. Лиминальный Сон (Liminal Dreamcore: Electric Ultraviolet-Indigo & Neon Orchid Space, Marigold Sunset Portal Highlights & Dream Mist)
         FilmPreset(
             id = "dreamcore_liminal_portal",
-            name = "Лиминальный Сон",
+            name = "Между снов",
+            previousName = "Лиминальный Сон",
             subtitle = "Ультрафиолет и луч",
             filterSubtitle = "Ультрафиолет и луч",
             stockCode = "DLIM",
@@ -5008,7 +4985,8 @@ object FortnoxPresetCatalog {
         // 3. Домашний Сон (Domestic Dreamcore: Twilight Cobalt-Indigo Room, Rosy-Orchid Midtones & Bold Silky Rainbow Window Prism Sunbeams)
         FilmPreset(
             id = "dreamcore_domestic_prism",
-            name = "Домашний Сон",
+            name = "Домашний свет",
+            previousName = "Домашний Сон",
             subtitle = "Сумерки и тёплое окно",
             filterSubtitle = "Сумерки и тёплое окно",
             stockCode = "DDOM",
@@ -5071,7 +5049,8 @@ object FortnoxPresetCatalog {
         // 4. Алый Радар (Retro-Futuristic Dreamcore: Matte Offset Paper, Azure-Steel Chrome, Lilac Airbrush Gradient & Glowing Scarlet CRT Radar)
         FilmPreset(
             id = "dreamcore_retro_radar",
-            name = "Алый Радар",
+            name = "Алый радар",
+            previousName = "Алый Радар",
             subtitle = "Офсет и хром",
             filterSubtitle = "Офсет и хром",
             stockCode = "DRDR",
@@ -5131,7 +5110,8 @@ object FortnoxPresetCatalog {
         // 5. Тропический Сюр (Surreal Dreamcore: Plum-Magenta Shadows, Electric Cyan-Petrol Midtones, Incandescent Solar-Canary Backlight & Lush Dream Haze)
         FilmPreset(
             id = "dreamcore_surreal_jungle",
-            name = "Тропический Сюр",
+            name = "Тропик",
+            previousName = "Тропический Сюр",
             subtitle = "Джунгли, циан и лайм",
             filterSubtitle = "Джунгли, циан и лайм",
             stockCode = "DSUR",
@@ -5194,7 +5174,8 @@ object FortnoxPresetCatalog {
         // =========================================================================
         FilmPreset(
             id = "rain_window_neon",
-            name = "Дождь в Витрине",
+            name = "Витрина в дождь",
+            previousName = "Дождь в Витрине",
             subtitle = "Мокрое стекло и неон",
             filterSubtitle = "Ночная витрина",
             stockCode = "RNGL",
@@ -5257,7 +5238,8 @@ object FortnoxPresetCatalog {
     private fun buildPresetsPart3(): List<FilmPreset> = listOf(
         FilmPreset(
             id = "punk_zine_xerox",
-            name = "Зин Ксерокс",
+            name = "Копия зина",
+            previousName = "Зин Ксерокс",
             subtitle = "Журнальная печать",
             filterSubtitle = "Тонер и бумага",
             stockCode = "ZINE",
@@ -5296,7 +5278,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "sun_cyanotype_art",
-            name = "Цианотипия Солнца",
+            name = "Солнечная печать",
+            previousName = "Цианотипия Солнца",
             subtitle = "Берлинская лазурь",
             filterSubtitle = "Контактная печать",
             stockCode = "CYAN",
@@ -5881,7 +5864,8 @@ object FortnoxPresetCatalog {
         // --- КИНОПЛЁНКА (4 авторские кинематографические палитры) ---
         FilmPreset(
             id = "wes_grand_pastel",
-            name = "Гранд Отель",
+            name = "Гранд-отель",
+            previousName = "Гранд Отель",
             subtitle = "Тёплая розовая пастель",
             filterSubtitle = "Тёплая розовая пастель",
             stockCode = "WESA",
@@ -5949,7 +5933,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "blade_amber_dusk_2049",
-            name = "Пыль Будущего",
+            name = "Звёздная пыль",
+            previousName = "Пыль Будущего",
             subtitle = "Оранжевый смог и сталь",
             filterSubtitle = "Оранжевый смог и сталь",
             stockCode = "D2049",
@@ -6020,7 +6005,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "amelie_montmartre_35mm",
-            name = "Монмартр",
+            name = "Огни Монмартра",
+            previousName = "Монмартр",
             subtitle = "Изумруд и кармин",
             filterSubtitle = "Изумруд и кармин",
             stockCode = "AM01",
@@ -6088,7 +6074,8 @@ object FortnoxPresetCatalog {
         // --- СПЕКТР (4 уникальных сюрреалистичных пресета уровня «Алый Сад» и «Тропический Сюр») ---
         FilmPreset(
             id = "sapphire_coral_reef",
-            name = "Коралловый Мир",
+            name = "Коралловый риф",
+            previousName = "Коралловый Мир",
             subtitle = "Коралл и кобальт",
             filterSubtitle = "Коралл и кобальт",
             stockCode = "SCRF",
@@ -6144,7 +6131,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "amethyst_gold_mirage",
-            name = "Аметист и Золото",
+            name = "Аметист",
+            previousName = "Аметист и Золото",
             subtitle = "Фиалка и янтарь",
             filterSubtitle = "Фиалка и янтарь",
             stockCode = "AMGD",
@@ -6202,7 +6190,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "opal_jade_alchemy",
-            name = "Опаловый Сад",
+            name = "Опаловый сад",
+            previousName = "Опаловый Сад",
             subtitle = "Изумруд и маджента",
             filterSubtitle = "Изумруд и маджента",
             stockCode = "OPJD",
@@ -6323,7 +6312,8 @@ object FortnoxPresetCatalog {
         // --- КИНОПЛЁНКА (4 культовых фильма: вечерний свет, неон и киберпанк) ---
         FilmPreset(
             id = "drive_midnight_neon",
-            name = "Ночной Драйв",
+            name = "Ночной рейс",
+            previousName = "Ночной Драйв",
             subtitle = "Неон и натрий",
             filterSubtitle = "Неон и натрий",
             stockCode = "DR11",
@@ -6386,7 +6376,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "fallen_angels_95",
-            name = "Падшие Ангелы",
+            name = "Падшие ангелы",
+            previousName = "Падшие Ангелы",
             subtitle = "Неоновый дождь",
             filterSubtitle = "Неоновый дождь",
             stockCode = "FA95",
@@ -6445,7 +6436,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "her_warm_coral",
-            name = "Тёплая Осень",
+            name = "Листопад",
+            previousName = "Тёплая Осень",
             subtitle = "Коралл и персик",
             filterSubtitle = "Коралл и персик",
             stockCode = "HR13",
@@ -6507,7 +6499,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "matrix_phosphor_99",
-            name = "Цифровой Сон",
+            name = "Цифровой сон",
+            previousName = "Цифровой Сон",
             subtitle = "Фосфорный нуар",
             filterSubtitle = "Фосфорный нуар",
             stockCode = "MX99",
@@ -6569,7 +6562,8 @@ object FortnoxPresetCatalog {
         // --- СПЕКТР (4 авторских киберпанк- и вечерних спектральных профиля 35..38) ---
         FilmPreset(
             id = "shibuya_cyber_rain",
-            name = "Ночной Токио",
+            name = "Токио после дождя",
+            previousName = "Ночной Токио",
             subtitle = "Киберпанк неон",
             filterSubtitle = "Киберпанк неон",
             stockCode = "TYO9",
@@ -6633,7 +6627,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "synthwave_horizon_84",
-            name = "Синтвейв Закат",
+            name = "Синтвейв",
+            previousName = "Синтвейв Закат",
             subtitle = "Закат и неон",
             filterSubtitle = "Закат и неон",
             stockCode = "SN84",
@@ -6689,7 +6684,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "amber_cyber_chrome",
-            name = "Кибер Янтарь",
+            name = "Электрический янтарь",
+            previousName = "Кибер Янтарь",
             subtitle = "Медь и ультрамарин",
             filterSubtitle = "Медь и ультрамарин",
             stockCode = "CYAM",
@@ -6753,7 +6749,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "violet_prism_dusk",
-            name = "Фиалковый Неон",
+            name = "Фиалковый неон",
+            previousName = "Фиалковый Неон",
             subtitle = "Сумеречная призма",
             filterSubtitle = "Сумеречная призма",
             stockCode = "VPDK",
@@ -6811,69 +6808,12 @@ object FortnoxPresetCatalog {
         // =========================================================================
         // 12 НОВЫХ КОЛЛЕКЦИОННЫХ ПРЕСЕТОВ: КУЛЬТОВАЯ ПЛЁНКА, КИНО И СПЕКТР (159 -> 171)
         // =========================================================================
-        // --- КИНОПЛЁНКА (4 авторских кинообраза мирового кинематографа) ---
-        FilmPreset(
-            id = "lalaland_twilight_35mm",
-            name = "Сумерки Мечты",
-            subtitle = "Кобальт и золото",
-            filterSubtitle = "Кобальт и золото",
-            stockCode = "LL16",
-            category = PresetCategory.CINE_FILM,
-            accentHex = 0xFF6B7CFF,
-            params = FortnoxParams(
-                halationThreshold = 0.50f,
-                halationRadius = 6.8f,
-                halationIntensity = 0.32f,
-                halationWarmth = 0.56f,
-                halationColorMode = HalationColorMode.WARM_AMBER,
-                bloomThreshold = 0.44f,
-                bloomRadius = 7.4f,
-                bloomIntensity = 0.30f,
-                dreamMist = 0.18f,
-                bloomDetails = 0.58f,
-                bloomSaveLights = 0.85f,
-                bloomGlowMode = BloomGlowMode.GOLD_HOUR,
-                grainAmount = 0.19f,
-                grainSize = 0.21f,
-                grainResolution = 0.74f,
-                grainShadows = 0.58f,
-                grainMidtones = 0.54f,
-                grainHighlights = 0.20f,
-                grainRoughness = 0.34f,
-                filmRollOff = 0.52f,
-                vignette = -0.16f,
-                exposure = 0.01f,
-                contrast = 0.16f,
-                highlights = -0.22f,
-                shadows = 0.11f,
-                warmthShift = 0.06f,
-                tintShift = 0.08f,
-                saturation = 1.18f,
-                colorDensity = 0.28f,
-                subtractiveDepth = 0.26f,
-                fade = 0.014f,
-                shadowTintR = -0.05f,
-                shadowTintG = -0.01f,
-                shadowTintB = 0.18f,
-                highlightTintR = 0.22f,
-                highlightTintG = 0.14f,
-                highlightTintB = -0.04f,
-                hslRedSat = 0.22f,
-                hslOrangeSat = 0.20f,
-                hslYellowHue = -0.06f,
-                hslYellowSat = 0.24f,
-                hslBlueHue = -0.05f,
-                hslBlueSat = 0.28f,
-                hslBlueLum = -0.04f,
-                curveMasterBlack = 0.008f,
-                curveMasterShadows = 0.23f,
-                curveMasterHighlights = 0.77f,
-                curveBlueShadows = 0.29f
-            )
-        ),
+        // --- КИНОПЛЁНКА (авторские кинообразы мирового кинематографа) ---
+
         FilmPreset(
             id = "call_me_riviera_35mm",
-            name = "Итальянское Лето",
+            name = "Ривьера",
+            previousName = "Итальянское Лето",
             subtitle = "Солнечный персик",
             filterSubtitle = "Солнечный персик",
             stockCode = "CM83",
@@ -6933,7 +6873,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "dune_arrakis_65mm",
-            name = "Пески Арракиса",
+            name = "Арракис",
+            previousName = "Пески Арракиса",
             subtitle = "Сухой песок и титан",
             filterSubtitle = "Сухой песок и титан",
             stockCode = "DN65",
@@ -6990,69 +6931,12 @@ object FortnoxPresetCatalog {
                 curveMasterHighlights = 0.76f
             )
         ),
-        FilmPreset(
-            id = "paris_texas_84",
-            name = "Пустынный Неон",
-            subtitle = "Бирюза и рубин",
-            filterSubtitle = "Бирюза и рубин",
-            stockCode = "PT84",
-            category = PresetCategory.CINE_FILM,
-            accentHex = 0xFF28D6B8,
-            params = FortnoxParams(
-                halationThreshold = 0.50f,
-                halationRadius = 7.0f,
-                halationIntensity = 0.34f,
-                halationWarmth = 0.50f,
-                halationColorMode = HalationColorMode.CLASSIC_RUBY,
-                bloomThreshold = 0.46f,
-                bloomRadius = 7.0f,
-                bloomIntensity = 0.28f,
-                dreamMist = 0.14f,
-                bloomDetails = 0.58f,
-                bloomSaveLights = 0.84f,
-                bloomGlowMode = BloomGlowMode.CRYSTAL_MIST,
-                grainAmount = 0.25f,
-                grainSize = 0.24f,
-                grainResolution = 0.68f,
-                grainShadows = 0.62f,
-                grainMidtones = 0.58f,
-                grainHighlights = 0.24f,
-                grainRoughness = 0.38f,
-                filmRollOff = 0.52f,
-                vignette = -0.18f,
-                exposure = 0.00f,
-                contrast = 0.17f,
-                highlights = -0.22f,
-                shadows = 0.11f,
-                warmthShift = 0.02f,
-                tintShift = -0.10f,
-                saturation = 1.15f,
-                colorDensity = 0.28f,
-                subtractiveDepth = 0.26f,
-                fade = 0.014f,
-                shadowTintR = -0.10f,
-                shadowTintG = 0.12f,
-                shadowTintB = 0.10f,
-                highlightTintR = 0.18f,
-                highlightTintG = 0.12f,
-                highlightTintB = -0.02f,
-                hslRedHue = 0.02f,
-                hslRedSat = 0.28f,
-                hslGreenHue = 0.12f,
-                hslGreenSat = 0.22f,
-                hslCyanSat = 0.26f,
-                hslBlueHue = -0.06f,
-                hslBlueSat = 0.16f,
-                curveMasterBlack = 0.008f,
-                curveMasterShadows = 0.23f,
-                curveMasterHighlights = 0.77f,
-                curveGreenShadows = 0.28f
-            )
-        ),
+
         // --- СПЕКТР (4 уникальных спектральных профиля 39..42) ---
         FilmPreset(
             id = "aurora_prism_refraction",
-            name = "Северная Призма",
+            name = "Северная грань",
+            previousName = "Северная Призма",
             subtitle = "Лёд, мята и призма",
             filterSubtitle = "Лёд, мята и призма",
             stockCode = "AUPR",
@@ -7107,7 +6991,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "velvet_sunset_haze",
-            name = "Малиновый Мираж",
+            name = "Малиновый мираж",
+            previousName = "Малиновый Мираж",
             subtitle = "Бордо и абрикос заката",
             filterSubtitle = "Бордо и абрикос заката",
             stockCode = "VLMG",
@@ -7161,7 +7046,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "cobalt_copper_alchemist",
-            name = "Медный Сапфир",
+            name = "Медный сапфир",
+            previousName = "Медный Сапфир",
             subtitle = "Эмаль и кобальт",
             filterSubtitle = "Эмаль и кобальт",
             stockCode = "CCAL",
@@ -7219,7 +7105,8 @@ object FortnoxPresetCatalog {
         // Photo 1A: Ethereal Angelic Portrait on Pitch-Black — Icy Blue-White Core Halo + Crimson-Ruby Shadow Bleed + Vaseline Softness
         FilmPreset(
             id = "editorial_angelic_aura",
-            name = "Ангельская Аура",
+            name = "Нимб",
+            previousName = "Ангельская Аура",
             subtitle = "Лёд и алый ореол",
             filterSubtitle = "Лёд и алый ореол",
             stockCode = "ANGL",
@@ -7282,7 +7169,8 @@ object FortnoxPresetCatalog {
         // Photo 1B: Dramatic Scarlet Veil on Obsidian Black — Deep Ruby-Crimson Halo + Frost-Ice Highlights
         FilmPreset(
             id = "editorial_scarlet_veil",
-            name = "Алая Фата",
+            name = "Алая фата",
+            previousName = "Алая Фата",
             subtitle = "Рубиновая дымка",
             filterSubtitle = "Рубиновая дымка",
             stockCode = "SCVL",
@@ -7350,7 +7238,8 @@ object FortnoxPresetCatalog {
         // Photo 2A: Avant-Garde 3-Zone Fashion Gel Editorial — Electric Cobalt, Blazing Crimson, Acid-Lime + Painterly Rainbow Fringe
         FilmPreset(
             id = "editorial_cobalt_ruby_gel",
-            name = "Кобальт и Рубин",
+            name = "Рубиновый кобальт",
+            previousName = "Кобальт и Рубин",
             subtitle = "Сценический гель",
             filterSubtitle = "Сценический гель",
             stockCode = "CBRB",
@@ -7415,76 +7304,12 @@ object FortnoxPresetCatalog {
                 curveMasterHighlights = 0.78f
             )
         ),
-        // Photo 2B: Cinematic 3-Zone Stage Lighting Film — Natural Skin Preservation + Electric Cobalt/Crimson Rim + Spectral Edge
-        FilmPreset(
-            id = "editorial_neon_theater",
-            name = "Неоновый Театр",
-            subtitle = "Свет рампы и гель",
-            filterSubtitle = "Свет рампы и гель",
-            stockCode = "NTHR",
-            category = PresetCategory.CINE_FILM,
-            accentHex = 0xFFFF2D78,
-            params = FortnoxParams(
-                halationThreshold = 0.48f,
-                halationRadius = 6.6f,
-                halationIntensity = 0.34f,
-                halationWarmth = 0.50f,
-                halationColorMode = HalationColorMode.CLASSIC_RUBY,
-                gelFloodIntensity = 0.54f,
-                gelFloodAngle = 112.0f,
-                gelFloodPalette = DualGelPalette.COBALT_RUBY_LIME,
-                bloomThreshold = 0.46f,
-                bloomRadius = 6.6f,
-                bloomIntensity = 0.32f,
-                dreamMist = 0.12f,
-                bloomDetails = 0.58f,
-                bloomSaveLights = 0.86f,
-                bloomGlowMode = BloomGlowMode.PRO_MIST,
-                editorial = EditorialEffectsParams(
-                    gelFloodSoftness = 0.54f,
-                    gelFloodBalance = 0.14f,
-                    spectralFringeIntensity = 0.38f,
-                    spectralFringeAngle = 42.0f,
-                    spectralFringeSpread = 0.48f,
-                    vaselineVeil = 0.26f
-                ),
-                grainAmount = 0.22f,
-                grainSize = 0.22f,
-                grainResolution = 0.76f,
-                grainShadows = 0.58f,
-                grainMidtones = 0.52f,
-                grainHighlights = 0.20f,
-                grainRoughness = 0.34f,
-                filmRollOff = 0.50f,
-                vignette = -0.18f,
-                exposure = 0.01f,
-                contrast = 0.16f,
-                highlights = -0.24f,
-                shadows = 0.12f,
-                warmthShift = 0.06f,
-                tintShift = 0.02f,
-                saturation = 1.18f,
-                colorDensity = 0.28f,
-                subtractiveDepth = 0.26f,
-                fade = 0.012f,
-                shadowTintR = -0.06f,
-                shadowTintG = 0.00f,
-                shadowTintB = 0.20f,
-                highlightTintR = 0.16f,
-                highlightTintG = 0.10f,
-                highlightTintB = -0.04f,
-                hslRedSat = 0.26f,
-                hslGreenSat = 0.26f,
-                hslBlueSat = 0.28f,
-                curveMasterBlack = 0.010f,
-                curveMasterShadows = 0.23f,
-                curveMasterHighlights = 0.78f
-            )
-        ),
+
         // Photo 3A: Cyber-Chrome Acid Flash Editorial — Warm Ochre-Gold Highlights vs Electric-Cyan Shadows + Prism Dispersion
         FilmPreset(
             id = "editorial_acid_chrome",
-            name = "Кислотный Хром",
+            name = "Кислотный хром",
+            previousName = "Кислотный Хром",
             subtitle = "Циан и охра вспышки",
             filterSubtitle = "Циан и охра вспышки",
             stockCode = "ACCH",
@@ -7554,7 +7379,8 @@ object FortnoxPresetCatalog {
         // Photo 3B: Cinematic Acid-Flash Tungsten Film — Electric-Cyan Shadows, Warm Gold Skin Highlights & Chromatic Fringe
         FilmPreset(
             id = "editorial_lab_glow",
-            name = "Лабораторный Свет",
+            name = "Фотолаборатория",
+            previousName = "Лабораторный Свет",
             subtitle = "Флеш и хром-отлив",
             filterSubtitle = "Флеш и хром-отлив",
             stockCode = "LBLT",
@@ -7619,7 +7445,8 @@ object FortnoxPresetCatalog {
         // Photo 4A: Surreal Pastel Dreamcore — Cotton-Candy Sky Cyan, Orchid-Rose & Peach Aura Wash + Vaseline Silky Glow
         FilmPreset(
             id = "editorial_rainbow_haze",
-            name = "Радужная Дымка",
+            name = "Радужный туман",
+            previousName = "Радужная Дымка",
             subtitle = "Сирень, радуга, дымка",
             filterSubtitle = "Сирень, радуга, дымка",
             stockCode = "RNBH",
@@ -7688,7 +7515,8 @@ object FortnoxPresetCatalog {
         // Photo 4B: High-Key Iridescent Opal Dreamcore — Sakura-Lavender Aura + Pastel Cloud + 4-Ray Pinpoint Jewel Sparkles
         FilmPreset(
             id = "editorial_opal_sparkles",
-            name = "Опаловые Искры",
+            name = "Опаловые искры",
+            previousName = "Опаловые Искры",
             subtitle = "Опал, коралл и искры",
             filterSubtitle = "Опал, коралл и искры",
             stockCode = "OPLS",
@@ -7767,7 +7595,8 @@ object FortnoxPresetCatalog {
         // Ref 1: Winter Midnight 800T — Prussian Cobalt Sky, Fluorescent Mint-Cyan Snow, Sodium Glow & Clean Ruby Reds
         FilmPreset(
             id = "winter_midnight_800t",
-            name = "Зимняя Полночь",
+            name = "Зимняя полночь",
+            previousName = "Зимняя Полночь",
             subtitle = "Мятный снег и кобальт",
             filterSubtitle = "Мятный снег и кобальт",
             stockCode = "W800",
@@ -7829,7 +7658,8 @@ object FortnoxPresetCatalog {
         // Ref 2: Twilight Coral Neon — Velvety Burgundy-Rose Shadows, Calm Cobalt Night Sky, Coral-Salmon Walls & Mint-Aqua Accents
         FilmPreset(
             id = "twilight_coral_neon",
-            name = "Коралл Сумерек",
+            name = "Коралловый вечер",
+            previousName = "Коралл Сумерек",
             subtitle = "Неон-мята и бордо",
             filterSubtitle = "Неон-мята и бордо",
             stockCode = "CR80",
@@ -7891,7 +7721,8 @@ object FortnoxPresetCatalog {
         // Ref 3: Stage Spotlight 500T — Clean Velvety Concert Black, Creamy Warm Honey-Peach Skin, Glossy Crimson Accents & Xenon Ice-Cyan Rim
         FilmPreset(
             id = "stage_spotlight_500t",
-            name = "Софит Сцены",
+            name = "Софит",
+            previousName = "Софит Сцены",
             subtitle = "Лёд и тёплый софит",
             filterSubtitle = "Лёд и тёплый софит",
             stockCode = "ST50",
@@ -7953,7 +7784,8 @@ object FortnoxPresetCatalog {
         // Ref 4: Dreamcore Twilight Mist — Soft Lifted Lavender-Slate Fog, Dusty Periwinkle Sky, Muted Moss Foliage & Rose-Coral Window Glow
         FilmPreset(
             id = "mist_twilight_dream",
-            name = "Туман Сумерек",
+            name = "Сумеречный туман",
+            previousName = "Туман Сумерек",
             subtitle = "Сирень и дымка окон",
             filterSubtitle = "Сирень и дымка окон",
             stockCode = "DM40",
@@ -8017,7 +7849,8 @@ object FortnoxPresetCatalog {
         // Ref 5: 1970s Suburban Indie Print — Dusty Plum-Mauve Asphalt Shadows, Vintage Celadon-Mint Sky, Earthy Olive Moss & Subtle Terracotta/Aqua
         FilmPreset(
             id = "suburbia_mint_74",
-            name = "Тихий Пригород",
+            name = "Предместье",
+            previousName = "Тихий Пригород",
             subtitle = "Мятное небо и слива",
             filterSubtitle = "Мятное небо и слива",
             stockCode = "SB74",
@@ -8078,7 +7911,8 @@ object FortnoxPresetCatalog {
         // Ref 6: Theatrical Paper Moon Editorial — Warm Espresso-Mahogany Shadows, Burnished Rust Velvet, Antique Gold & Cool Celadon-Jade Whites
         FilmPreset(
             id = "velvet_moon_editorial",
-            name = "Бархат Луны",
+            name = "Лунный бархат",
+            previousName = "Бархат Луны",
             subtitle = "Золото и нефрит-тюль",
             filterSubtitle = "Золото и нефрит-тюль",
             stockCode = "ML60",
@@ -8140,7 +7974,8 @@ object FortnoxPresetCatalog {
         // Ref 1: Vermilion & Cyan Risograph — Fiery Vermilion-Amber Sky, Ink-Petrol Silhouettes, Cyan-Teal Wing Midtones & Ink Plate Misregistration
         FilmPreset(
             id = "riso_vermilion_cyan",
-            name = "Пламя Ризо",
+            name = "Пламя ризо",
+            previousName = "Пламя Ризо",
             subtitle = "Киноварь и бирюза",
             filterSubtitle = "Киноварь и бирюза",
             stockCode = "RISO",
@@ -8201,7 +8036,8 @@ object FortnoxPresetCatalog {
         // Ref 2: Nocturnal Street Push 3200 — Acid Lime-Phosphor Streetlamp Halo, Neon Magenta Ground Bounce & Dense High-ISO Chroma Grain
         FilmPreset(
             id = "acid_night_push_3200",
-            name = "Кислотный Пуш",
+            name = "Кислотный пуш",
+            previousName = "Кислотный Пуш",
             subtitle = "Лайм, неон и пуш 3200",
             filterSubtitle = "Лайм, неон и пуш 3200",
             stockCode = "AC32",
@@ -8326,7 +8162,8 @@ object FortnoxPresetCatalog {
         // Batch 12-1: Fluted Gallery Glass — Vertical Architectural Reeded Glass, Soft Pearl Daylight & Specular Ridge
         FilmPreset(
             id = "fluted_gallery_glass",
-            name = "Реечный Свет",
+            name = "Жалюзи",
+            previousName = "Реечный Свет",
             subtitle = "Рифлёное стекло, блик",
             filterSubtitle = "Рифлёное стекло, блик",
             stockCode = "FLUT",
@@ -8387,7 +8224,8 @@ object FortnoxPresetCatalog {
         // Batch 12-3: Airy Corona Night — Wavelength-Dispersed Airy Diffraction Ring Corona & Velvet Indigo Night
         FilmPreset(
             id = "airy_corona_night",
-            name = "Кольцо Эйри",
+            name = "Диск Эйри",
+            previousName = "Кольцо Эйри",
             subtitle = "Кольцо Эйри и спектр",
             filterSubtitle = "Кольцо Эйри и спектр",
             stockCode = "AIRY",
@@ -8454,7 +8292,8 @@ object FortnoxPresetCatalog {
         // Batch 12-4: Cobalt Anamorphic Streak — 2-Ray Cinema Cobalt-Cyan Anamorphic Flare & Tungsten 500T Print
         FilmPreset(
             id = "cobalt_anamorphic_streak",
-            name = "Кобальт Стрик",
+            name = "Кобальтовый луч",
+            previousName = "Кобальт Стрик",
             subtitle = "Синий стрик и кино",
             filterSubtitle = "Синий стрик и кино",
             stockCode = "CSTR",
@@ -8522,7 +8361,8 @@ object FortnoxPresetCatalog {
         // --- Batch 18: Unique Presets & Color Filters Showcasing Print Textures, Gel-Crosses & Optics ---
         FilmPreset(
             id = "trinitron_night_telecine",
-            name = "Ночной Тринитрон",
+            name = "Тринитрон",
+            previousName = "Ночной Тринитрон",
             subtitle = "ЭЛТ-экран и телекино",
             filterSubtitle = "Киноянтарь и лазурь",
             stockCode = "CRTT",
@@ -8593,7 +8433,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "digicam_subpixel_matrix",
-            name = "Матрица Нулевых",
+            name = "Нулевые",
+            previousName = "Матрица Нулевых",
             subtitle = "ЖК-экран и вспышка",
             filterSubtitle = "Фуксия и аквамарин",
             stockCode = "LCD2",
@@ -8664,7 +8505,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "retro_bayer_console",
-            name = "Пиксель Консоль",
+            name = "Пиксель",
+            previousName = "Пиксель Консоль",
             subtitle = "Пиксель-арт и дизеринг",
             filterSubtitle = "Кислота и электрик",
             stockCode = "PX1B",
@@ -8733,7 +8575,8 @@ object FortnoxPresetCatalog {
         ),
         FilmPreset(
             id = "cathode_broadcast_90s",
-            name = "Катодный Эфир",
+            name = "Катод",
+            previousName = "Катодный Эфир",
             subtitle = "Кинескоп и видеолента",
             filterSubtitle = "Кармин и сапфир",
             stockCode = "CTV9",
@@ -8808,7 +8651,8 @@ object FortnoxPresetCatalog {
         // Ref 1 (1.jpg): Blazing vermilion-scarlet wooden shed, incandescent marigold-gold flowers, electric cyan-aqua & deep violet-indigo posterized sky, malachite bicycle/foliage & coarse chroma grain
         FilmPreset(
             id = "scarlet_garden_bicycle",
-            name = "Багряный Сад",
+            name = "Багряный сад",
+            previousName = "Багряный Сад",
             subtitle = "Алый кросс и индиго",
             filterSubtitle = "Киноварь и барвинок",
             stockCode = "SCGD",
@@ -8882,7 +8726,8 @@ object FortnoxPresetCatalog {
         // Ref 2 (photo_2023-11-26_17-59-49.jpg): Parisian Saint-Augustin street bistro, rich Kodachrome carmine-red awning & chairs, cool steel-slate shadowed street, deep obsidian storefront glass & golden parchment sunlit stone
         FilmPreset(
             id = "parisian_bistro_terrace",
-            name = "Парижское Бистро",
+            name = "Парижское утро",
+            previousName = "Парижское Бистро",
             subtitle = "Кармин тента и сланец",
             filterSubtitle = "Парижский кармин",
             stockCode = "STAG",
@@ -8946,7 +8791,8 @@ object FortnoxPresetCatalog {
         // Ref 3 (image.png): Low-angle dreamy portrait against deep royal cobalt-ultramarine sky, pastel sakura-pink & butter-yellow satin, pearl choker & ethereal Vaseline lace soft-focus aura
         FilmPreset(
             id = "pearl_lace_sky_portrait",
-            name = "Жемчужное Небо",
+            name = "Опаловое небо",
+            previousName = "Жемчужное Небо",
             subtitle = "Кобальт неба и жемчуг",
             filterSubtitle = "Ультрамарин и кружево",
             stockCode = "SKPR",
@@ -9019,7 +8865,8 @@ object FortnoxPresetCatalog {
         // Ref 4 (image.png): Intimate indoor fairy-lights portrait, warm honey-amber tungsten garland halation & soft star diffraction, pastel lavender-lilac dress & ceiling shadows, olive-sage room patina
         FilmPreset(
             id = "garland_lilac_bedroom",
-            name = "Гирлянда Снов",
+            name = "Гирлянда",
+            previousName = "Гирлянда Снов",
             subtitle = "Огни гирлянд и шалфей",
             filterSubtitle = "Лаванда и тёплый софит",
             stockCode = "GRLD",
@@ -10001,25 +9848,7 @@ object FortnoxPresetCatalog {
                 grainShadows = 0.78f,
                 grainMidtones = 0.70f
             )
-            "cinnabar_mint_canopy" -> calibrated.copy(
-                fade = 0.06f,
-                curveMasterBlack = 0.025f,
-                filmRollOff = 0.54f,
-                colorDensity = 0.28f,
-                subtractiveDepth = 0.28f,
-                devContrastBoost = 0.16f,
-                devGamma = -0.01f,
-                devColorSeparation = 0.34f,
-                halationBackgroundGain = 0.84f,
-                halationSmoothness = 0.82f,
-                bloomDetails = 0.38f,
-                bloomSaveLights = 0.76f,
-                printPaperProfile = PrintPaperProfile.KODAK_ENDURA,
-                printTonalContrast = 0.12f,
-                grainResolution = 0.62f,
-                grainShadows = 0.72f,
-                grainMidtones = 0.62f
-            )
+
             "botanica_70s_greenpeak" -> calibrated.copy(
                 fade = 0.07f,
                 curveMasterBlack = 0.03f,
@@ -10616,10 +10445,8 @@ object FortnoxPresetCatalog {
             "fallen_angels_95",
             "her_warm_coral",
             "matrix_phosphor_99",
-            "lalaland_twilight_35mm",
             "call_me_riviera_35mm",
-            "dune_arrakis_65mm",
-            "paris_texas_84" -> calibrated.copy(
+            "dune_arrakis_65mm" -> calibrated.copy(
                 fade = p.fade,
                 curveMasterBlack = p.curveMasterBlack,
                 filmRollOff = p.filmRollOff,
@@ -10639,7 +10466,6 @@ object FortnoxPresetCatalog {
             "editorial_angelic_aura",
             "editorial_scarlet_veil",
             "editorial_cobalt_ruby_gel",
-            "editorial_neon_theater",
             "editorial_acid_chrome",
             "editorial_lab_glow",
             "editorial_rainbow_haze",

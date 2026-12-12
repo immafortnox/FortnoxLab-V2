@@ -3,7 +3,8 @@ package com.example
 internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     FilmPreset(
         id = "reference_cobalt_grove",
-        name = "Кобальтовая роща",
+        name = "Синяя роща",
+        previousName = "Кобальтовая роща",
         subtitle = "Синий контровой свет",
         filterSubtitle = "Сапфировые тени",
         stockCode = "CBGR",
@@ -32,7 +33,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "reference_veranda_twilight",
-        name = "Веранда в сумерках",
+        name = "Вечер на веранде",
+        previousName = "Веранда в сумерках",
         subtitle = "Медь и пыльный индиго",
         filterSubtitle = "Плёночные сумерки",
         stockCode = "VRDA",
@@ -64,7 +66,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "reference_neon_snow",
-        name = "Неон на снегу",
+        name = "Снежный неон",
+        previousName = "Неон на снегу",
         subtitle = "Неоновые шлейфы",
         filterSubtitle = "Цветные гели на снегу",
         stockCode = "NSNW",
@@ -90,7 +93,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "reference_vermilion_canopy",
-        name = "Алый зенит",
+        name = "Алый полдень",
+        previousName = "Алый зенит",
         subtitle = "Киноварь и синяя хвоя",
         filterSubtitle = "Розовая кора",
         stockCode = "VZNT",
@@ -111,7 +115,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "reference_cross_screen_avenue",
-        name = "Звёздный проспект",
+        name = "Звёздная аллея",
+        previousName = "Звёздный проспект",
         subtitle = "Четыре луча фар",
         filterSubtitle = "Янтарь и зелёный свет",
         stockCode = "XAVE",
@@ -143,7 +148,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "porcelain_neon",
-        name = "Холодный фарфор",
+        name = "Морозный фарфор",
+        previousName = "Холодный фарфор",
         subtitle = "Лёд и коралловый свет",
         filterSubtitle = "Портрет в неоне",
         stockCode = "PCNL",
@@ -175,7 +181,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "acid_lacquer_portrait",
-        name = "Кислотный лак",
+        name = "Лакмус",
+        previousName = "Кислотный лак",
         subtitle = "Лайм и жидкий кобальт",
         filterSubtitle = "Спектральный портрет",
         stockCode = "ACLC",
@@ -206,7 +213,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "ember_wings",
-        name = "Угольные крылья",
+        name = "Антрацит",
+        previousName = "Угольные крылья",
         subtitle = "Огненные облака",
         filterSubtitle = "Циан в силуэтах",
         stockCode = "EMWG",
@@ -232,7 +240,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "fuchsia_filigree",
-        name = "Паутинный шёлк",
+        name = "Шёлковая нить",
+        previousName = "Паутинный шёлк",
         subtitle = "Фуксия и золотой край",
         filterSubtitle = "Макро на чёрном фоне",
         stockCode = "FCFL",
@@ -261,7 +270,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "amber_violet_city",
-        name = "Город в ореоле",
+        name = "Городское сияние",
+        previousName = "Город в ореоле",
         subtitle = "Янтарь в лиловой дымке",
         filterSubtitle = "Мягкий свет города",
         stockCode = "AMVC",
@@ -295,7 +305,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "glacial_fern",
-        name = "Ледяной папоротник",
+        name = "Иней",
+        previousName = "Ледяной папоротник",
         subtitle = "Бирюза и иней",
         filterSubtitle = "Морозный свет",
         stockCode = "GLFN",
@@ -319,7 +330,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "indigo_peach_ink",
-        name = "Индиго на бумаге",
+        name = "Чернила индиго",
+        previousName = "Индиго на бумаге",
         subtitle = "Индиго и персик",
         filterSubtitle = "Два слоя краски",
         stockCode = "INKP",
@@ -341,7 +353,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "copper_asphalt",
-        name = "Медный асфальт",
+        name = "Медная мостовая",
+        previousName = "Медный асфальт",
         subtitle = "Петрол и литая медь",
         filterSubtitle = "Отражения и фары",
         stockCode = "CPAS",
@@ -365,7 +378,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "honey_veil",
-        name = "Медовая вуаль",
+        name = "Медовый туман",
+        previousName = "Медовая вуаль",
         subtitle = "Мёд и серый шёлк",
         filterSubtitle = "Тёплый мягкий портрет",
         stockCode = "HNVL",
@@ -389,7 +403,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "plum_sage_album",
-        name = "Шалфей и слива",
+        name = "Сливовый шалфей",
+        previousName = "Шалфей и слива",
         subtitle = "Шалфей и старый альбом",
         filterSubtitle = "Бархатная ботаника",
         stockCode = "SGPL",
@@ -412,7 +427,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "slate_water",
-        name = "Сланцевая вода",
+        name = "Сланец",
+        previousName = "Сланцевая вода",
         subtitle = "Розовый свет и мокрый сланец",
         filterSubtitle = "Приглушённый синий и землистая охра",
         stockCode = "SLTW",
@@ -438,7 +454,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "ember_oxide",
-        name = "Угольный жар",
+        name = "Угли",
+        previousName = "Угольный жар",
         subtitle = "Медный свет и хвойная чернота",
         filterSubtitle = "Красный слой над зелёными тенями",
         stockCode = "EMOX",
@@ -467,7 +484,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "lacquer_room",
-        name = "Лаковый зал",
+        name = "Лакированный зал",
+        previousName = "Лаковый зал",
         subtitle = "Мгновенная вспышка и синий лак",
         filterSubtitle = "Синий лак, кармин и жёлтая зелень",
         stockCode = "LCRQ",
@@ -492,7 +510,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "prism_sugar",
-        name = "Сахарная дымка",
+        name = "Сахарная пудра",
+        previousName = "Сахарная дымка",
         subtitle = "Цветное рассеяние и мягкие блики",
         filterSubtitle = "Мята, циан и клубничный свет",
         stockCode = "SGPR",
@@ -521,7 +540,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "blue_tungsten",
-        name = "Синий вольфрам",
+        name = "Вольфрам",
+        previousName = "Синий вольфрам",
         subtitle = "Холодный металл и зерно сумерек",
         filterSubtitle = "Ультрамарин, флуоресцентный зелёный и абрикос",
         stockCode = "BLTW",
@@ -548,7 +568,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "dry_gold_chrome",
-        name = "Сухое золото",
+        name = "Сусальное золото",
+        previousName = "Сухое золото",
         subtitle = "Солома, васильковое небо и сухое зерно",
         filterSubtitle = "Охра и васильковый синий",
         stockCode = "DRYG",
@@ -576,7 +597,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "porcelain_azure",
-        name = "Фарфор и лазурь",
+        name = "Лазурный фарфор",
+        previousName = "Фарфор и лазурь",
         subtitle = "Молочные света и блики на воде",
         filterSubtitle = "Лазурь, вишня и молочный белый",
         stockCode = "PLZR",
@@ -600,7 +622,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "apricot_negative",
-        name = "Абрикосовый негатив",
+        name = "Абрикосовый свет",
+        previousName = "Абрикосовый негатив",
         subtitle = "Гладкий закат и бархатные тени",
         filterSubtitle = "Абрикосовые света и тёмная бирюза",
         stockCode = "APNG",
@@ -625,7 +648,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "sodium_blue_hour",
-        name = "Натриевый час",
+        name = "Натриевые огни",
+        previousName = "Натриевый час",
         subtitle = "Локальный янтарный ореол в синей ночи",
         filterSubtitle = "Ультрамарин и натриевый янтарь",
         stockCode = "SDHR",
@@ -661,7 +685,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "signal_enamel",
-        name = "Сигнальная эмаль",
+        name = "Красная эмаль",
+        previousName = "Сигнальная эмаль",
         subtitle = "Алый лак и сухая фактура вспышки",
         filterSubtitle = "Алый, бисквитные полутона и холодные нейтрали",
         stockCode = "SGEN",
@@ -906,7 +931,8 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
     ),
     FilmPreset(
         id = "last_service",
-        name = "Ночная смена",
+        name = "Полночная смена",
+        previousName = "Ночная смена",
         subtitle = "Сумеречная киноплёнка",
         filterSubtitle = "Стальной синий и красный свет вывесок",
         stockCode = "LSRV",
@@ -931,34 +957,36 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "carmine_foil",
-        name = "Карминовая фольга",
-        subtitle = "Флуоресцентная макропечать",
-        filterSubtitle = "Кармин, золотая кромка и серебряные нити",
-        stockCode = "CMFL",
+        id = "phosphor_ice",
+        name = "Фосфорный лёд",
+        subtitle = "Вспышка Y2K",
+        filterSubtitle = "Ледяной циан, лиловые тени и матрица LCD",
+        stockCode = "PHIC",
         category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFF70668,
+        accentHex = 0xFF60EAFB,
         params = FortnoxParams(
-            spectralProfile = 129,
-            ccdFlashIntensity = 0.38f,
-            ccdFlashTone = -0.32f,
-            vignette = -0.24f,
-            contrast = 0.16f,
-            filmRollOff = 0.15f,
-            bloomGlowMode = BloomGlowMode.GILT_EDGE,
-            bloomIntensity = 0.85f,
-            bloomThreshold = 0.35f,
-            bloomRadius = 2.9f,
-            bloomSaveLights = 0.84f,
-            grainAmount = 0.35f,
-            grainSize = 0.23f,
-            grainShadows = 0.32f,
-            grainHighlights = 0.53f
+            spectralProfile = 133,
+            filmRollOff = 0.21f,
+            highlights = -0.12f,
+            ccdFlashIntensity = 0.35f,
+            ccdFlashTone = -0.54f,
+            bloomGlowMode = BloomGlowMode.CRYSTAL_MIST,
+            bloomIntensity = 0.23f,
+            bloomThreshold = 0.65f,
+            bloomRadius = 3.2f,
+            grainAmount = 0.11f,
+            editorial = EditorialEffectsParams(
+                y2kLcdIntensity = 0.29f,
+                y2kLcdScale = 0.34f,
+                y2kLcdGlare = 0.24f,
+                y2kLcdStyle = 2
+            )
         )
     ),
     FilmPreset(
         id = "iris_infra",
-        name = "Ирис ИК",
+        name = "Инфракрасный ирис",
+        previousName = "Ирис ИК",
         subtitle = "Ложный цвет",
         filterSubtitle = "Розовая листва и ультрамарин",
         stockCode = "IRIS",
@@ -979,28 +1007,35 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "sulfur_arc",
-        name = "Серная дуга",
-        subtitle = "Ложный цвет",
-        filterSubtitle = "Серное небо и баклажановые тени",
-        stockCode = "SARC",
+        id = "pink_discharge",
+        name = "Розовый разряд",
+        subtitle = "Флуоресцентная ризография",
+        filterSubtitle = "Розовая краска, индиго и персиковая бумага",
+        stockCode = "PDSC",
         category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFDEEF23,
+        accentHex = 0xFFFF2679,
         params = FortnoxParams(
-            spectralProfile = 131,
-            filmRollOff = 0.20f,
-            contrast = 0.12f,
-            grainAmount = 0.35f,
-            grainRoughness = 0.57f,
-            halationIntensity = 0.27f,
+            spectralProfile = 134,
+            filmRollOff = 0.21f,
+            highlights = -0.12f,
+            risographPrint = 0.32f,
+            risographPalette = RisographPalette.PINK_TEAL,
+            grainAmount = 0.29f,
+            grainSize = 0.31f,
+            grainRoughness = 0.55f,
+            bloomGlowMode = BloomGlowMode.SPECTRAL_BLEED,
+            bloomIntensity = 0.16f,
+            bloomThreshold = 0.62f,
             editorial = EditorialEffectsParams(
-                emulsionTraces = 0.74f
+                risoMisregistration = 0.44f,
+                grainChroma = 0.18f
             )
         )
     ),
     FilmPreset(
         id = "cobalt_clay",
-        name = "Кобальт и глина",
+        name = "Кобальтовая глина",
+        previousName = "Кобальт и глина",
         subtitle = "Ложный цвет",
         filterSubtitle = "Синие тени и терракотовая зелень",
         stockCode = "CLAY",

@@ -1178,7 +1178,22 @@ object FortnoxShaders {
             float warm = smoothstep(0.015, 0.25, c.r - c.b);
             float scarlet = smoothstep(0.08, 0.38, c.r - max(c.g,c.b));
             vec3 dye;
-            if (profile == 130) {
+            if (profile == 133) {
+                // Flash-lit silver, cyan phosphors and a violet toe. Keep warm skin separable.
+                vec3 violet = vec3(0.045,0.016,0.13) + y*vec3(0.78,0.42,1.16);
+                vec3 ice = vec3(0.14,0.86,0.99) * sqrt(y);
+                dye = mix(violet,ice,smoothstep(0.14,0.71,y+0.34*cool+0.19*leaf));
+                dye = mix(dye,vec3(1.0,0.57,0.82)*sqrt(peak),warm*toe*0.71);
+                dye = mix(dye,vec3(0.96,0.99,1.0),smoothstep(0.59,1.0,y));
+                dye += (c-y)*0.23;
+            } else if (profile == 134) {
+                // Separate the two plates by source hue as well as density.
+                vec3 ink = vec3(0.039,0.009,0.12) + vec3(0.18,0.34,0.87)*y;
+                vec3 flamingo = vec3(0.81,0.008,0.24) + vec3(0.23,0.13,0.32)*y;
+                float plate = smoothstep(0.13,0.63,y+0.29*warm-0.38*cool-0.20*leaf);
+                dye = mix(ink,flamingo,plate*toe);
+                dye = mix(dye,vec3(1.0,0.81,0.59),smoothstep(0.53,0.94,y));
+            } else if (profile == 130) {
                 // Near-IR print: chlorophyll goes luminous pink while blue light prints down.
                 float foliage = smoothstep(0.0,0.22,c.g-c.b)*(1.0-scarlet);
                 vec3 lake = mix(vec3(0.016,0.012,0.084),vec3(0.27,0.15,0.98),y);
@@ -3437,7 +3452,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 125 && uSpectralProfile <= 132) {
+            if (uSpectralProfile >= 125 && uSpectralProfile <= 134) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);
