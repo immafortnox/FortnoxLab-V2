@@ -893,7 +893,7 @@ private fun StudioTopBar(
                 listOf("JPG", "PNG", "2K").maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp()
             }
         }
-        val formatWidth = maxOf(buttonSize, formatTextWidth + 30.dp)
+        val formatWidth = maxOf(buttonSize, formatTextWidth + 44.dp)
         val clusterWidth = formatWidth + buttonSize
         val symmetricPad = clusterWidth + barGap
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
@@ -2250,7 +2250,8 @@ private fun StudioFloatingLiquidSheet(
                             } else {
                                 val visiblePresets = remember(
                                     presets, uiState.userRecipes, uiState.selectedPresetCategory,
-                                    uiState.favoritePresetIds, uiState.archivedPresetIds, uiState.presetSearchQuery
+                                    if (uiState.selectedPresetCategory == com.example.PresetCategory.FAVORITES) uiState.favoritePresetIds else null,
+                                    uiState.archivedPresetIds, uiState.presetSearchQuery
                                 ) {
                                     viewModel.visiblePresetsFor(uiState)
                                 }

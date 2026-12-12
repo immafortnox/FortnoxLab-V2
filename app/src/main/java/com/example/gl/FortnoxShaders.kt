@@ -1178,6 +1178,27 @@ object FortnoxShaders {
             float warm = smoothstep(0.015, 0.25, c.r - c.b);
             float scarlet = smoothstep(0.08, 0.38, c.r - max(c.g,c.b));
             vec3 dye;
+            if (profile >= 135 && profile <= 144) {
+                vec3 shadow=vec3(0.0), middle=vec3(0.5), light=vec3(1.0), accent=vec3(1.0);
+                if (profile == 135) { shadow=vec3(0.010,0.050,0.130); middle=vec3(0.080,0.610,0.590); light=vec3(1.000,0.550,0.040); accent=vec3(0.900,0.040,0.200); }
+                else if (profile == 136) { shadow=vec3(0.035,0.012,0.120); middle=vec3(0.220,0.260,0.920); light=vec3(1.000,0.460,0.380); accent=vec3(0.980,0.080,0.190); }
+                else if (profile == 137) { shadow=vec3(0.035,0.014,0.100); middle=vec3(0.170,0.770,0.640); light=vec3(0.730,1.000,0.850); accent=vec3(0.960,0.140,0.530); }
+                else if (profile == 138) { shadow=vec3(0.075,0.012,0.140); middle=vec3(0.430,0.240,0.640); light=vec3(0.800,0.900,0.990); accent=vec3(1.000,0.380,0.450); }
+                else if (profile == 139) { shadow=vec3(0.020,0.018,0.130); middle=vec3(0.180,0.350,0.780); light=vec3(1.000,0.520,0.120); accent=vec3(1.000,0.025,0.050); }
+                else if (profile == 140) { shadow=vec3(0.010,0.035,0.120); middle=vec3(0.020,0.710,0.690); light=vec3(0.480,0.960,0.850); accent=vec3(1.000,0.120,0.480); }
+                else if (profile == 141) { shadow=vec3(0.060,0.008,0.100); middle=vec3(0.380,0.120,0.570); light=vec3(1.000,0.710,0.250); accent=vec3(1.000,0.170,0.390); }
+                else if (profile == 142) { shadow=vec3(0.025,0.015,0.065); middle=vec3(0.190,0.490,0.650); light=vec3(0.780,0.950,0.970); accent=vec3(1.000,0.040,0.540); }
+                else if (profile == 143) { shadow=vec3(0.020,0.070,0.062); middle=vec3(0.190,0.390,0.250); light=vec3(0.990,0.690,0.290); accent=vec3(0.830,0.100,0.080); }
+                else if (profile == 144) { shadow=vec3(0.025,0.035,0.120); middle=vec3(0.260,0.270,0.760); light=vec3(0.800,0.690,0.960); accent=vec3(0.960,0.300,0.620); }
+                float tonal = smoothstep(0.04,0.86,y);
+                vec3 low = mix(shadow,middle,smoothstep(0.02,0.52,y));
+                vec3 high = mix(middle,light,smoothstep(0.38,0.95,y));
+                vec3 printColor = mix(low,high,tonal);
+                printColor = mix(printColor,accent*sqrt(max(peak,0.0)),scarlet*toe*0.70);
+                printColor += (c-vec3(y))*0.18;
+                float paper = smoothstep(0.76,0.98,y)*(1.0-smoothstep(0.08,0.38,chroma));
+                return mix(c,applySoftGamutProtection(printColor),0.89*(1.0-paper));
+            }
             if (profile == 133) {
                 // Flash-lit silver, cyan phosphors and a violet toe. Keep warm skin separable.
                 vec3 violet = vec3(0.045,0.016,0.13) + y*vec3(0.78,0.42,1.16);
@@ -3452,7 +3473,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 125 && uSpectralProfile <= 134) {
+            if (uSpectralProfile >= 125 && uSpectralProfile <= 144) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);

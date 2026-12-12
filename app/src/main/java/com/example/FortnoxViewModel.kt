@@ -4887,10 +4887,9 @@ class FortnoxViewModel : ViewModel() {
         } else {
             presets.filter { it.id == "bypass_raw" || !archived.contains(it.id) }
         }
-        val combinedAll = visibleRecipes + visibleCatalog
         val byCategory = when (state.selectedPresetCategory) {
-            PresetCategory.ALL -> combinedAll
-            PresetCategory.FAVORITES -> combinedAll.filter { state.favoritePresetIds.contains(it.id) }
+            PresetCategory.ALL -> if (visibleRecipes.isEmpty()) visibleCatalog else visibleRecipes + visibleCatalog
+            PresetCategory.FAVORITES -> (visibleRecipes + visibleCatalog).filter { state.favoritePresetIds.contains(it.id) }
             PresetCategory.RECIPES -> visibleRecipes
             else -> visibleCatalog.filter { it.category == state.selectedPresetCategory || it.id == "bypass_raw" }
         }

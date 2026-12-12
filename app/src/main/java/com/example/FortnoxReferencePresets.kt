@@ -1053,5 +1053,194 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
                 emulsionTraces = 0.49f
             )
         )
+    ),
+    FilmPreset(
+        id = "neon_saffron",
+        name = "Неоновый шафран",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Янтарные света и сине-зелёные тени",
+        stockCode = "NX135",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFED9C22,
+        params = FortnoxParams(
+            spectralProfile = 135,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            risographPrint = 0.15f,
+            grainAmount = 0.30f,
+            editorial = EditorialEffectsParams(
+                emulsionTraces = 0.24f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "ultra_fruit",
+        name = "Ультрафрукт",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Коралл, ультрамарин и золотые акценты",
+        stockCode = "NX136",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFF15E83,
+        params = FortnoxParams(
+            spectralProfile = 136,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            bloomIntensity = 0.24f,
+            bloomGlowMode = BloomGlowMode.SPECTRAL_BLEED,
+            dreamMist = 0.16f,
+            grainAmount = 0.22f
+        )
+    ),
+    FilmPreset(
+        id = "mint_tube",
+        name = "Мятный экран",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Мятный фосфор и малиновая вспышка",
+        stockCode = "NX137",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF67DCC5,
+        params = FortnoxParams(
+            spectralProfile = 137,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            ccdFlashIntensity = 0.26f,
+            grainAmount = 0.12f,
+            editorial = EditorialEffectsParams(
+                y2kLcdIntensity = 0.26f,
+                y2kLcdStyle = 1
+            )
+        )
+    ),
+    FilmPreset(
+        id = "violet_salt",
+        name = "Фиалковая соль",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Сливовые тени и ледяной песок",
+        stockCode = "NX138",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF936DC9,
+        params = FortnoxParams(
+            spectralProfile = 138,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            grainAmount = 0.32f,
+            grainSize = 0.38f,
+            editorial = EditorialEffectsParams(
+                emulsionTraces = 0.30f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "fire_ink",
+        name = "Огненные чернила",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Красно-оранжевая печать и кобальт",
+        stockCode = "NX139",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFF15C27,
+        params = FortnoxParams(
+            spectralProfile = 139,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            risographPrint = 0.32f,
+            risographPalette = RisographPalette.ORANGE_INDIGO,
+            grainAmount = 0.27f,
+            editorial = EditorialEffectsParams(
+                risoMisregistration = 0.40f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "lagoon_circuit",
+        name = "Лагунный контур",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Электрическая бирюза и розовый свет",
+        stockCode = "NX140",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF22CDBD,
+        params = FortnoxParams(
+            spectralProfile = 140,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            gelFloodPalette = DualGelPalette.EMERALD_MAGENTA,
+            gelFloodIntensity = 0.28f,
+            gelFloodAngle = 52.0f,
+            grainAmount = 0.17f
+        )
+    ),
+    FilmPreset(
+        id = "orchid_sodium",
+        name = "Орхидея и натрий",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Ночная слива и тёплый свет ламп",
+        stockCode = "NX141",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFC975C0,
+        params = FortnoxParams(
+            spectralProfile = 141,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            bloomGlowMode = BloomGlowMode.EMBER_SPILL,
+            bloomIntensity = 0.37f,
+            bloomThreshold = 0.48f,
+            grainAmount = 0.24f
+        )
+    ),
+    FilmPreset(
+        id = "rose_chrome",
+        name = "Розовый хром",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Серебристый циан и плотная фуксия",
+        stockCode = "NX142",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFE74496,
+        params = FortnoxParams(
+            spectralProfile = 142,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            bloomGlowMode = BloomGlowMode.GILT_EDGE,
+            bloomIntensity = 0.36f,
+            bloomThreshold = 0.55f,
+            grainAmount = 0.19f
+        )
+    ),
+    FilmPreset(
+        id = "amber_lichen",
+        name = "Янтарный лишайник",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Хвойные тени и медовые света",
+        stockCode = "NX143",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFCA8C3D,
+        params = FortnoxParams(
+            spectralProfile = 143,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            halationIntensity = 0.25f,
+            halationColorMode = HalationColorMode.WARM_AMBER,
+            grainAmount = 0.34f,
+            grainSize = 0.38f
+        )
+    ),
+    FilmPreset(
+        id = "digital_lilac",
+        name = "Цифровая сирень",
+        subtitle = "Авторская печать",
+        filterSubtitle = "Лавандовые света и синий цифровой шум",
+        stockCode = "NX144",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF8A83F4,
+        params = FortnoxParams(
+            spectralProfile = 144,
+            filmRollOff = 0.22f,
+            highlights = -0.10f,
+            ccdFlashIntensity = 0.22f,
+            grainAmount = 0.20f,
+            editorial = EditorialEffectsParams(
+                y2kLcdIntensity = 0.24f,
+                y2kLcdStyle = 2,
+                grainChroma = 0.23f
+            )
+        )
     )
 )
