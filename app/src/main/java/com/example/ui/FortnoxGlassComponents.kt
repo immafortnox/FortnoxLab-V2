@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.ToggleOff
+import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
@@ -92,8 +95,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -651,7 +652,8 @@ internal fun LiquidGlassChip(
     enabled: Boolean = true,
     segment: Boolean = false,
     leadingContent: (@Composable (Color) -> Unit)? = null,
-    primaryAction: Boolean = false
+    primaryAction: Boolean = false,
+    checked: Boolean? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val chosen = isSelected == true
@@ -660,7 +662,7 @@ internal fun LiquidGlassChip(
         !enabled -> GlassChipDisabled
         primaryAction -> StudioActionFill
         chosen -> ControlSelectedCard
-        isActive -> ControlActive
+        checked == true || isActive -> ControlActive
         else -> ControlSubtle
     }
     val bgColor by animateColorAsState(
@@ -685,7 +687,7 @@ internal fun LiquidGlassChip(
         targetValue = when {
             !enabled -> TextDisabled
             primaryAction -> ControlSelectedInk
-            chosen || isActive -> TextPrimary
+            chosen || checked == true || isActive -> TextPrimary
             else -> TextSecondary
         },
         animationSpec = tween(durationMillis = 130),
@@ -701,13 +703,22 @@ internal fun LiquidGlassChip(
             .background(bgColor)
             .then(rim)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .then(if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                onClick = onClick
-            )
+            .then(when {
+                checked != null -> Modifier.toggleable(
+                    value = checked, enabled = enabled, role = Role.Switch,
+                    interactionSource = interactionSource, indication = LocalIndication.current,
+                    onValueChange = { onClick() }
+                )
+                isSelected != null -> Modifier.selectable(
+                    selected = isSelected, enabled = enabled, role = if (segment) Role.Tab else Role.RadioButton,
+                    interactionSource = interactionSource, indication = LocalIndication.current,
+                    onClick = onClick
+                )
+                else -> Modifier.clickable(
+                    interactionSource = interactionSource, indication = LocalIndication.current,
+                    enabled = enabled, role = Role.Button, onClick = onClick
+                )
+            })
             .padding(horizontal = if (segment) 4.dp else horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -734,6 +745,15 @@ internal fun LiquidGlassChip(
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
+        if (checked != null) {
+            Spacer(Modifier.width(FortnoxGlassMetrics.ChipSpacing))
+            Icon(
+                imageVector = if (checked) Icons.Rounded.ToggleOn else Icons.Rounded.ToggleOff,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = if (checked && enabled) TextPrimary else textColor
+            )
+        }
     }
 }
 
@@ -985,6 +1005,22 @@ internal fun GlassSegments(
         }
         val width = constraints.maxWidth
         val arrowWidth = with(density) { button.roundToPx() }
+        // Even a page with one item cannot fit. Let the text keep its measured width.
+        if (minimums.max() > width) {
+            val scroll = key(labels) { rememberScrollState() }
+            LaunchedEffect(selectedIndex, minimums, width) {
+                if (selectedIndex in labels.indices) {
+                    val start = minimums.take(selectedIndex).sum()
+                    scroll.scrollTo(start.coerceAtMost((minimums.sum() - width).coerceAtLeast(0)))
+                }
+            }
+            Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+                labels.indices.forEach { index ->
+                    item(index, Modifier.width(with(density) { minimums[index].toDp() }))
+                }
+            }
+            return@BoxWithConstraints
+        }
         val overflow = minimums.sum() > width
         val arrows = when {
             !overflow -> 0
@@ -1058,7 +1094,7 @@ internal fun GlassSegments(
                 if (arrows > 0) {
                     val atEnd = arrows == 1 && pager.settledPage == pages.lastIndex
                     LiquidGlassIconButton(
-                        icon = if (atEnd && pages.size == 2) Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                        icon = if (atEnd) Icons.AutoMirrored.Filled.KeyboardArrowLeft
                             else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = if (atEnd) "В начало" else "Следующие варианты",
                         isActive = false,

@@ -61,6 +61,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -199,7 +201,7 @@ internal fun PresetCategoryStrip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(36.dp)
+                    .height(maxOf(36.dp, FortnoxGlassMetrics.StripHeight))
                     .clip(searchShape)
                     .background(StudioTrough)
                     .border(
@@ -223,7 +225,7 @@ internal fun PresetCategoryStrip(
                 ) {
                     if (searchQuery.isEmpty()) {
                         Text(
-                            text = "Поиск по названию, характеру или коду…",
+                            text = "Поиск пресетов",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             color = TextMuted,
                             maxLines = 1,
@@ -272,7 +274,7 @@ internal fun PresetCategoryStrip(
                             modifier = Modifier
                                 .tactileGlassPress(interactionSource = clearInteraction, pressedScale = 0.88f)
                                 .width(44.dp)
-                    .fillMaxHeight()
+                                .fillMaxHeight()
                                 .clip(CircleShape)
                                 .testTag("clear_preset_search_button")
                                 .clickable(
@@ -288,7 +290,7 @@ internal fun PresetCategoryStrip(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Очистить поиск",
                                 tint = TextSecondary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(FortnoxGlassMetrics.HudIconSize)
                             )
                         }
                     }
@@ -531,7 +533,7 @@ private fun PresetListRow(
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .testTag("favorite_toggle_${preset.id}")
-                    .clickable {
+                    .toggleable(value = isFavorite, role = Role.Checkbox) {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onToggleFavorite(preset.id)
                     },

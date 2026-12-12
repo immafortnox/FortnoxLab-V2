@@ -259,7 +259,6 @@ fun FortnoxScreen(
     ) { result ->
         val uri = result.data?.data
         if (result.resultCode == Activity.RESULT_OK && uri != null) {
-            FortnoxHaptics.shutterConfirm(hostView)
             viewModel.loadFromUri(context, uri)
         }
     }
@@ -269,7 +268,6 @@ fun FortnoxScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            FortnoxHaptics.shutterConfirm(hostView)
             viewModel.loadFromUri(context, uri)
         }
     }
@@ -278,20 +276,13 @@ fun FortnoxScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            FortnoxHaptics.shutterConfirm(hostView)
             viewModel.loadFromUri(context, uri)
         }
     }
 
     val launchVisualGallery = {
         try {
-            if (RecentPlatesStore.hasVisualGalleryApp(context)) {
-                visualGalleryLauncher.launch(RecentPlatesStore.createVisualGalleryIntent())
-            } else {
-                fallbackPickVisualMediaLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            }
+            visualGalleryLauncher.launch(RecentPlatesStore.createVisualGalleryIntent())
         } catch (_: Exception) {
             try {
                 fallbackPickVisualMediaLauncher.launch(
@@ -616,7 +607,6 @@ fun FortnoxScreen(
                                     interactionSource = emptyPickerInteraction,
                                     indication = LocalIndication.current
                                 ) {
-                                    FortnoxHaptics.apertureDetent(hostView)
                                     openPhoto()
                                 }
                                 .padding(horizontal = 24.dp),
@@ -676,11 +666,14 @@ fun FortnoxScreen(
             )
         }
         val collapsedToolsHeight = maxOf(FortnoxGlassMetrics.OrbSize, LocalMinimumInteractiveComponentSize.current)
-        val toolAreaHeight by animateDpAsState(
-            targetValue = if (isPanelOpen) panelHeight + panelGap * 2 else collapsedToolsHeight,
-            animationSpec = tween(180),
-            label = "editor_tool_area_height"
-        )
+        // Start a replacement photo at its final fit size, even if the previous panel was open.
+        val toolAreaHeight by key(uiState.plateLoadSequence) {
+            animateDpAsState(
+                targetValue = if (isPanelOpen) panelHeight + panelGap * 2 else collapsedToolsHeight,
+                animationSpec = tween(180),
+                label = "editor_tool_area_height"
+            )
+        }
         val photo: @Composable (Modifier) -> Unit = { frame ->
             Box(frame.clipToBounds()) {
                 preview(Modifier.fillMaxSize())
@@ -861,10 +854,9 @@ private fun StudioTopBar(
             fontFeatureSettings = "tnum",
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
-        val titleWidth = with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
-        val subtitleWidth = with(density) { textMeasurer.measure(subtitleText, subtitleStyle).size.width.toDp() }
-        val centerTextWidth = maxOf(titleWidth, subtitleWidth)
-        val isNarrowBar = maxWidth < 360.dp
+        val isNarrowBar = maxWidth < 380.dp || density.fontScale > 1.15f
+        val barInset = if (isNarrowBar) 8.dp else 16.dp
+        val barGap = if (isNarrowBar) 4.dp else 8.dp
         val orbSize = if (isNarrowBar) 40.dp else FortnoxGlassMetrics.OrbSize
         val formatLabel = if (isNarrowBar) shortFormat else uiState.exportQualityPreset.label.let {
             if (it.length > 6) shortFormat else it
@@ -876,18 +868,25 @@ private fun StudioTopBar(
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
         val formatChipHorizontalPad = if (isNarrowBar) 10.dp else 13.dp
-        val measuredFormatWidth = with(density) {
-            textMeasurer.measure(formatLabel, formatTextStyle).size.width.toDp()
-        } + formatChipHorizontalPad * 2 + 18.dp
+        val formatTextWidth = remember(textMeasurer, formatTextStyle, density, isNarrowBar) {
+            val widest = listOf("JPG", "PNG", "2K") +
+                ExportQualityPreset.entries.map { it.label }.filter { !isNarrowBar && it.length <= 6 }
+            with(density) { widest.maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp() }
+        }
+        val measuredFormatWidth = formatTextWidth + formatChipHorizontalPad * 2 + 18.dp
         val touchWidth = LocalMinimumInteractiveComponentSize.current
         val rightClusterEstimatedWidth = maxOf(touchWidth, measuredFormatWidth) +
-            8.dp + maxOf(touchWidth, orbSize)
-        val leftClusterWidth = maxOf(touchWidth, orbSize) * 2 + 8.dp
-        val symmetricPad = maxOf(rightClusterEstimatedWidth, leftClusterWidth) + 8.dp
-        val canCenterSymmetrically = (maxWidth - 32.dp - symmetricPad * 2) >= centerTextWidth
+            barGap + maxOf(touchWidth, orbSize)
+        val leftClusterWidth = maxOf(touchWidth, orbSize) * 2 + barGap
+        val symmetricPad = maxOf(rightClusterEstimatedWidth, leftClusterWidth) + barGap
+        val titleWidth = remember(title, titleStyle, density, textMeasurer) {
+            with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
+        }
+        val canCenterSymmetrically = maxWidth - barInset * 2 - symmetricPad * 2 >= titleWidth
+        val centerWidth = maxWidth - (barInset + barGap) * 2 - leftClusterWidth - rightClusterEstimatedWidth
 
         val leftPickerButton: @Composable (Modifier) -> Unit = { btnMod ->
-            Row(btnMod, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(btnMod, horizontalArrangement = Arrangement.spacedBy(barGap)) {
                 LiquidGlassOrbButton(
                     icon = Icons.Outlined.Image,
                     contentDescription = stringResource(R.string.cd_load_image),
@@ -934,7 +933,7 @@ private fun StudioTopBar(
             Row(
                 modifier = rowMod,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(barGap)
             ) {
                 val formatInteraction = remember { MutableInteractionSource() }
                 Box(
@@ -959,6 +958,8 @@ private fun StudioTopBar(
                     ) {
                         AnimatedContent(
                             targetState = formatLabel,
+                            modifier = Modifier.width(formatTextWidth),
+                            contentAlignment = Alignment.Center,
                             transitionSpec = { FortnoxMotion.subtleSwap() },
                             label = "export_format_label"
                         ) { fmtLabel ->
@@ -984,7 +985,6 @@ private fun StudioTopBar(
                     contentDescription = stringResource(R.string.action_export_image),
                     enabled = exportEnabled && !uiState.isExporting && hasPhoto,
                     size = orbSize,
-                    isSelected = hasPhoto && !uiState.isExporting,
                     onClick = onExportImage,
                     testTag = "export_image_button"
                 )
@@ -997,7 +997,7 @@ private fun StudioTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = FortnoxGlassMetrics.TopBarHeight)
-                    .padding(horizontal = 16.dp, vertical = topBarVerticalPad)
+                    .padding(horizontal = barInset, vertical = topBarVerticalPad)
             ) {
                 leftPickerButton(Modifier.align(Alignment.CenterStart))
                 centerIdentity(
@@ -1012,12 +1012,22 @@ private fun StudioTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = FortnoxGlassMetrics.TopBarHeight)
-                    .padding(horizontal = 16.dp, vertical = topBarVerticalPad),
+                    .padding(horizontal = barInset, vertical = topBarVerticalPad),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(barGap)
             ) {
                 leftPickerButton(Modifier)
-                centerIdentity(Modifier.weight(1f))
+                if (centerWidth >= titleWidth) {
+                    centerIdentity(Modifier.weight(1f))
+                } else {
+                    Box(Modifier.weight(1f).semantics { contentDescription = "$title, $subtitleText" },
+                        contentAlignment = Alignment.Center) {
+                        val compactTitle = if (effectiveDims == null) title else "${effectiveDims.first}×${effectiveDims.second}"
+                        if (textMeasurer.measure(compactTitle, subtitleStyle).size.width <= with(density) { centerWidth.roundToPx() }) {
+                            Text(compactTitle, style = subtitleStyle, color = TextSecondary, maxLines = 1)
+                        }
+                    }
+                }
                 rightExportCluster(Modifier)
             }
         }
@@ -1358,8 +1368,6 @@ private fun OpenGlViewportCanvas(
                     }
                 ).apply {
                     setPreviewSize(canvasWidthPx, canvasHeightPx)
-                    syncRenderState(uiState.bitmap, renderingParams, uiState.customLut)
-                    requestRender()
                     glViewRef[0] = this
                 }
             },
@@ -1601,7 +1609,7 @@ private fun ViewportFloatingHud(
             val hasPhotoLoaded = uiState.bitmap != null
             if (uiState.canUndo || uiState.canRedo || hasCustomEdits || hasNamedLook ||
                 isDiagnosticOrSplit || uiState.params.zoom > 1.01f || hasPhotoLoaded) {
-                            Row(
+                Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -1967,193 +1975,195 @@ private fun StudioFloatingLiquidSheet(
                 )
             }
 
-            // Чистая шапка раздела без дублирующих кнопок сохранения/меню
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)) {
+                val narrowFilters = !showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS &&
+                    maxWidth < FortnoxGlassMetrics.IconButtonSize * 6 + 24.dp + with(LocalDensity.current) { 80.sp.toDp() }
+                val compactReset = maxWidth < with(LocalDensity.current) { 280.sp.toDp() }
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
                 ) {
-                    if (selectedEffect != null) {
-                        LiquidGlassIconButton(
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "К списку эффектов",
-                            isActive = true,
-                            onClick = { onSelectEffect(null) }
-                        )
-                    } else if (showAppliedEdits && appliedEffectSettings != null) {
-                        LiquidGlassIconButton(
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "К списку правок",
-                            isActive = true,
-                            onClick = { onSelectAppliedEffect(null) }
-                        )
-                    }
-                    Text(
-                        text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
-                        style = (if (compactSheet) {
-                            MaterialTheme.typography.titleMedium
-                        } else {
-                            MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 20.sp)
-                        }),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) {
-                        LiquidGlassIconButton(
-                            icon = if (showFilterSettings) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Rounded.Tune,
-                            contentDescription = if (showFilterSettings) "К списку пресетов" else "Настройки фильтра",
-                            isActive = showFilterSettings,
-                            testTag = "toggle_filter_settings",
-                            onClick = {
-                                FortnoxHaptics.apertureDetent(hostView)
-                                onToggleFilterSettings()
-                            }
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) 2.dp
-                        else FortnoxGlassMetrics.ControlGap
-                    )
-                ) {
-                    if (!showAppliedEdits) when (uiState.activeTab) {
-                        LabControlTab.LIGHT -> {
-                            val hasLightEdits = uiState.params.hasPureLightTabAdjustments
-                            LiquidGlassResetButton(
-                                label = "Сброс",
-                                isActive = hasLightEdits,
-                                compact = true,
-                                testTag = "reset_light_button",
-                                contentDescription = "Сбросить настройки света",
-                                onClick = {
-                                    FortnoxHaptics.heavyReset(hostView)
-                                    viewModel.resetLightParameters()
-                                }
-                            )
-                        }
-                        LabControlTab.COLOR -> {
-                            val hasColorEdits = uiState.params.hasPureColorTabAdjustments
-                            LiquidGlassResetButton(
-                                label = "Сброс",
-                                isActive = hasColorEdits,
-                                compact = true,
-                                testTag = "reset_color_button",
-                                contentDescription = "Сбросить настройки цвета",
-                                onClick = {
-                                    FortnoxHaptics.heavyReset(hostView)
-                                    viewModel.resetColorParameters()
-                                }
-                            )
-                        }
-                        LabControlTab.EFFECTS -> {
-                            LiquidGlassResetButton(
-                                label = if (selectedEffect == null) "Сбросить все" else "Сброс",
-                                isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.activeEffectsCount > 0),
-                                compact = selectedEffect != null,
-                                testTag = when {
-                                    selectedEffect == null -> "reset_active_tab_button"
-                                    selectedEffect.mode != null -> "reset_optic_${selectedEffect.id}"
-                                    else -> "reset_single_effect_${selectedEffect.id}"
-                                },
-                                contentDescription = selectedEffect?.let { "Сбросить: ${it.label}" }
-                                    ?: stringResource(R.string.cd_reset_tab),
-                                onClick = {
-                                    FortnoxHaptics.heavyReset(hostView)
-                                    when {
-                                        selectedEffect == null -> viewModel.resetActiveTab()
-                                        selectedEffect.mode != null -> viewModel.resetVintageOpticMode(selectedEffect.mode)
-                                        else -> viewModel.resetSingleEffect(selectedEffect.tool)
-                                    }
-                                }
-                            )
-                        }
-                        LabControlTab.GEOMETRY -> {
-                            LiquidGlassResetButton(
-                                label = "Сброс",
-                                isActive = uiState.params.hasGeometryAdjustments,
-                                compact = true,
-                                testTag = "reset_geometry_button",
-                                contentDescription = "Сбросить геометрию",
-                                onClick = {
-                                    FortnoxHaptics.heavyReset(hostView)
-                                    viewModel.resetGeometry()
-                                }
-                            )
-                        }
-                        LabControlTab.FILTERS -> {
-                            val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
-                                uiState.activeFilterId != "bypass_raw" ||
-                                abs(uiState.params.pushProcess) > 0.01f
-                            Row(
-                                Modifier.clip(FortnoxShapes.Pill).background(StudioTrough),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                LiquidGlassIconButton(
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = "Предыдущий фильтр",
-                                    isActive = false,
-                                    testTag = "quick_prev_preset_button",
-                                    onClick = { viewModel.stepActivePreset(-1) }
-                                )
-                                LiquidGlassIconButton(
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "Следующий фильтр",
-                                    isActive = false,
-                                    testTag = "quick_next_preset_button",
-                                    onClick = { viewModel.stepActivePreset(1) }
-                                )
-                            }
-
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (selectedEffect != null) {
                             LiquidGlassIconButton(
-                                icon = Icons.Rounded.BookmarkAdd,
-                                contentDescription = stringResource(R.string.action_save_preset),
-                                isActive = hasActiveFilter || !uiState.params.isIdentity,
-                                testTag = "save_custom_preset_button",
-                                onClick = {
-                                    FortnoxHaptics.shutterConfirm(hostView)
-                                    viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                }
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "К списку эффектов",
+                                isActive = true,
+                                onClick = { onSelectEffect(null) }
                             )
-                            LiquidGlassResetButton(
-                                label = "Сброс",
-                                isActive = hasActiveFilter,
-                                compact = true,
-                                testTag = "quick_reset_filter_button",
-                                contentDescription = "Сбросить фильтр",
+                        } else if (showAppliedEdits && appliedEffectSettings != null) {
+                            LiquidGlassIconButton(
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "К списку правок",
+                                isActive = true,
+                                onClick = { onSelectAppliedEffect(null) }
+                            )
+                        }
+                        if (!narrowFilters) Text(
+                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
+                            style = (if (compactSheet) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 20.sp)
+                            }),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) {
+                            LiquidGlassIconButton(
+                                icon = if (showFilterSettings) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Rounded.Tune,
+                                contentDescription = if (showFilterSettings) "К списку пресетов" else "Настройки фильтра",
+                                isActive = showFilterSettings,
+                                testTag = "toggle_filter_settings",
                                 onClick = {
-                                    FortnoxHaptics.heavyReset(hostView)
-                                    presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    onToggleFilterSettings()
                                 }
                             )
                         }
                     }
-                    if (showAppliedEdits) {
-                        LiquidGlassIconButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = "Закрыть правки",
-                            isActive = false,
-                            onClick = onClose
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) 2.dp
+                            else FortnoxGlassMetrics.ControlGap
                         )
-                    } else if (uiState.activeTab != LabControlTab.GEOMETRY) {
-                        LiquidGlassIconButton(
-                            icon = Icons.Rounded.MoreHoriz,
-                            contentDescription = stringResource(R.string.cd_studio_menu),
-                            isActive = uiState.archivedPresetIds.isNotEmpty(),
-                            accentColor = StudioAccent,
-                            testTag = "studio_menu_button",
-                            onClick = onOpenStudioMenu
-                        )
+                    ) {
+                        if (!showAppliedEdits) when (uiState.activeTab) {
+                            LabControlTab.LIGHT -> {
+                                val hasLightEdits = uiState.params.hasPureLightTabAdjustments
+                                LiquidGlassResetButton(
+                                    label = "Сброс",
+                                    isActive = hasLightEdits,
+                                    compact = true,
+                                    testTag = "reset_light_button",
+                                    contentDescription = "Сбросить настройки света",
+                                    onClick = {
+                                        FortnoxHaptics.heavyReset(hostView)
+                                        viewModel.resetLightParameters()
+                                    }
+                                )
+                            }
+                            LabControlTab.COLOR -> {
+                                val hasColorEdits = uiState.params.hasPureColorTabAdjustments
+                                LiquidGlassResetButton(
+                                    label = "Сброс",
+                                    isActive = hasColorEdits,
+                                    compact = true,
+                                    testTag = "reset_color_button",
+                                    contentDescription = "Сбросить настройки цвета",
+                                    onClick = {
+                                        FortnoxHaptics.heavyReset(hostView)
+                                        viewModel.resetColorParameters()
+                                    }
+                                )
+                            }
+                            LabControlTab.EFFECTS -> {
+                                LiquidGlassResetButton(
+                                    label = if (selectedEffect == null) "Сбросить все" else "Сброс",
+                                    isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.activeEffectsCount > 0),
+                                    compact = selectedEffect != null || compactReset,
+                                    testTag = when {
+                                        selectedEffect == null -> "reset_active_tab_button"
+                                        selectedEffect.mode != null -> "reset_optic_${selectedEffect.id}"
+                                        else -> "reset_single_effect_${selectedEffect.id}"
+                                    },
+                                    contentDescription = selectedEffect?.let { "Сбросить: ${it.label}" }
+                                        ?: stringResource(R.string.cd_reset_tab),
+                                    onClick = {
+                                        FortnoxHaptics.heavyReset(hostView)
+                                        when {
+                                            selectedEffect == null -> viewModel.resetActiveTab()
+                                            selectedEffect.mode != null -> viewModel.resetVintageOpticMode(selectedEffect.mode)
+                                            else -> viewModel.resetSingleEffect(selectedEffect.tool)
+                                        }
+                                    }
+                                )
+                            }
+                            LabControlTab.GEOMETRY -> {
+                                LiquidGlassResetButton(
+                                    label = "Сброс",
+                                    isActive = uiState.params.hasGeometryAdjustments,
+                                    compact = true,
+                                    testTag = "reset_geometry_button",
+                                    contentDescription = "Сбросить геометрию",
+                                    onClick = {
+                                        FortnoxHaptics.heavyReset(hostView)
+                                        viewModel.resetGeometry()
+                                    }
+                                )
+                            }
+                            LabControlTab.FILTERS -> {
+                                val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
+                                    uiState.activeFilterId != "bypass_raw" ||
+                                    abs(uiState.params.pushProcess) > 0.01f
+                                Row(
+                                    Modifier.clip(FortnoxShapes.Pill).background(StudioTrough),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LiquidGlassIconButton(
+                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        contentDescription = "Предыдущий фильтр",
+                                        isActive = false,
+                                        testTag = "quick_prev_preset_button",
+                                        onClick = { viewModel.stepActivePreset(-1) }
+                                    )
+                                    LiquidGlassIconButton(
+                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = "Следующий фильтр",
+                                        isActive = false,
+                                        testTag = "quick_next_preset_button",
+                                        onClick = { viewModel.stepActivePreset(1) }
+                                    )
+                                }
+
+                                LiquidGlassIconButton(
+                                    icon = Icons.Rounded.BookmarkAdd,
+                                    contentDescription = stringResource(R.string.action_save_preset),
+                                    isActive = hasActiveFilter || !uiState.params.isIdentity,
+                                    testTag = "save_custom_preset_button",
+                                    onClick = {
+                                        FortnoxHaptics.shutterConfirm(hostView)
+                                        viewModel.quickSaveCurrentAsUserPreset(localContext)
+                                    }
+                                )
+                                LiquidGlassResetButton(
+                                    label = "Сброс",
+                                    isActive = hasActiveFilter,
+                                    compact = true,
+                                    testTag = "quick_reset_filter_button",
+                                    contentDescription = "Сбросить фильтр",
+                                    onClick = {
+                                        FortnoxHaptics.heavyReset(hostView)
+                                        presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
+                                    }
+                                )
+                            }
+                        }
+                        if (showAppliedEdits) {
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "Закрыть правки",
+                                isActive = false,
+                                onClick = onClose
+                            )
+                        } else if (uiState.activeTab != LabControlTab.GEOMETRY) {
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.MoreHoriz,
+                                contentDescription = stringResource(R.string.cd_studio_menu),
+                                isActive = uiState.archivedPresetIds.isNotEmpty(),
+                                accentColor = StudioAccent,
+                                testTag = "studio_menu_button",
+                                onClick = onOpenStudioMenu
+                            )
+                        }
                     }
                 }
             }
@@ -2690,7 +2700,7 @@ private fun LightControlSection(
                 ) {
                     LiquidGlassChip(
                         label = "Центр акцента",
-                        isSelected = uiState.isSpotlightPlacementActive,
+                        checked = uiState.isSpotlightPlacementActive,
                         icon = Icons.Rounded.MyLocation,
                         testTag = "spotlight_pick_center_button",
                         onClick = {
@@ -3935,7 +3945,7 @@ private fun GeometryControlSection(
                 HorizontalGlassStrip {
                     LiquidGlassChip(
                         label = stringResource(R.string.param_frame_gallery_bottom),
-                        isSelected = params.frameGalleryBottom,
+                        checked = params.frameGalleryBottom,
                         enabled = params.hasGalleryFrame,
                         testTag = "frame_gallery_bottom_toggle",
                         onClick = {

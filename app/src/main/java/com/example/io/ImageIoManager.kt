@@ -95,10 +95,11 @@ object ImageIoManager {
         context: Context,
         uri: Uri,
         maxDimension: Int,
-        logTagContext: String
+        logTagContext: String,
+        isRaw: Boolean = isRawMimeOrExtension(context, uri),
+        triedImageDecoder: Boolean = false
     ): DecodedPlate? {
         return try {
-            val isRaw = isRawMimeOrExtension(context, uri)
             val boundsOptions = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -153,8 +154,8 @@ object ImageIoManager {
             // Universal API 28+ ImageDecoder software fallback for HEIC/AVIF/modern containers
             // Note: ImageDecoder already applies EXIF orientation automatically.
             var decodedViaImageDecoder = false
-            if (decoded == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                decoded = decodeViaImageDecoder(context, uri, maxDimension)
+            if (decoded == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !triedImageDecoder) {
+                decoded = decodeViaImageDecoder(context, uri, maxDimension)?.bitmap
                 decodedViaImageDecoder = decoded != null
             }
 
@@ -187,11 +188,20 @@ object ImageIoManager {
     }
 
     suspend fun decodeFromUri(context: Context, uri: Uri): DecodedPlate? = withContext(Dispatchers.IO) {
+        val raw = isRawMimeOrExtension(context, uri)
+        // ImageDecoder reads oriented dimensions and decodes to preview size from one source.
+        // Keep the existing RAW/legacy decoder and full-resolution export path.
+        val useImageDecoder = !raw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        if (useImageDecoder) {
+            decodeViaImageDecoder(context, uri, MAX_PREVIEW_DIMENSION)?.let { return@withContext it }
+        }
         decodeScaledPlate(
             context = context,
             uri = uri,
             maxDimension = MAX_PREVIEW_DIMENSION,
-            logTagContext = "preview"
+            logTagContext = "preview",
+            isRaw = raw,
+            triedImageDecoder = useImageDecoder
         )
     }
 
@@ -213,24 +223,29 @@ object ImageIoManager {
         )?.bitmap
     }
 
-    private fun decodeViaImageDecoder(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+    private fun decodeViaImageDecoder(context: Context, uri: Uri, maxDim: Int): DecodedPlate? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return try {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            var originalWidth = 0
+            var originalHeight = 0
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.isMutableRequired = false
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
                 val w = info.size.width
                 val h = info.size.height
+                originalWidth = w
+                originalHeight = h
                 val maxSide = max(w, h)
                 if (maxSide > maxDim && maxDim > 0) {
                     val scale = maxDim.toFloat() / maxSide.toFloat()
                     decoder.setTargetSize(max(16, (w * scale).roundToInt()), max(16, (h * scale).roundToInt()))
                 }
             }
+            DecodedPlate(ensureSoftwareArgb8888(bitmap), originalWidth, originalHeight)
         } catch (t: Throwable) {
-            Log.w(TAG, "ImageDecoder fallback failed for URI: $uri", t)
+            Log.w(TAG, "ImageDecoder failed", t)
             null
         }
     }

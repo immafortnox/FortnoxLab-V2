@@ -3260,7 +3260,12 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun loadFromUri(context: Context, uri: Uri) {
+    fun loadFromUri(context: Context, uri: Uri) = loadPhoto(context.applicationContext, uri)
+
+    fun openRecentPlate(context: Context, item: RecentPlateItem) =
+        loadPhoto(context.applicationContext, item.sourceUriString?.let { Uri.parse(it) }, item)
+
+    private fun loadPhoto(context: Context, original: Uri?, recent: RecentPlateItem? = null) {
         loadImageJob?.cancel()
         loadImageJob = viewModelScope.launch {
             bannerDismissJob?.cancel()
@@ -3271,8 +3276,15 @@ class FortnoxViewModel : ViewModel() {
                 )
             }
             try {
-                val decoded = ImageIoManager.decodeFromUri(context, uri)
-                if (decoded != null) {
+                // Probe by decoding once. A newer selection cancels both the original and cache lookup.
+                val source = original?.let { uri ->
+                    ImageIoManager.decodeFromUri(context, uri)?.let { uri to it }
+                } ?: recent?.let { item ->
+                    val cached = withContext(Dispatchers.IO) { RecentPlatesStore.cachedUri(context, item) }
+                    cached?.let { uri -> ImageIoManager.decodeFromUri(context, uri)?.let { uri to it } }
+                }
+                if (source != null) {
+                    val (uri, decoded) = source
                     val label = uri.lastPathSegment
                         ?.substringAfterLast('/')
                         ?.substringAfterLast(':')
@@ -3296,29 +3308,19 @@ class FortnoxViewModel : ViewModel() {
                     }
                 } else {
                     _uiState.update { it.copy(isLoadingImage = false) }
-                    postTransientBanner("Не удалось открыть выбранный файл", 2200L)
+                    if (recent == null) {
+                        postTransientBanner("Не удалось открыть выбранный файл", 2200L)
+                    } else {
+                        postTransientBanner("Файл больше недоступен", 2000L)
+                        val refreshed = withContext(Dispatchers.IO) { RecentPlatesStore.loadRecent(context) }
+                        _uiState.update { it.copy(recentPlates = refreshed) }
+                    }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
                 _uiState.update { it.copy(isLoadingImage = false) }
                 postTransientBanner("Не удалось открыть выбранный файл", 2200L)
-            }
-        }
-    }
-
-    fun openRecentPlate(context: Context, item: RecentPlateItem) {
-        val appCtx = context.applicationContext
-        viewModelScope.launch {
-            val uri = withContext(Dispatchers.IO) {
-                RecentPlatesStore.resolveReadableUri(appCtx, item)
-            }
-            if (uri != null) {
-                loadFromUri(context, uri)
-            } else {
-                postTransientBanner("Файл больше недоступен", 2000L)
-                val refreshed = withContext(Dispatchers.IO) { RecentPlatesStore.loadRecent(appCtx) }
-                _uiState.update { it.copy(recentPlates = refreshed) }
             }
         }
     }

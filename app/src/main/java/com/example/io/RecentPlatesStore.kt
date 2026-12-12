@@ -193,20 +193,7 @@ object RecentPlatesStore {
         }
     }
 
-    /**
-     * Resolves the best readable Uri for a recent plate: tries original content Uri first
-     * (preserving full 4K/DNG resolution if still readable), otherwise falls back to cached snapshot.
-     */
-    fun resolveReadableUri(context: Context, item: RecentPlateItem): Uri? {
-        val original = item.sourceUriString?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        if (original != null) {
-            val readable = try {
-                context.contentResolver.openInputStream(original)?.use { true } ?: false
-            } catch (_: Throwable) {
-                false
-            }
-            if (readable) return original
-        }
+    fun cachedUri(context: Context, item: RecentPlateItem): Uri? {
         val cached = item.cachedPlatePath?.let { File(it) }?.takeIf { it.exists() } ?: return null
         return try {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cached)
@@ -223,15 +210,6 @@ object RecentPlatesStore {
         return Intent(Intent.ACTION_PICK).apply {
             setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
             putExtra(Intent.EXTRA_LOCAL_ONLY, false)
-        }
-    }
-
-    fun hasVisualGalleryApp(context: Context): Boolean {
-        return try {
-            val intent = createVisualGalleryIntent()
-            intent.resolveActivity(context.packageManager) != null
-        } catch (_: Throwable) {
-            false
         }
     }
 
