@@ -3,7 +3,6 @@ package com.example.ui
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -15,11 +14,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalIndication
@@ -642,7 +639,6 @@ internal fun LiquidGlassChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
-    showActiveDot: Boolean = true,
     icon: ImageVector? = null,
     iconRotation: Float = 0f,
     accentColor: Color = StatusActiveGreen,
@@ -651,8 +647,7 @@ internal fun LiquidGlassChip(
     enabled: Boolean = true,
     flat: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
-    primaryAction: Boolean = false,
-    isActiveMarker: Boolean = false
+    primaryAction: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val targetBg = when {
@@ -687,7 +682,6 @@ internal fun LiquidGlassChip(
         animationSpec = tween(durationMillis = 130),
         label = "chip_text"
     )
-    val dotVisible = isActive && (flat || !isSelected) && showActiveDot
     val chipShape = FortnoxShapes.Pill
 
     Row(
@@ -727,24 +721,6 @@ internal fun LiquidGlassChip(
                     .graphicsLayer { rotationZ = iconRotation }
             )
             Spacer(modifier = Modifier.width(6.dp))
-        } else if (showActiveDot && isActiveMarker) {
-            Box(Modifier.size(5.dp).background(if (dotVisible) accentColor else Color.Transparent, CircleShape))
-            Spacer(Modifier.width(6.dp))
-        } else {
-            AnimatedVisibility(
-                visible = dotVisible,
-                enter = fadeIn(tween(120)) + expandHorizontally(expandFrom = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring()),
-                exit = fadeOut(tween(90)) + shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = FortnoxMotion.sizeSpring())
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .background(accentColor, CircleShape)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-            }
         }
         Text(
             text = label,
@@ -754,22 +730,6 @@ internal fun LiquidGlassChip(
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
-        if (icon != null) {
-            AnimatedVisibility(
-                visible = dotVisible,
-                enter = fadeIn(tween(120)) + expandHorizontally(expandFrom = Alignment.End, animationSpec = FortnoxMotion.sizeSpring()),
-                exit = fadeOut(tween(90)) + shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = FortnoxMotion.sizeSpring())
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .background(accentColor, CircleShape)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1105,10 +1065,6 @@ internal fun LiquidGlassSegmentedRow(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (activeDots.getOrNull(idx) == true) {
-                                Box(Modifier.size(5.dp).background(StatusActiveGreen, CircleShape))
-                                Spacer(Modifier.width(4.dp))
-                            }
                             Text(
                                 text = label,
                                 style = labelStyle.copy(
@@ -1155,10 +1111,6 @@ internal fun LiquidGlassSegmentedRow(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (activeDots.getOrNull(idx) == true) {
-                                    Box(Modifier.size(5.dp).background(StatusActiveGreen, CircleShape))
-                                    Spacer(Modifier.width(4.dp))
-                                }
                                 Text(
                                     tabs[idx],
                                     style = labelStyle.copy(

@@ -2,6 +2,28 @@ package com.example.ui
 
 import android.view.View
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CenterFocusWeak
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.Lens
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.toggleable
+import com.example.LabControlTab
+import com.example.ui.theme.ControlSelectedCard
+import com.example.ui.theme.TextSecondary
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -10,11 +32,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.ui.theme.TextPrimary
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,7 +87,6 @@ fun EffectsStudioSection(
                     isActive = group.tools.any { params.isEffectActive(it) },
                     horizontalPadding = 8.dp,
                     flat = true,
-                    isActiveMarker = true,
                     testTag = "effect_group_${group.name.lowercase(Locale.US)}",
                     onClick = {
                         if (group != selectedGroup) {
@@ -100,7 +123,8 @@ private fun EffectInspectorSection(
     tool: EffectToolItem,
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
-    hostView: View
+    hostView: View,
+    showTitle: Boolean = true
 ) {
     val params = uiState.params
     val tagSuffix = tool.name.lowercase(Locale.US)
@@ -114,13 +138,14 @@ private fun EffectInspectorSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (tool in EffectGroup.GLOW.tools) GlowEffectSymbol(tool)
-            Text(
+            if (showTitle && tool in EffectGroup.GLOW.tools) GlowEffectSymbol(tool)
+            if (showTitle) Text(
                 text = tool.label,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary
             )
+            if (!showTitle) Box(Modifier.weight(1f))
             LiquidGlassResetButton(
                 label = "Сброс",
                 contentDescription = "Сбросить: ${tool.label}",
@@ -197,7 +222,6 @@ internal fun EffectVariantOptions(
             LiquidGlassChip(
                 label = label,
                 isSelected = index == selectedIndex,
-                isActiveMarker = true,
                 isActive = activeDots.getOrNull(index) == true,
                 testTag = "${tagPrefix}_subtab_$index",
                 onClick = {
@@ -205,6 +229,112 @@ internal fun EffectVariantOptions(
                     onSelect(index)
                 }
             )
+        }
+    }
+}
+
+
+@Composable
+internal fun AppliedEditsPanel(
+    uiState: FortnoxUiState,
+    viewModel: FortnoxViewModel,
+    hostView: View,
+    selectedEffect: EffectToolItem?,
+    onSelectEffect: (EffectToolItem) -> Unit,
+    onOpenTab: (LabControlTab) -> Unit
+) {
+    val params = uiState.params
+    val listState = rememberLazyListState()
+    if (selectedEffect != null) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.GroupGap)
+        ) {
+            when (selectedEffect) {
+                EffectToolItem.VINTAGE_OPTICS -> vintageOpticsItems(uiState, viewModel, hostView)
+                EffectToolItem.LAB_PRINT -> labPrintItems(uiState, viewModel, hostView)
+                else -> item(selectedEffect.name) {
+                    EffectInspectorSection(selectedEffect, uiState, viewModel, hostView, showTitle = false)
+                }
+            }
+        }
+        return
+    }
+
+    val tools = EffectToolItem.entries.filter { params.isEffectActive(it) || !params.isEffectEnabled(it) }
+    val editedTabs = buildList {
+        if (uiState.activeFilterId != "bypass_raw" || uiState.activePresetId != "bypass_raw" ||
+            params.pushProcess != 0f) add(LabControlTab.FILTERS)
+        if (params.hasPureLightTabAdjustments) add(LabControlTab.LIGHT)
+        if (params.hasPureColorTabAdjustments) add(LabControlTab.COLOR)
+        if (params.hasGeometryAdjustments) add(LabControlTab.GEOMETRY)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().testTag("applied_edits_list"),
+        contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
+    ) {
+        if (tools.isEmpty() && editedTabs.isEmpty()) {
+            item { Text("Правок пока нет", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
+        }
+        editedTabs.forEach { tab ->
+            item(tab.name) {
+                Text(
+                    text = tab.title,
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenTab(tab) }.padding(12.dp),
+                    color = TextPrimary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        tools.forEach { tool ->
+            item(tool.name) {
+                val enabled = params.isEffectEnabled(tool)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier.size(44.dp)
+                            .semantics {
+                                contentDescription = tool.label
+                                stateDescription = if (enabled) "Включён" else "Выключен"
+                            }
+                            .toggleable(value = enabled, role = Role.Switch) {
+                                FortnoxHaptics.apertureDetent(hostView)
+                                viewModel.toggleAppliedEffect(tool)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val icon = when (tool) {
+                            EffectToolItem.GLASS -> Icons.Rounded.WaterDrop
+                            EffectToolItem.PORCELAIN_GLOSS -> Icons.Rounded.Lens
+                            EffectToolItem.VINTAGE_OPTICS -> Icons.Rounded.CenterFocusWeak
+                            EffectToolItem.GRAIN -> Icons.Rounded.Grain
+                            EffectToolItem.VIGNETTE -> Icons.Rounded.Crop
+                            EffectToolItem.VHS_TAPE -> Icons.Rounded.Movie
+                            EffectToolItem.LAB_PRINT -> Icons.Rounded.Print
+                            EffectToolItem.LIGHT_LEAK -> Icons.Rounded.WbSunny
+                            EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST -> null
+                        }
+                        Box(
+                            Modifier.size(32.dp).background(
+                                if (enabled) ControlSelectedCard else Color.Transparent, CircleShape
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (icon == null) GlowEffectSymbol(tool)
+                            else Icon(icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Text(
+                        text = tool.label,
+                        modifier = Modifier.weight(1f).clickable { onSelectEffect(tool) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                }
+            }
         }
     }
 }

@@ -777,6 +777,197 @@ data class EditorialEffectsParams(
  *
  * Defaults represent a 100% clean, unedited original photograph (zero automatic effects).
  */
+private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
+    when (tool) {
+        EffectToolItem.GLASS -> copy(
+            frostedGlass = 0.0f,
+            editorial = editorial.copy(
+                frostedGlassPattern = 0,
+                frostedGlassScale = 0.0f,
+                frostedGlassAngle = 0.0f
+            ),
+            rainyGlassIntensity = 0.0f,
+            rainyGlassCenter = 0.48f,
+            rainyGlassGlow = 0.55f,
+            rainyGlassTone = 0,
+            liquidChromeIntensity = 0.0f,
+            liquidChromeScale = 0.50f,
+            liquidChromeMetal = 0.45f,
+            liquidChromeStyle = 0
+        )
+        EffectToolItem.HALATION -> copy(
+            halationThreshold = 0.56f,
+            halationRadius = 5.0f,
+            halationIntensity = 0.0f,
+            halationWarmth = 0.35f,
+            halationBackgroundGain = 0.50f,
+            halationSmoothness = 0.50f,
+            halationBlueCompensation = 0.35f,
+            halationColorMode = HalationColorMode.CLASSIC_RUBY,
+            editorial = editorial.copy(
+                auraHaloIntensity = 0.0f,
+                auraHaloRadius = 0.50f,
+                auraHaloSoftness = 0.55f,
+                auraHaloPalette = 0
+            ),
+            diagnosticMode = if (diagnosticMode == 1) 0 else diagnosticMode
+        )
+        EffectToolItem.BLOOM -> copy(
+            bloomThreshold = 0.54f,
+            bloomRadius = 5.6f,
+            bloomIntensity = 0.0f,
+            bloomDetails = 0.60f,
+            bloomSaveLights = 0.70f,
+            dreamMist = 0.0f,
+            bloomGlowMode = BloomGlowMode.PRO_MIST,
+            gelFloodIntensity = 0.0f,
+            gelFloodAngle = 0.0f,
+            gelFloodPalette = DualGelPalette.COBALT_RUBY,
+            editorial = editorial.copy(
+                gelFloodSoftness = 0.50f,
+                gelFloodBalance = 0.0f,
+                ortonSpillIntensity = 0.0f,
+                ortonSpillTone = 0.0f
+            ),
+            diagnosticMode = if (diagnosticMode == 2) 0 else diagnosticMode
+        )
+        EffectToolItem.PORCELAIN_GLOSS -> copy(
+            porcelainGloss = 0.0f,
+            porcelainTint = 0.0f,
+            hologramIntensity = 0.0f,
+            hologramSpectrum = 0.0f,
+            hologramReach = 0.0f,
+            hologramPalette = 0
+        )
+        EffectToolItem.STARBURST -> copy(
+            starburst = 0.0f,
+            starburstRays = 6,
+            starburstLength = 0.55f,
+            starburstAngle = 0.0f,
+            starburstThreshold = 0.74f,
+            starburstColorMode = StarburstColorMode.AUTO,
+            starDiffIntensity = 0.0f,
+            starDiffRays = 0.0f,
+            starDiffLength = 0.0f,
+            starDiffAngle = 0.0f,
+            starDiffThreshold = 0.0f,
+            editorial = editorial.copy(
+                starDiffShape = 0,
+                starDiffDispersion = 0.0f,
+                starDiffSoftness = 0.0f,
+                starDiffTone = 0
+            )
+        )
+        EffectToolItem.LIGHT_LEAK -> copy(
+            filmLeakIntensity = 0.0f,
+            filmLeakPalette = FilmLeakPalette.AMBER,
+            filmLeakAngle = 0.0f,
+            filmLeakSoftness = 0.0f
+        )
+        EffectToolItem.GRAIN -> copy(
+            grainAmount = 0.0f,
+            grainSize = 0.32f,
+            grainResolution = 0.65f,
+            grainShadows = 0.70f,
+            grainMidtones = 0.65f,
+            grainHighlights = 0.25f,
+            grainRoughness = 0.35f,
+            editorial = editorial.copy(grainChroma = 0.0f)
+        )
+        EffectToolItem.VINTAGE_OPTICS -> copy(
+            anamorphicStreak = 0.0f,
+            chromaticAberration = 0.0f,
+            shutterTrail = 0.0f,
+            lomoAstigmatism = 0.0f,
+            heliosSwirl = 0.0f,
+            stepPrintGhost = 0.0f,
+            verticalGlassStreak = 0.0f,
+            causticGlint = 0.0f,
+            silkNetIntensity = 0.0f,
+            silkNetGrid = 0.0f,
+            silkNetWarmth = 0.0f,
+            ccdFlashIntensity = 0.0f,
+            ccdVerticalSmear = 0.0f,
+            ccdFlashTone = 0.0f,
+            softFocusDiffusion = 0.0f,
+            editorial = editorial.copy(
+                spectralFringeIntensity = 0.0f,
+                spectralFringeAngle = 35.0f,
+                spectralFringeSpread = 0.45f,
+                vaselineVeil = 0.0f,
+                flashFalloff = 0.0f
+            ),
+            prismEdgeSmear = 0.0f,
+            prismEdgeAngle = 0.0f,
+            prismEdgeWidth = 0.42f,
+            fractalEcho = 0.0f,
+            fractalEchoSpread = 0.50f,
+            icmShutterBlur = 0.0f,
+            icmShutterAngle = 22.0f,
+            splitPrism = 0.0f,
+            splitPrismAngle = 22.0f,
+            haloPrism = 0.0f,
+            haloPrismCenter = 0.46f,
+            spectralPrism = 0.0f,
+            spectralPrismAngle = 35.0f,
+            dreamcorePrismIntensity = 0.0f,
+            dreamcorePrismAngle = 0.0f,
+            dreamcoreAuraIntensity = 0.0f,
+            dreamcoreAuraStyle = 0,
+            fisheyeOptics = FisheyeOpticsParams()
+        )
+        EffectToolItem.VHS_TAPE -> copy(
+            vhsChromaSmear = 0.0f,
+            vhsLumaSharpen = 0.0f,
+            vhsChromaNoise = 0.0f,
+            vhsLineJitter = 0.0f,
+            vhsTapeFloor = 0.0f,
+            vhsFloorTint = 0.0f
+        )
+        EffectToolItem.LAB_PRINT -> copy(
+            telecineTexture = 0.0f,
+            offsetPrintScreen = 0.0f,
+            edgeGlowIntensity = 0.0f,
+            edgeGlowStyle = 0,
+            verticalPrismFlare = 0.0f,
+            risographPrint = 0.0f,
+            risographPalette = RisographPalette.PINK_TEAL,
+            editorial = editorial.copy(
+                risoMisregistration = 0.0f,
+                retroPixelIntensity = 0.0f,
+                retroPixelScale = 0.45f,
+                retroPixelDither = 0.55f,
+                retroPixelPalette = 0,
+                crtIntensity = 0.0f,
+                crtPitch = 0.50f,
+                crtGlow = 0.50f,
+                crtStyle = 0,
+                y2kLcdIntensity = 0.0f,
+                y2kLcdScale = 0.48f,
+                y2kLcdGlare = 0.45f,
+                y2kLcdStyle = 0
+            ),
+            zineCopyPrint = 0.0f,
+            zineColorMode = ZineColorMode.CLASSIC_BLACK,
+            lithoPrint = 0.0f,
+            lithoToneMode = LithoToneMode.CYANOTYPE,
+            printScale = 0.50f,
+            printShiftContrast = 0.50f,
+            bleachBypass = 0.0f,
+            sabattierSolarize = 0.0f,
+            platinumPrint = 0.0f,
+            autochromeStarch = 0.0f,
+            collodionPlate = 0.0f,
+            dyeTransfer = 0.0f
+        )
+        EffectToolItem.VIGNETTE -> copy(
+            vignette = 0.0f,
+            vignetteSize = 0.55f,
+            vignetteAspectRatio = 0.0f,
+            vignetteFeather = 0.60f
+        )
+    }
+
 @Immutable
 data class FortnoxParams(
     // Primary Effect 1: Multi-Color Cinematic Halation (Film backing-plate scatter)
@@ -951,6 +1142,7 @@ data class FortnoxParams(
     val bypassHalation: Boolean = false,
     val bypassBloom: Boolean = false,
     val bypassVignette: Boolean = false,
+    val disabledEffects: Set<EffectToolItem> = emptySet(),
 
     // Filter Intensity & Basic Light, Tone, Atmosphere, Denoise & Color Grading
     val filterIntensity: Float = 1.0f,      // [0.00 .. 1.25] 1.0 = 100% calibrated filter strength
@@ -1524,6 +1716,18 @@ data class FortnoxParams(
     val activeAnalogPrintIntensity: Float
         get() = activeAnalogPrintStyle?.let { analogPrintIntensityFor(it) } ?: 0.0f
 
+    fun isEffectEnabled(tool: EffectToolItem): Boolean = tool !in disabledEffects && when (tool) {
+        EffectToolItem.HALATION -> !bypassHalation
+        EffectToolItem.BLOOM -> !bypassBloom
+        EffectToolItem.GRAIN -> !bypassGrain
+        EffectToolItem.VIGNETTE -> !bypassVignette
+        else -> true
+    }
+
+    fun forRendering(): FortnoxParams = if (disabledEffects.isEmpty()) this else
+        disabledEffects.fold(this) { params, tool -> params.withoutEffect(tool) }
+            .copy(disabledEffects = emptySet())
+
     fun isEffectActive(tool: EffectToolItem): Boolean = when (tool) {
         EffectToolItem.GLASS -> frostedGlass > 0.01f || rainyGlassIntensity > 0.01f || liquidChromeIntensity > 0.01f
         EffectToolItem.HALATION -> (halationIntensity > 0.01f || auraHaloIntensity > 0.01f) && !bypassHalation
@@ -1853,7 +2057,7 @@ data class FortnoxUiState(
         get() {
             if (bitmap == null) return false
             val hasActiveLut = customLut != null && params.customLutIntensity > 0.005f
-            val hasEdits = params.hasAnyEffectOrEdit ||
+            val hasEdits = params.disabledEffects.isNotEmpty() || params.hasAnyEffectOrEdit ||
                 hasActiveLut ||
                 activeFilterId != "bypass_raw" ||
                 activePresetId != "bypass_raw"
@@ -2312,7 +2516,7 @@ class FortnoxViewModel : ViewModel() {
         val accentPalette = listOf(0xFFFF9F0A, 0xFF00E5FF, 0xFFFF375F, 0xFF32D74B, 0xFFBF5AF2)
         val accentHex = accentPalette[existingCount % accentPalette.size]
 
-        val savedParams = currentState.params.copy(
+        val savedParams = currentState.params.forRendering().copy(
             isGeometryEditActive = false,
             isSplitEnabled = false,
             diagnosticMode = 0,
@@ -3501,6 +3705,19 @@ class FortnoxViewModel : ViewModel() {
     /**
      * Resets a single effect in the Effect Stack without touching any other active effects.
      */
+    fun toggleAppliedEffect(tool: EffectToolItem) {
+        updateOpticalParams {
+            val enable = !isEffectEnabled(tool)
+            copy(
+                disabledEffects = if (enable) disabledEffects - tool else disabledEffects + tool,
+                bypassHalation = bypassHalation && !(enable && tool == EffectToolItem.HALATION),
+                bypassBloom = bypassBloom && !(enable && tool == EffectToolItem.BLOOM),
+                bypassGrain = bypassGrain && !(enable && tool == EffectToolItem.GRAIN),
+                bypassVignette = bypassVignette && !(enable && tool == EffectToolItem.VIGNETTE)
+            )
+        }
+    }
+
     fun resetSingleEffect(tool: EffectToolItem) {
         val keys = when (tool) {
             EffectToolItem.GLASS -> arrayOf(
@@ -3567,195 +3784,7 @@ class FortnoxViewModel : ViewModel() {
             )
         }
         updateOpticalParams(continuousKey = null, *keys) {
-            when (tool) {
-                EffectToolItem.GLASS -> copy(
-                    frostedGlass = 0.0f,
-                    editorial = editorial.copy(
-                        frostedGlassPattern = 0,
-                        frostedGlassScale = 0.0f,
-                        frostedGlassAngle = 0.0f
-                    ),
-                    rainyGlassIntensity = 0.0f,
-                    rainyGlassCenter = 0.48f,
-                    rainyGlassGlow = 0.55f,
-                    rainyGlassTone = 0,
-                    liquidChromeIntensity = 0.0f,
-                    liquidChromeScale = 0.50f,
-                    liquidChromeMetal = 0.45f,
-                    liquidChromeStyle = 0
-                )
-                EffectToolItem.HALATION -> copy(
-                    halationThreshold = 0.56f,
-                    halationRadius = 5.0f,
-                    halationIntensity = 0.0f,
-                    halationWarmth = 0.35f,
-                    halationBackgroundGain = 0.50f,
-                    halationSmoothness = 0.50f,
-                    halationBlueCompensation = 0.35f,
-                    halationColorMode = HalationColorMode.CLASSIC_RUBY,
-                    editorial = editorial.copy(
-                        auraHaloIntensity = 0.0f,
-                        auraHaloRadius = 0.50f,
-                        auraHaloSoftness = 0.55f,
-                        auraHaloPalette = 0
-                    ),
-                    diagnosticMode = if (diagnosticMode == 1) 0 else diagnosticMode
-                )
-                EffectToolItem.BLOOM -> copy(
-                    bloomThreshold = 0.54f,
-                    bloomRadius = 5.6f,
-                    bloomIntensity = 0.0f,
-                    bloomDetails = 0.60f,
-                    bloomSaveLights = 0.70f,
-                    dreamMist = 0.0f,
-                    bloomGlowMode = BloomGlowMode.PRO_MIST,
-                    gelFloodIntensity = 0.0f,
-                    gelFloodAngle = 0.0f,
-                    gelFloodPalette = DualGelPalette.COBALT_RUBY,
-                    editorial = editorial.copy(
-                        gelFloodSoftness = 0.50f,
-                        gelFloodBalance = 0.0f,
-                        ortonSpillIntensity = 0.0f,
-                        ortonSpillTone = 0.0f
-                    ),
-                    diagnosticMode = if (diagnosticMode == 2) 0 else diagnosticMode
-                )
-                EffectToolItem.PORCELAIN_GLOSS -> copy(
-                    porcelainGloss = 0.0f,
-                    porcelainTint = 0.0f,
-                    hologramIntensity = 0.0f,
-                    hologramSpectrum = 0.0f,
-                    hologramReach = 0.0f,
-                    hologramPalette = 0
-                )
-                EffectToolItem.STARBURST -> copy(
-                    starburst = 0.0f,
-                    starburstRays = 6,
-                    starburstLength = 0.55f,
-                    starburstAngle = 0.0f,
-                    starburstThreshold = 0.74f,
-                    starburstColorMode = StarburstColorMode.AUTO,
-                    starDiffIntensity = 0.0f,
-                    starDiffRays = 0.0f,
-                    starDiffLength = 0.0f,
-                    starDiffAngle = 0.0f,
-                    starDiffThreshold = 0.0f,
-                    editorial = editorial.copy(
-                        starDiffShape = 0,
-                        starDiffDispersion = 0.0f,
-                        starDiffSoftness = 0.0f,
-                        starDiffTone = 0
-                    )
-                )
-                EffectToolItem.LIGHT_LEAK -> copy(
-                    filmLeakIntensity = 0.0f,
-                    filmLeakPalette = FilmLeakPalette.AMBER,
-                    filmLeakAngle = 0.0f,
-                    filmLeakSoftness = 0.0f
-                )
-                EffectToolItem.GRAIN -> copy(
-                    grainAmount = 0.0f,
-                    grainSize = 0.32f,
-                    grainResolution = 0.65f,
-                    grainShadows = 0.70f,
-                    grainMidtones = 0.65f,
-                    grainHighlights = 0.25f,
-                    grainRoughness = 0.35f,
-                    editorial = editorial.copy(grainChroma = 0.0f)
-                )
-                EffectToolItem.VINTAGE_OPTICS -> copy(
-                    anamorphicStreak = 0.0f,
-                    chromaticAberration = 0.0f,
-                    shutterTrail = 0.0f,
-                    lomoAstigmatism = 0.0f,
-                    heliosSwirl = 0.0f,
-                    stepPrintGhost = 0.0f,
-                    verticalGlassStreak = 0.0f,
-                    causticGlint = 0.0f,
-                    silkNetIntensity = 0.0f,
-                    silkNetGrid = 0.0f,
-                    silkNetWarmth = 0.0f,
-                    ccdFlashIntensity = 0.0f,
-                    ccdVerticalSmear = 0.0f,
-                    ccdFlashTone = 0.0f,
-                    softFocusDiffusion = 0.0f,
-                    editorial = editorial.copy(
-                        spectralFringeIntensity = 0.0f,
-                        spectralFringeAngle = 35.0f,
-                        spectralFringeSpread = 0.45f,
-                        vaselineVeil = 0.0f,
-                        flashFalloff = 0.0f
-                    ),
-                    prismEdgeSmear = 0.0f,
-                    prismEdgeAngle = 0.0f,
-                    prismEdgeWidth = 0.42f,
-                    fractalEcho = 0.0f,
-                    fractalEchoSpread = 0.50f,
-                    icmShutterBlur = 0.0f,
-                    icmShutterAngle = 22.0f,
-                    splitPrism = 0.0f,
-                    splitPrismAngle = 22.0f,
-                    haloPrism = 0.0f,
-                    haloPrismCenter = 0.46f,
-                    spectralPrism = 0.0f,
-                    spectralPrismAngle = 35.0f,
-                    dreamcorePrismIntensity = 0.0f,
-                    dreamcorePrismAngle = 0.0f,
-                    dreamcoreAuraIntensity = 0.0f,
-                    dreamcoreAuraStyle = 0,
-                    fisheyeOptics = FisheyeOpticsParams()
-                )
-                EffectToolItem.VHS_TAPE -> copy(
-                    vhsChromaSmear = 0.0f,
-                    vhsLumaSharpen = 0.0f,
-                    vhsChromaNoise = 0.0f,
-                    vhsLineJitter = 0.0f,
-                    vhsTapeFloor = 0.0f,
-                    vhsFloorTint = 0.0f
-                )
-                EffectToolItem.LAB_PRINT -> copy(
-                    telecineTexture = 0.0f,
-                    offsetPrintScreen = 0.0f,
-                    edgeGlowIntensity = 0.0f,
-                    edgeGlowStyle = 0,
-                    verticalPrismFlare = 0.0f,
-                    risographPrint = 0.0f,
-                    risographPalette = RisographPalette.PINK_TEAL,
-                    editorial = editorial.copy(
-                        risoMisregistration = 0.0f,
-                        retroPixelIntensity = 0.0f,
-                        retroPixelScale = 0.45f,
-                        retroPixelDither = 0.55f,
-                        retroPixelPalette = 0,
-                        crtIntensity = 0.0f,
-                        crtPitch = 0.50f,
-                        crtGlow = 0.50f,
-                        crtStyle = 0,
-                        y2kLcdIntensity = 0.0f,
-                        y2kLcdScale = 0.48f,
-                        y2kLcdGlare = 0.45f,
-                        y2kLcdStyle = 0
-                    ),
-                    zineCopyPrint = 0.0f,
-                    zineColorMode = ZineColorMode.CLASSIC_BLACK,
-                    lithoPrint = 0.0f,
-                    lithoToneMode = LithoToneMode.CYANOTYPE,
-                    printScale = 0.50f,
-                    printShiftContrast = 0.50f,
-                    bleachBypass = 0.0f,
-                    sabattierSolarize = 0.0f,
-                    platinumPrint = 0.0f,
-                    autochromeStarch = 0.0f,
-                    collodionPlate = 0.0f,
-                    dyeTransfer = 0.0f
-                )
-                EffectToolItem.VIGNETTE -> copy(
-                    vignette = 0.0f,
-                    vignetteSize = 0.55f,
-                    vignetteAspectRatio = 0.0f,
-                    vignetteFeather = 0.60f
-                )
-            }
+            withoutEffect(tool).copy(disabledEffects = disabledEffects - tool)
         }
         postTransientBanner("${tool.label} выключен", 1100L)
     }
@@ -4348,6 +4377,7 @@ class FortnoxViewModel : ViewModel() {
                     bypassHalation = false,
                     bypassBloom = false,
                     bypassVignette = false,
+                    disabledEffects = if (retainOverrides) cur.disabledEffects else emptySet(),
                     filterIntensity = nextIntensity,
                     halationThreshold = keepOrPreset("halationThreshold", cur.halationThreshold, p.halationThreshold),
                     halationRadius = keepOrPreset("halationRadius", cur.halationRadius, p.halationRadius),
@@ -5326,7 +5356,7 @@ class FortnoxViewModel : ViewModel() {
         bannerDismissJob?.cancel()
         _uiState.update { it.copy(isExportingLut = true, statusBannerMessage = null) }
 
-        val exportParams = currentState.params
+        val exportParams = currentState.params.forRendering()
         val exportCustomLut = currentState.customLut
         val title = (currentState.userRecipes + presets)
             .firstOrNull { it.id == currentState.activePresetId }
@@ -7888,6 +7918,7 @@ class FortnoxViewModel : ViewModel() {
                     "vignette", "vignetteSize", "vignetteAspectRatio", "vignetteFeather"
                 ) {
                     copy(
+                        disabledEffects = emptySet(),
                         halationThreshold = 0.56f,
                         halationRadius = 5.0f,
                         halationIntensity = 0.0f,
@@ -8095,7 +8126,7 @@ class FortnoxViewModel : ViewModel() {
      */
     fun resetAllParameters() {
         val cur = _uiState.value
-        val alreadyClean = !cur.params.hasAnyEffectOrEdit &&
+        val alreadyClean = cur.params.disabledEffects.isEmpty() && !cur.params.hasAnyEffectOrEdit &&
             !cur.params.hasLightAdjustments &&
             cur.customLut == null &&
             abs(cur.params.filterIntensity - 1.0f) <= 0.01f &&
@@ -8150,7 +8181,7 @@ class FortnoxViewModel : ViewModel() {
         ShaderBinaryCache.init(context)
         val exportPreset = currentState.exportQualityPreset
         val sourceUri = currentState.sourceUri
-        val exportParams = currentState.params
+        val exportParams = currentState.params.forRendering()
         val exportCustomLut = currentState.customLut
         val exportedFilterId = currentState.activeFilterId
         val exportedPresetId = currentState.activePresetId
