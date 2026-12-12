@@ -77,7 +77,7 @@ private fun LazyListScope.vintageOpticModeItems(
 }
 
 @Composable
-private fun VintageOpticModeSlider(
+internal fun VintageOpticModeSlider(
     mode: VintageOpticMode,
     params: FortnoxParams,
     viewModel: FortnoxViewModel,

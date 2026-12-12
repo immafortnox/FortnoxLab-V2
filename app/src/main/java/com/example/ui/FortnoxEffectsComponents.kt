@@ -1,6 +1,19 @@
 package com.example.ui
 
 import android.view.View
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import com.example.FortnoxParams
+import com.example.LensOpticsGroup
+import com.example.VintageOpticMode
+import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.FortnoxShapes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -9,7 +22,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Lens
@@ -51,10 +63,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.key
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
@@ -66,77 +75,101 @@ import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
 import java.util.Locale
 
-private enum class EffectGroup(val label: String, vararg val tools: EffectToolItem) {
-    BASIC("Базовые", EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS, EffectToolItem.LIGHT_LEAK),
-    VIGNETTE("Виньетка", EffectToolItem.VIGNETTE),
-    GRAIN("Зерно", EffectToolItem.GRAIN),
-    GLOW("Свечение", EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST),
-    OPTICS("Оптика", EffectToolItem.VINTAGE_OPTICS),
-    RETRO("Ретро", EffectToolItem.VHS_TAPE, EffectToolItem.LAB_PRINT)
+internal data class EffectEntry(val tool: EffectToolItem, val mode: VintageOpticMode? = null) {
+    val label get() = mode?.label ?: tool.label
+    val id get() = (mode?.name ?: tool.name).lowercase(Locale.US)
+
+    fun isActive(params: FortnoxParams) =
+        if (mode == null) params.isEffectActive(tool) else params.isVintageOpticActive(mode)
+}
+
+private val effectCatalog = buildList {
+    fun tools(vararg items: EffectToolItem) = items.map { EffectEntry(it) }
+    val lab = VintageOpticMode.unifiedPrintModes.map { EffectEntry(EffectToolItem.LAB_PRINT, it) }
+    val (glow, media) = lab.partition { it.mode == VintageOpticMode.EDGE_CORONA }
+    val (print, screen) = media.partition {
+        it.mode == VintageOpticMode.OFFSET_SCREEN || it.mode == VintageOpticMode.ZINE_COPY
+    }
+    add("Плёнка" to tools(EffectToolItem.GRAIN, EffectToolItem.VIGNETTE, EffectToolItem.LIGHT_LEAK))
+    add("Свечение" to tools(EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST) + glow)
+    add("Фактуры" to tools(EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
+    LensOpticsGroup.entries.forEach { group ->
+        add(group.label to VintageOpticMode.modesForLensGroup(group).map {
+            EffectEntry(EffectToolItem.VINTAGE_OPTICS, it)
+        })
+    }
+    add("Печать" to print)
+    add("Видео и экран" to tools(EffectToolItem.VHS_TAPE) + screen)
 }
 
 @Composable
-fun EffectsStudioSection(
+internal fun EffectsStudioSection(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View,
+    selected: EffectEntry?,
+    onSelect: (EffectEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val params = uiState.params
-    var selectedGroup by remember { mutableStateOf(EffectGroup.BASIC) }
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
-    ) {
-        GlassSegments(
-            EffectGroup.entries.map { it.label }, selectedGroup.ordinal,
-            stripTestTag = "effects_tools_strip",
-            leadingWidth = 16.dp + FortnoxGlassMetrics.ChipSpacing
-        ) { index, slot ->
-            val group = EffectGroup.entries[index]
-            LiquidGlassChip(
-                label = group.label,
-                isSelected = group == selectedGroup,
-                isActive = group.tools.any { params.isEffectActive(it) },
-                segment = true,
-                modifier = slot,
-                leadingContent = { tint ->
-                    when (group) {
-                        EffectGroup.BASIC -> Icon(
-                            Icons.Rounded.Tune, contentDescription = null,
-                            tint = tint, modifier = Modifier.size(16.dp)
-                        )
-                        EffectGroup.VIGNETTE -> EffectSymbol(EffectToolItem.VIGNETTE, tint)
-                        EffectGroup.GRAIN -> EffectSymbol(EffectToolItem.GRAIN, tint)
-                        EffectGroup.GLOW -> EffectSymbol(EffectToolItem.BLOOM, tint)
-                        EffectGroup.OPTICS -> EffectSymbol(EffectToolItem.VINTAGE_OPTICS, tint)
-                        EffectGroup.RETRO -> EffectSymbol(EffectToolItem.VHS_TAPE, tint)
-                    }
-                },
-                testTag = "effect_group_${group.name.lowercase(Locale.US)}",
-                onClick = {
-                    if (group != selectedGroup) {
-                        FortnoxHaptics.apertureDetent(hostView)
-                        selectedGroup = group
-                    }
-                }
-            )
+    val catalogState = rememberLazyGridState()
+    if (selected != null) {
+        Column(
+            modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
+        ) {
+            if (selected.mode != null) {
+                VintageOpticModeSlider(selected.mode, uiState.params, viewModel, hostView)
+            } else {
+                EffectInspectorSection(selected.tool, uiState, viewModel, hostView, showHeader = false)
+            }
         }
+        return
+    }
 
-        key(selectedGroup) {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.GroupGap)
-            ) {
-                selectedGroup.tools.forEach { tool ->
-                    when (tool) {
-                        EffectToolItem.VINTAGE_OPTICS -> vintageOpticsItems(uiState, viewModel, hostView)
-                        EffectToolItem.LAB_PRINT -> labPrintItems(uiState, viewModel, hostView)
-                        else -> item(key = tool.name) {
-                            EffectInspectorSection(tool, uiState, viewModel, hostView)
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(138.dp),
+        state = catalogState,
+        modifier = modifier.testTag("effects_catalog"),
+        contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        effectCatalog.forEachIndexed { index, (title, entries) ->
+            item(key = title, span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    title, Modifier.padding(top = if (index == 0) 0.dp else 10.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall, color = TextSecondary
+                )
+            }
+            items(entries, key = { it.id }) { entry ->
+                val enabled = uiState.params.isEffectEnabled(entry.tool)
+                val active = enabled && entry.isActive(uiState.params)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clip(FortnoxShapes.InnerTile)
+                        .background(if (active) ControlSelectedCard else ControlSubtle)
+                        .testTag("open_effect_${entry.id}")
+                        .semantics {
+                            stateDescription = when {
+                                !enabled -> "Отключено в правках"
+                                active -> "Применено"
+                                else -> "Не применено"
+                            }
                         }
-                    }
+                        .clickable(role = Role.Button) {
+                            FortnoxHaptics.apertureDetent(hostView)
+                            onSelect(entry)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (entry.mode == null) EffectSymbol(entry.tool, TextSecondary)
+                    Text(
+                        entry.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                        color = if (enabled) TextPrimary else TextMuted
+                    )
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = TextMuted)
                 }
             }
         }
@@ -185,7 +218,7 @@ private fun EffectInspectorSection(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
     hostView: View,
-    showTitle: Boolean = true
+    showHeader: Boolean = true
 ) {
     val params = uiState.params
     val tagSuffix = tool.name.lowercase(Locale.US)
@@ -193,12 +226,12 @@ private fun EffectInspectorSection(
         modifier = Modifier.fillMaxWidth().testTag("effect_inspector_$tagSuffix"),
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
-        EffectSectionHeader(
+        if (showHeader) EffectSectionHeader(
             label = tool.label,
             active = params.isEffectActive(tool),
             resetTag = "reset_single_effect_$tagSuffix",
             tool = tool,
-            showTitle = showTitle
+            showTitle = false
         ) {
             FortnoxHaptics.heavyReset(hostView)
             viewModel.resetSingleEffect(tool)
@@ -344,7 +377,7 @@ internal fun AppliedEditsPanel(
                 EffectToolItem.VINTAGE_OPTICS -> vintageOpticsItems(uiState, viewModel, hostView)
                 EffectToolItem.LAB_PRINT -> labPrintItems(uiState, viewModel, hostView)
                 else -> item(selectedEffect.name) {
-                    EffectInspectorSection(selectedEffect, uiState, viewModel, hostView, showTitle = false)
+                    EffectInspectorSection(selectedEffect, uiState, viewModel, hostView)
                 }
             }
         }

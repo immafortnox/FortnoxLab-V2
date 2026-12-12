@@ -367,6 +367,9 @@ fun FortnoxScreen(
     var showFilterSettings by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
     var showAppliedEdits by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
     var appliedEffectSettings by remember(uiState.plateLoadSequence) { mutableStateOf<EffectToolItem?>(null) }
+    var selectedEffect by remember(uiState.plateLoadSequence, uiState.activeTab, isPanelOpen, showAppliedEdits) {
+        mutableStateOf<EffectEntry?>(null)
+    }
     val presetListState = key(uiState.selectedPresetCategory, uiState.presetSearchQuery.trim()) {
         rememberLazyListState()
     }
@@ -411,6 +414,7 @@ fun FortnoxScreen(
             showGalleryDialog -> showGalleryDialog = false
             showArchiveSheet -> showArchiveSheet = false
             showStudioMenuSheet -> showStudioMenuSheet = false
+            selectedEffect != null -> selectedEffect = null
             showAppliedEdits && appliedEffectSettings != null -> appliedEffectSettings = null
             showAppliedEdits -> closeEditorPanel()
             isPanelOpen && uiState.activeTab == LabControlTab.FILTERS && showFilterSettings -> showFilterSettings = false
@@ -722,6 +726,8 @@ fun FortnoxScreen(
                 presetListState = presetListState,
                 showFilterSettings = showFilterSettings,
                 showAppliedEdits = showAppliedEdits,
+                selectedEffect = selectedEffect,
+                onSelectEffect = { selectedEffect = it },
                 appliedEffectSettings = appliedEffectSettings,
                 onSelectAppliedEffect = { appliedEffectSettings = it },
                 onOpenEditTab = { tab ->
@@ -1845,6 +1851,8 @@ private fun StudioFloatingLiquidSheet(
     presetListState: LazyListState,
     showFilterSettings: Boolean,
     showAppliedEdits: Boolean,
+    selectedEffect: EffectEntry?,
+    onSelectEffect: (EffectEntry?) -> Unit,
     appliedEffectSettings: EffectToolItem?,
     onSelectAppliedEffect: (EffectToolItem?) -> Unit,
     onOpenEditTab: (LabControlTab) -> Unit,
@@ -1984,7 +1992,14 @@ private fun StudioFloatingLiquidSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (showAppliedEdits && appliedEffectSettings != null) {
+                    if (selectedEffect != null) {
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "К списку эффектов",
+                            isActive = true,
+                            onClick = { onSelectEffect(null) }
+                        )
+                    } else if (showAppliedEdits && appliedEffectSettings != null) {
                         LiquidGlassIconButton(
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = "К списку правок",
@@ -1993,7 +2008,7 @@ private fun StudioFloatingLiquidSheet(
                         )
                     }
                     Text(
-                        text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else uiState.activeTab.title,
+                        text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
                         style = (if (compactSheet) {
                             MaterialTheme.typography.titleMedium
                         } else {
@@ -2054,16 +2069,24 @@ private fun StudioFloatingLiquidSheet(
                             )
                         }
                         LabControlTab.EFFECTS -> {
-                            val activeEffects = uiState.params.activeEffectsCount
                             LiquidGlassResetButton(
-                                label = "Сбросить все",
-                                isActive = activeEffects > 0,
-                                compact = false,
-                                testTag = "reset_active_tab_button",
-                                contentDescription = stringResource(R.string.cd_reset_tab),
+                                label = if (selectedEffect == null) "Сбросить все" else "Сброс",
+                                isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.activeEffectsCount > 0),
+                                compact = selectedEffect != null,
+                                testTag = when {
+                                    selectedEffect == null -> "reset_active_tab_button"
+                                    selectedEffect.mode != null -> "reset_optic_${selectedEffect.id}"
+                                    else -> "reset_single_effect_${selectedEffect.id}"
+                                },
+                                contentDescription = selectedEffect?.let { "Сбросить: ${it.label}" }
+                                    ?: stringResource(R.string.cd_reset_tab),
                                 onClick = {
                                     FortnoxHaptics.heavyReset(hostView)
-                                    viewModel.resetActiveTab()
+                                    when {
+                                        selectedEffect == null -> viewModel.resetActiveTab()
+                                        selectedEffect.mode != null -> viewModel.resetVintageOpticMode(selectedEffect.mode)
+                                        else -> viewModel.resetSingleEffect(selectedEffect.tool)
+                                    }
                                 }
                             )
                         }
@@ -2162,6 +2185,8 @@ private fun StudioFloatingLiquidSheet(
             key(tab) {
                 if (tab == LabControlTab.EFFECTS) {
                     EffectsStudioSection(
+                        selected = selectedEffect,
+                        onSelect = onSelectEffect,
                         uiState = uiState,
                         viewModel = viewModel,
                         hostView = hostView,

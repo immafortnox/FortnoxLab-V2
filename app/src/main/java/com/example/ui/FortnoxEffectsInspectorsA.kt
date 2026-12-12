@@ -369,6 +369,14 @@ internal fun HalationEffectInspector(
             }
         }
     }
+    EffectVariantOptions(
+        tabs = listOf("Эмульсия", "Аура"),
+        selectedIndex = halationSubTab,
+        tagPrefix = "halation_fx",
+        hostView = hostView,
+        activeDots = listOf(halationActive, auraActive),
+        onSelect = { halationSubTab = it }
+    )
     key(halationSubTab) {
         val tab = halationSubTab
         Column(
@@ -382,14 +390,6 @@ internal fun HalationEffectInspector(
             }
         }
     }
-    EffectVariantOptions(
-        tabs = listOf("Эмульсия", "Аура"),
-        selectedIndex = halationSubTab,
-        tagPrefix = "halation_fx",
-        hostView = hostView,
-        activeDots = listOf(halationActive, auraActive),
-        onSelect = { halationSubTab = it }
-    )
 }
 
 @Composable
@@ -631,6 +631,14 @@ internal fun BloomEffectInspector(
             }
         }
     }
+    EffectVariantOptions(
+        tabs = listOf("Основа", "Дымка", "Гель"),
+        selectedIndex = bloomSubTab,
+        tagPrefix = "bloom_fx",
+        hostView = hostView,
+        activeDots = listOf(baseActive, mistActive, gelActive),
+        onSelect = { bloomSubTab = it }
+    )
     key(bloomSubTab) {
         val tab = bloomSubTab
         Column(
@@ -785,14 +793,6 @@ internal fun BloomEffectInspector(
             }
         }
     }
-    EffectVariantOptions(
-        tabs = listOf("Основа", "Дымка", "Гель"),
-        selectedIndex = bloomSubTab,
-        tagPrefix = "bloom_fx",
-        hostView = hostView,
-        activeDots = listOf(baseActive, mistActive, gelActive),
-        onSelect = { bloomSubTab = it }
-    )
     HorizontalGlassStrip {
         LiquidGlassChip(
             label = "Карта",
@@ -1169,6 +1169,14 @@ internal fun StarburstEffectInspector(
             }
         }
     }
+    EffectVariantOptions(
+        tabs = listOf("Классика", "Дифракция"),
+        selectedIndex = starburstSubTab,
+        tagPrefix = "starburst_mode",
+        hostView = hostView,
+        activeDots = listOf(classicActive, diffActive),
+        onSelect = { starburstSubTab = it }
+    )
     key(starburstSubTab) {
         val tab = starburstSubTab
         Column(
@@ -1182,14 +1190,6 @@ internal fun StarburstEffectInspector(
             }
         }
     }
-    EffectVariantOptions(
-        tabs = listOf("Классика", "Дифракция"),
-        selectedIndex = starburstSubTab,
-        tagPrefix = "starburst_mode",
-        hostView = hostView,
-        activeDots = listOf(classicActive, diffActive),
-        onSelect = { starburstSubTab = it }
-    )
 }
 
 @Composable
