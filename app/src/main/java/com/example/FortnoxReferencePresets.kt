@@ -685,5 +685,122 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
             grainRoughness = 0.50f,
             editorial = EditorialEffectsParams(flashFalloff = 0.17f)
         )
+    ),
+    FilmPreset(
+        id = "cinnabar_basin",
+        name = "Киноварь",
+        subtitle = "Бирюзовая пустыня",
+        filterSubtitle = "Янтарное небо, холодная зелень и следы проявки",
+        stockCode = "CNBR",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFEB6521,
+        params = FortnoxParams(
+            spectralProfile = 120,
+            filmRollOff = 0.18f,
+            highlights = -0.09f,
+            grainAmount = 0.18f,
+            grainSize = 0.32f,
+            grainRoughness = 0.46f,
+            editorial = EditorialEffectsParams(
+                emulsionTraces = 0.82f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "sorbet_cloud",
+        name = "Щербет",
+        subtitle = "Коралловый свет",
+        filterSubtitle = "Лиловая дымка и тёплые красные акценты",
+        stockCode = "SRBT",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFF69195,
+        params = FortnoxParams(
+            spectralProfile = 121,
+            filmRollOff = 0.18f,
+            highlights = -0.09f,
+            dreamMist = 0.55f,
+            bloomRadius = 7.2f,
+            gelFloodPalette = DualGelPalette.PASTEL_CLOUD,
+            gelFloodAngle = 47.0f,
+            gelFloodIntensity = 0.30f,
+            grainAmount = 0.12f,
+            editorial = EditorialEffectsParams(
+                mistScatter = 0.86f,
+                gelOffset = 0.12f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "frost_rim",
+        name = "Ледяная вуаль",
+        subtitle = "Холодный высокий ключ",
+        filterSubtitle = "Ледяной свет и алое рассеяние по контуру",
+        stockCode = "FRIM",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFABDFED,
+        params = FortnoxParams(
+            spectralProfile = 122,
+            filmRollOff = 0.18f,
+            highlights = -0.09f,
+            dreamMist = 0.36f,
+            halationIntensity = 0.36f,
+            halationRadius = 6.2f,
+            halationThreshold = 0.62f,
+            gelFloodPalette = DualGelPalette.ICE_CRIMSON,
+            gelFloodAngle = 24.0f,
+            gelFloodIntensity = 0.32f,
+            editorial = EditorialEffectsParams(
+                mistScatter = 0.88f,
+                gelFloodSoftness = 0.32f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "ember_stage",
+        name = "Медная сцена",
+        subtitle = "Низкий ключ",
+        filterSubtitle = "Медные полутона и хвойные тени",
+        stockCode = "EMST",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFB74011,
+        params = FortnoxParams(
+            spectralProfile = 123,
+            filmRollOff = 0.18f,
+            highlights = -0.09f,
+            gelFloodPalette = DualGelPalette.EMERALD_TERRACOTTA,
+            gelFloodIntensity = 0.39f,
+            gelFloodAngle = 108.0f,
+            grainAmount = 0.15f,
+            editorial = EditorialEffectsParams(
+                gelOffset = -0.18f,
+                gelFloodSoftness = 0.64f
+            )
+        )
+    ),
+    FilmPreset(
+        id = "gold_filigree",
+        name = "Филигрань",
+        subtitle = "Ювелирный свет",
+        filterSubtitle = "Золотые лучи на бликах и сливочные белые",
+        stockCode = "FLGR",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFDAB270,
+        params = FortnoxParams(
+            spectralProfile = 124,
+            filmRollOff = 0.18f,
+            highlights = -0.09f,
+            dreamMist = 0.21f,
+            starDiffIntensity = 0.68f,
+            starDiffLength = -0.19f,
+            starDiffAngle = 12.0f,
+            starDiffThreshold = 0.09f,
+            grainAmount = 0.10f,
+            editorial = EditorialEffectsParams(
+                mistScatter = 0.92f,
+                starDiffTone = 3,
+                starDiffDispersion = -0.60f,
+                pointIsolation = 0.90f
+            )
+        )
     )
 )

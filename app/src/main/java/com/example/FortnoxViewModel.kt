@@ -737,6 +737,8 @@ enum class Y2kLcdStyle(
 data class EditorialEffectsParams(
     val gelFloodSoftness: Float = 0.50f,       // [0.00 .. 1.00] Gel edge feathering / watercolor blend softness (0.50 = classic)
     val gelFloodBalance: Float = 0.0f,         // [-1.00 .. +1.00] Shadow-to-highlight gel wrap balance (0.0 = balanced)
+    val mistScatter: Float = 0.0f,
+    val gelOffset: Float = 0.0f,
     val auraHaloIntensity: Float = 0.0f,       // [0.00 .. 1.00] Bi-color ethereal silhouette Aura Halo intensity (0.0 = Off)
     val auraHaloRadius: Float = 0.50f,         // [0.00 .. 1.00] Aura halo outward bloom radius
     val auraHaloSoftness: Float = 0.55f,       // [0.00 .. 1.00] Aura halo edge diffusion softness
@@ -746,6 +748,7 @@ data class EditorialEffectsParams(
     val spectralFringeSpread: Float = 0.45f,   // [0.00 .. 1.00] Spectral fringe band width & softness
     val vaselineVeil: Float = 0.0f,            // [0.00 .. 1.00] Editorial Vaseline highlight glow wrap veil (0.0 = Off)
     val grainChroma: Float = 0.0f,             // [0.00 .. 1.00] High-ISO 3200/6400 independent RGB film chroma grain (0.0 = Off)
+    val emulsionTraces: Float = 0.0f,
     val ortonSpillIntensity: Float = 0.0f,     // [0.00 .. 1.00] Silhouette-preserving Chromatic Orton Spill bloom (0.0 = Off)
     val ortonSpillTone: Float = 0.0f,          // [0.00 .. 1.00] 0.0 = Gold Orton, 0.5 = Acid Lime, 1.0 = Neon Rose
     val risoMisregistration: Float = 0.0f,     // [0.00 .. 1.00] Risograph ink-plate offset & fibrous paper tooth (0.0 = Off)
@@ -753,6 +756,7 @@ data class EditorialEffectsParams(
     val starDiffShape: Int = 0,                // 0 = legacy 4/6 via starDiffRays, 1 = 2-ray streak, 2 = 8-ray f/16, 3 = Airy Ring
     val starDiffDispersion: Float = 0.0f,      // [-0.72 .. +0.28] Offset around 0.72 default chromatic dispersion
     val starDiffSoftness: Float = 0.0f,        // [0.00 .. 1.00] Ray width / silky beam softness (0.0 = crisp legacy needle)
+    val pointIsolation: Float = 0.0f,
     val starDiffTone: Int = 0,                 // 0 = Spectrum, 1 = Silver, 2 = Blue Streak, 3 = Amber Silk
     val frostedGlassPattern: Int = 0,          // 0 = Sandblast (legacy), 1 = Fluted, 2 = Glass Block, 3 = Frost Crystal
     val frostedGlassScale: Float = 0.0f,       // [-0.45 .. +0.55] Scale offset around 0.50 default for textured glass
@@ -826,6 +830,8 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
             editorial = editorial.copy(
                 gelFloodSoftness = 0.50f,
                 gelFloodBalance = 0.0f,
+                mistScatter = 0.0f,
+                gelOffset = 0.0f,
                 ortonSpillIntensity = 0.0f,
                 ortonSpillTone = 0.0f
             ),
@@ -855,6 +861,7 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
                 starDiffShape = 0,
                 starDiffDispersion = 0.0f,
                 starDiffSoftness = 0.0f,
+                pointIsolation = 0.0f,
                 starDiffTone = 0
             )
         )
@@ -872,7 +879,7 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
             grainMidtones = 0.65f,
             grainHighlights = 0.25f,
             grainRoughness = 0.35f,
-            editorial = editorial.copy(grainChroma = 0.0f)
+            editorial = editorial.copy(grainChroma = 0.0f, emulsionTraces = 0.0f)
         )
         EffectToolItem.VINTAGE_OPTICS -> copy(
             anamorphicStreak = 0.0f,
@@ -1369,6 +1376,8 @@ data class FortnoxParams(
     val customLutIntensity: Float get() = editorial.customLutIntensity
     val gelFloodSoftness: Float get() = editorial.gelFloodSoftness
     val gelFloodBalance: Float get() = editorial.gelFloodBalance
+    val mistScatter: Float get() = editorial.mistScatter
+    val gelOffset: Float get() = editorial.gelOffset
     val auraHaloIntensity: Float get() = editorial.auraHaloIntensity
     val auraHaloRadius: Float get() = editorial.auraHaloRadius
     val auraHaloSoftness: Float get() = editorial.auraHaloSoftness
@@ -1378,6 +1387,7 @@ data class FortnoxParams(
     val spectralFringeSpread: Float get() = editorial.spectralFringeSpread
     val vaselineVeil: Float get() = editorial.vaselineVeil
     val grainChroma: Float get() = editorial.grainChroma
+    val emulsionTraces: Float get() = editorial.emulsionTraces
     val ortonSpillIntensity: Float get() = editorial.ortonSpillIntensity
     val ortonSpillTone: Float get() = editorial.ortonSpillTone
     val risoMisregistration: Float get() = editorial.risoMisregistration
@@ -1385,6 +1395,7 @@ data class FortnoxParams(
     val starDiffShape: Int get() = editorial.starDiffShape
     val starDiffDispersion: Float get() = editorial.starDiffDispersion
     val starDiffSoftness: Float get() = editorial.starDiffSoftness
+    val pointIsolation: Float get() = editorial.pointIsolation
     val starDiffTone: Int get() = editorial.starDiffTone
     val frostedGlassPattern: Int get() = editorial.frostedGlassPattern
     val frostedGlassScale: Float get() = editorial.frostedGlassScale
@@ -1409,7 +1420,7 @@ data class FortnoxParams(
         get() = (bloomIntensity > 0.01f || dreamMist > 0.01f || gelFloodIntensity > 0.01f || ortonSpillIntensity > 0.01f) && !bypassBloom
 
     val hasLensFxActive: Boolean
-        get() = (grainAmount > 0.01f && !bypassGrain) ||
+        get() = ((grainAmount > 0.01f || emulsionTraces > 0.001f) && !bypassGrain) ||
             sharpness > 0.01f ||
             chromaticAberration > 0.01f ||
             spectralFringeIntensity > 0.01f ||
@@ -1615,7 +1626,7 @@ data class FortnoxParams(
         if (anamorphicStreak > 0.002f || starburst > 0.002f) {
             return true
         }
-        if (!bypassGrain && grainAmount > 0.001f) {
+        if (!bypassGrain && (grainAmount > 0.001f || emulsionTraces > 0.001f)) {
             return true
         }
         if (!bypassVignette && abs(vignette) > 0.002f) {
@@ -1735,7 +1746,7 @@ data class FortnoxParams(
         EffectToolItem.PORCELAIN_GLOSS -> porcelainGloss > 0.01f || hologramIntensity > 0.01f
         EffectToolItem.STARBURST -> starburst > 0.01f || starDiffIntensity > 0.01f
         EffectToolItem.LIGHT_LEAK -> filmLeakIntensity > 0.01f
-        EffectToolItem.GRAIN -> grainAmount > 0.01f && !bypassGrain
+        EffectToolItem.GRAIN -> (grainAmount > 0.01f || emulsionTraces > 0.001f) && !bypassGrain
         EffectToolItem.VINTAGE_OPTICS -> VintageOpticMode.lensModes.any { isVintageOpticActive(it) }
         EffectToolItem.VHS_TAPE -> vhsChromaSmear > 0.01f || vhsLumaSharpen > 0.01f ||
             vhsChromaNoise > 0.01f || vhsLineJitter > 0.01f || vhsTapeFloor > 0.01f
@@ -1762,7 +1773,7 @@ data class FortnoxParams(
                 else -> "${starburstRays}X"
             }
             EffectToolItem.LIGHT_LEAK -> "${(filmLeakIntensity * 100).roundToInt()}%"
-            EffectToolItem.GRAIN -> "${(grainAmount * 100).roundToInt()}%"
+            EffectToolItem.GRAIN -> "${(maxOf(grainAmount, emulsionTraces) * 100).roundToInt()}%"
             EffectToolItem.VINTAGE_OPTICS -> {
                 val count = VintageOpticMode.lensModes.count { isVintageOpticActive(it) }
                 if (count > 1) "$count" else VintageOpticMode.lensModes.firstOrNull { isVintageOpticActive(it) }?.let { vintageOpticBadgeText(it) } ?: ""
@@ -2708,6 +2719,8 @@ class FortnoxViewModel : ViewModel() {
                     put("gelFloodPalette", p.gelFloodPalette.name)
                     put("gelFloodSoftness", p.gelFloodSoftness.toDouble())
                     put("gelFloodBalance", p.gelFloodBalance.toDouble())
+                    put("mistScatter", p.mistScatter.toDouble())
+                    put("gelOffset", p.gelOffset.toDouble())
                     put("auraHaloIntensity", p.auraHaloIntensity.toDouble())
                     put("auraHaloRadius", p.auraHaloRadius.toDouble())
                     put("auraHaloSoftness", p.auraHaloSoftness.toDouble())
@@ -2717,6 +2730,7 @@ class FortnoxViewModel : ViewModel() {
                     put("spectralFringeSpread", p.spectralFringeSpread.toDouble())
                     put("vaselineVeil", p.vaselineVeil.toDouble())
                     put("grainChroma", p.grainChroma.toDouble())
+                    put("emulsionTraces", p.emulsionTraces.toDouble())
                     put("ortonSpillIntensity", p.ortonSpillIntensity.toDouble())
                     put("ortonSpillTone", p.ortonSpillTone.toDouble())
                     put("risoMisregistration", p.risoMisregistration.toDouble())
@@ -2724,6 +2738,7 @@ class FortnoxViewModel : ViewModel() {
                     put("starDiffShape", p.starDiffShape)
                     put("starDiffDispersion", p.starDiffDispersion.toDouble())
                     put("starDiffSoftness", p.starDiffSoftness.toDouble())
+                    put("pointIsolation", p.pointIsolation.toDouble())
                     put("starDiffTone", p.starDiffTone)
                     put("frostedGlassPattern", p.frostedGlassPattern)
                     put("frostedGlassScale", p.frostedGlassScale.toDouble())
@@ -2989,6 +3004,8 @@ class FortnoxViewModel : ViewModel() {
                     editorial = EditorialEffectsParams(
                         gelFloodSoftness = o.optDouble("gelFloodSoftness", 0.50).toFloat(),
                         gelFloodBalance = o.optDouble("gelFloodBalance", 0.0).toFloat(),
+                        mistScatter = o.optDouble("mistScatter", 0.0).toFloat(),
+                        gelOffset = o.optDouble("gelOffset", 0.0).toFloat(),
                         auraHaloIntensity = o.optDouble("auraHaloIntensity", 0.0).toFloat(),
                         auraHaloRadius = o.optDouble("auraHaloRadius", 0.50).toFloat(),
                         auraHaloSoftness = o.optDouble("auraHaloSoftness", 0.55).toFloat(),
@@ -2998,6 +3015,7 @@ class FortnoxViewModel : ViewModel() {
                         spectralFringeSpread = o.optDouble("spectralFringeSpread", 0.45).toFloat(),
                         vaselineVeil = o.optDouble("vaselineVeil", 0.0).toFloat(),
                         grainChroma = o.optDouble("grainChroma", 0.0).toFloat(),
+                        emulsionTraces = o.optDouble("emulsionTraces", 0.0).toFloat(),
                         ortonSpillIntensity = o.optDouble("ortonSpillIntensity", 0.0).toFloat(),
                         ortonSpillTone = o.optDouble("ortonSpillTone", 0.0).toFloat(),
                         risoMisregistration = o.optDouble("risoMisregistration", 0.0).toFloat(),
@@ -3005,6 +3023,7 @@ class FortnoxViewModel : ViewModel() {
                         starDiffShape = o.optInt("starDiffShape", 0).coerceIn(0, 3),
                         starDiffDispersion = o.optDouble("starDiffDispersion", 0.0).toFloat(),
                         starDiffSoftness = o.optDouble("starDiffSoftness", 0.0).toFloat(),
+                        pointIsolation = o.optDouble("pointIsolation", 0.0).toFloat(),
                         starDiffTone = o.optInt("starDiffTone", 0).coerceIn(0, 3),
                         frostedGlassPattern = o.optInt("frostedGlassPattern", 0).coerceIn(0, 3),
                         frostedGlassScale = o.optDouble("frostedGlassScale", 0.0).toFloat(),
@@ -3735,7 +3754,7 @@ class FortnoxViewModel : ViewModel() {
             EffectToolItem.BLOOM -> arrayOf(
                 "bloomThreshold", "bloomRadius", "bloomIntensity", "bloomDetails", "bloomSaveLights",
                 "dreamMist", "bloomGlowMode", "gelFloodIntensity", "gelFloodAngle", "gelFloodPalette",
-                "gelFloodSoftness", "gelFloodBalance", "ortonSpillIntensity", "ortonSpillTone"
+                "gelFloodSoftness", "gelFloodBalance", "mistScatter", "gelOffset", "ortonSpillIntensity", "ortonSpillTone"
             )
             EffectToolItem.PORCELAIN_GLOSS -> arrayOf(
                 "porcelainGloss", "porcelainTint",
@@ -3745,14 +3764,14 @@ class FortnoxViewModel : ViewModel() {
                 "starburst", "starburstRays", "starburstLength",
                 "starburstAngle", "starburstThreshold", "starburstColorMode",
                 "starDiffIntensity", "starDiffRays", "starDiffLength", "starDiffAngle", "starDiffThreshold",
-                "starDiffShape", "starDiffDispersion", "starDiffSoftness", "starDiffTone"
+                "starDiffShape", "starDiffDispersion", "starDiffSoftness", "pointIsolation", "starDiffTone"
             )
             EffectToolItem.LIGHT_LEAK -> arrayOf(
                 "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness"
             )
             EffectToolItem.GRAIN -> arrayOf(
                 "grainAmount", "grainSize", "grainResolution",
-                "grainShadows", "grainMidtones", "grainHighlights", "grainRoughness", "grainChroma"
+                "grainShadows", "grainMidtones", "grainHighlights", "grainRoughness", "grainChroma", "emulsionTraces"
             )
             EffectToolItem.VINTAGE_OPTICS -> arrayOf(
                 "anamorphicStreak", "chromaticAberration", "shutterTrail", "lomoAstigmatism", "heliosSwirl",
@@ -4010,6 +4029,9 @@ class FortnoxViewModel : ViewModel() {
                 val nextSpectralFringe = stripPresetOptic("spectralFringeIntensity", cur.spectralFringeIntensity, p.spectralFringeIntensity)
                 val nextVaselineVeil = stripPresetOptic("vaselineVeil", cur.vaselineVeil, p.vaselineVeil)
                 val nextGrainChroma = stripPresetOptic("grainChroma", cur.grainChroma, p.grainChroma)
+                val nextEmulsionTraces = if ("emulsionTraces" in currentState.overriddenParams) {
+                    cur.emulsionTraces
+                } else if (p.emulsionTraces > 0f) 0f else cur.emulsionTraces
                 val nextOrtonSpill = stripPresetOptic("ortonSpillIntensity", cur.ortonSpillIntensity, p.ortonSpillIntensity)
                 val nextRisoMisregistration = stripPresetOptic("risoMisregistration", cur.risoMisregistration, p.risoMisregistration)
                 val nextFlashFalloff = stripPresetOptic("flashFalloff", cur.flashFalloff, p.flashFalloff)
@@ -4085,6 +4107,9 @@ class FortnoxViewModel : ViewModel() {
                                 spectralFringeIntensity = nextSpectralFringe,
                                 vaselineVeil = nextVaselineVeil,
                                 grainChroma = nextGrainChroma,
+                                emulsionTraces = nextEmulsionTraces,
+                                mistScatter = if (nextMist <= 0.001f && "mistScatter" !in currentState.overriddenParams) 0f else cur.mistScatter,
+                                gelOffset = if (nextGelFlood <= 0.001f && "gelOffset" !in currentState.overriddenParams) 0f else cur.gelOffset,
                                 ortonSpillIntensity = nextOrtonSpill,
                                 risoMisregistration = nextRisoMisregistration,
                                 flashFalloff = nextFlashFalloff,
@@ -4095,6 +4120,7 @@ class FortnoxViewModel : ViewModel() {
                                 starDiffTone = if (nextStarDiffIntensity <= 0.001f && "starDiffTone" !in currentState.overriddenParams) 0 else cur.starDiffTone,
                                 starDiffDispersion = if (nextStarDiffIntensity <= 0.001f && "starDiffDispersion" !in currentState.overriddenParams) 0.0f else cur.starDiffDispersion,
                                 starDiffSoftness = if (nextStarDiffIntensity <= 0.001f && "starDiffSoftness" !in currentState.overriddenParams) 0.0f else cur.starDiffSoftness,
+                                pointIsolation = if (nextStarDiffIntensity <= 0.001f && "pointIsolation" !in currentState.overriddenParams) 0.0f else cur.pointIsolation,
                                 frostedGlassPattern = if (nextFrostedGlass <= 0.001f && "frostedGlassPattern" !in currentState.overriddenParams) 0 else cur.frostedGlassPattern,
                                 frostedGlassScale = if (nextFrostedGlass <= 0.001f && "frostedGlassScale" !in currentState.overriddenParams) 0.0f else cur.frostedGlassScale,
                                 frostedGlassAngle = if (nextFrostedGlass <= 0.001f && "frostedGlassAngle" !in currentState.overriddenParams) 0.0f else cur.frostedGlassAngle
@@ -4402,6 +4428,8 @@ class FortnoxViewModel : ViewModel() {
                     editorial = EditorialEffectsParams(
                         gelFloodSoftness = keepOrPreset("gelFloodSoftness", cur.gelFloodSoftness, p.gelFloodSoftness),
                         gelFloodBalance = keepOrPreset("gelFloodBalance", cur.gelFloodBalance, p.gelFloodBalance),
+                        mistScatter = keepOrPreset("mistScatter", cur.mistScatter, p.mistScatter),
+                        gelOffset = keepOrPreset("gelOffset", cur.gelOffset, p.gelOffset),
                         auraHaloIntensity = keepOrPreset("auraHaloIntensity", cur.auraHaloIntensity, (p.auraHaloIntensity * effectScale).coerceIn(0.0f, 1.00f)),
                         auraHaloRadius = keepOrPreset("auraHaloRadius", cur.auraHaloRadius, p.auraHaloRadius),
                         auraHaloSoftness = keepOrPreset("auraHaloSoftness", cur.auraHaloSoftness, p.auraHaloSoftness),
@@ -4411,6 +4439,7 @@ class FortnoxViewModel : ViewModel() {
                         spectralFringeSpread = keepOrPreset("spectralFringeSpread", cur.spectralFringeSpread, p.spectralFringeSpread),
                         vaselineVeil = keepOrPreset("vaselineVeil", cur.vaselineVeil, (p.vaselineVeil * effectScale).coerceIn(0.0f, 1.00f)),
                         grainChroma = keepOrPreset("grainChroma", cur.grainChroma, (p.grainChroma * effectScale).coerceIn(0.0f, 1.00f)),
+                        emulsionTraces = keepOrPreset("emulsionTraces", cur.emulsionTraces, (p.emulsionTraces * effectScale).coerceIn(0.0f, 1.00f)),
                         ortonSpillIntensity = keepOrPreset("ortonSpillIntensity", cur.ortonSpillIntensity, (p.ortonSpillIntensity * effectScale).coerceIn(0.0f, 1.00f)),
                         ortonSpillTone = keepOrPreset("ortonSpillTone", cur.ortonSpillTone, p.ortonSpillTone),
                         risoMisregistration = keepOrPreset("risoMisregistration", cur.risoMisregistration, (p.risoMisregistration * effectScale).coerceIn(0.0f, 1.00f)),
@@ -4418,6 +4447,7 @@ class FortnoxViewModel : ViewModel() {
                         starDiffShape = keepOrPreset("starDiffShape", cur.starDiffShape, p.starDiffShape),
                         starDiffDispersion = keepOrPreset("starDiffDispersion", cur.starDiffDispersion, p.starDiffDispersion),
                         starDiffSoftness = keepOrPreset("starDiffSoftness", cur.starDiffSoftness, p.starDiffSoftness),
+                        pointIsolation = keepOrPreset("pointIsolation", cur.pointIsolation, p.pointIsolation),
                         starDiffTone = keepOrPreset("starDiffTone", cur.starDiffTone, p.starDiffTone),
                         frostedGlassPattern = keepOrPreset("frostedGlassPattern", cur.frostedGlassPattern, p.frostedGlassPattern),
                         frostedGlassScale = keepOrPreset("frostedGlassScale", cur.frostedGlassScale, p.frostedGlassScale),
@@ -4690,6 +4720,8 @@ class FortnoxViewModel : ViewModel() {
                     editorial = EditorialEffectsParams(
                         gelFloodSoftness = if ("gelFloodSoftness" in overridden) cur.gelFloodSoftness else p.gelFloodSoftness,
                         gelFloodBalance = if ("gelFloodBalance" in overridden) cur.gelFloodBalance else p.gelFloodBalance,
+                        mistScatter = if ("mistScatter" in overridden) cur.mistScatter else p.mistScatter,
+                        gelOffset = if ("gelOffset" in overridden) cur.gelOffset else p.gelOffset,
                         auraHaloIntensity = if ("auraHaloIntensity" in overridden) cur.auraHaloIntensity else (p.auraHaloIntensity * effectScale).coerceIn(0.0f, 1.00f),
                         auraHaloRadius = if ("auraHaloRadius" in overridden) cur.auraHaloRadius else p.auraHaloRadius,
                         auraHaloSoftness = if ("auraHaloSoftness" in overridden) cur.auraHaloSoftness else p.auraHaloSoftness,
@@ -4699,6 +4731,7 @@ class FortnoxViewModel : ViewModel() {
                         spectralFringeSpread = if ("spectralFringeSpread" in overridden) cur.spectralFringeSpread else p.spectralFringeSpread,
                         vaselineVeil = if ("vaselineVeil" in overridden) cur.vaselineVeil else (p.vaselineVeil * effectScale).coerceIn(0.0f, 1.00f),
                         grainChroma = if ("grainChroma" in overridden) cur.grainChroma else (p.grainChroma * effectScale).coerceIn(0.0f, 1.00f),
+                        emulsionTraces = if ("emulsionTraces" in overridden) cur.emulsionTraces else (p.emulsionTraces * effectScale).coerceIn(0.0f, 1.00f),
                         ortonSpillIntensity = if ("ortonSpillIntensity" in overridden) cur.ortonSpillIntensity else (p.ortonSpillIntensity * effectScale).coerceIn(0.0f, 1.00f),
                         ortonSpillTone = if ("ortonSpillTone" in overridden) cur.ortonSpillTone else p.ortonSpillTone,
                         risoMisregistration = if ("risoMisregistration" in overridden) cur.risoMisregistration else (p.risoMisregistration * effectScale).coerceIn(0.0f, 1.00f),
@@ -4706,6 +4739,7 @@ class FortnoxViewModel : ViewModel() {
                         starDiffShape = if ("starDiffShape" in overridden) cur.starDiffShape else p.starDiffShape,
                         starDiffDispersion = if ("starDiffDispersion" in overridden) cur.starDiffDispersion else p.starDiffDispersion,
                         starDiffSoftness = if ("starDiffSoftness" in overridden) cur.starDiffSoftness else p.starDiffSoftness,
+                        pointIsolation = if ("pointIsolation" in overridden) cur.pointIsolation else p.pointIsolation,
                         starDiffTone = if ("starDiffTone" in overridden) cur.starDiffTone else p.starDiffTone,
                         frostedGlassPattern = if ("frostedGlassPattern" in overridden) cur.frostedGlassPattern else p.frostedGlassPattern,
                         frostedGlassScale = if ("frostedGlassScale" in overridden) cur.frostedGlassScale else p.frostedGlassScale,
@@ -5579,12 +5613,36 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
+    fun updateMistScatter(value: Float) {
+        val autoEnable = _uiState.value.params.dreamMist < 0.01f && value > 0.01f
+        val keys = if (autoEnable) arrayOf("mistScatter", "dreamMist") else arrayOf("mistScatter")
+        updateOpticalParams("mistScatter", *keys) {
+            copy(
+                editorial = editorial.copy(mistScatter = value.coerceIn(0f, 1f)),
+                dreamMist = if (autoEnable) 0.42f else dreamMist,
+                bypassBloom = false
+            )
+        }
+    }
+
     fun updateGelFloodBalance(value: Float) {
         val autoEnable = _uiState.value.params.gelFloodIntensity < 0.03f
         val keys = if (autoEnable) arrayOf("gelFloodBalance", "gelFloodIntensity") else arrayOf("gelFloodBalance")
         updateOpticalParams("gelFloodBalance", *keys) {
             copy(
                 editorial = editorial.copy(gelFloodBalance = value.coerceIn(-1.0f, 1.0f)),
+                gelFloodIntensity = if (gelFloodIntensity < 0.03f) 0.45f else gelFloodIntensity,
+                bypassBloom = false
+            )
+        }
+    }
+
+    fun updateGelOffset(value: Float) {
+        val autoEnable = _uiState.value.params.gelFloodIntensity < 0.03f
+        val keys = if (autoEnable) arrayOf("gelOffset", "gelFloodIntensity") else arrayOf("gelOffset")
+        updateOpticalParams("gelOffset", *keys) {
+            copy(
+                editorial = editorial.copy(gelOffset = value.coerceIn(-1.0f, 1.0f)),
                 gelFloodIntensity = if (gelFloodIntensity < 0.03f) 0.45f else gelFloodIntensity,
                 bypassBloom = false
             )
@@ -5702,6 +5760,12 @@ class FortnoxViewModel : ViewModel() {
                 editorial = editorial.copy(vaselineVeil = v),
                 softFocusDiffusion = if (softFocusDiffusion < 0.03f && v > 0.03f) 0.28f else softFocusDiffusion
             )
+        }
+    }
+
+    fun updateEmulsionTraces(value: Float) {
+        updateOpticalParams("emulsionTraces", "emulsionTraces") {
+            copy(editorial = editorial.copy(emulsionTraces = value.coerceIn(0f, 1f)), bypassGrain = false)
         }
     }
 
@@ -6680,6 +6744,18 @@ class FortnoxViewModel : ViewModel() {
             copy(
                 starDiffIntensity = if (autoEnable) 0.64f else starDiffIntensity,
                 editorial = editorial.copy(starDiffSoftness = clamped)
+            )
+        }
+    }
+
+    fun updatePointIsolation(value: Float) {
+        val clamped = value.coerceIn(0.0f, 1.0f)
+        val autoEnable = _uiState.value.params.starDiffIntensity < 0.01f && clamped > 0.01f
+        val keys = if (autoEnable) arrayOf("pointIsolation", "starDiffIntensity") else arrayOf("pointIsolation")
+        updateOpticalParams("pointIsolation", *keys) {
+            copy(
+                starDiffIntensity = if (autoEnable) 0.64f else starDiffIntensity,
+                editorial = editorial.copy(pointIsolation = clamped)
             )
         }
     }
@@ -7883,9 +7959,9 @@ class FortnoxViewModel : ViewModel() {
                     "auraHaloIntensity", "auraHaloRadius", "auraHaloSoftness", "auraHaloPalette",
                     "bloomThreshold", "bloomRadius", "bloomIntensity", "bloomDetails", "bloomSaveLights",
                     "dreamMist", "bloomGlowMode", "gelFloodIntensity", "gelFloodAngle", "gelFloodPalette",
-                    "gelFloodSoftness", "gelFloodBalance", "ortonSpillIntensity", "ortonSpillTone",
+                    "gelFloodSoftness", "gelFloodBalance", "mistScatter", "gelOffset", "ortonSpillIntensity", "ortonSpillTone",
                     "grainAmount", "grainSize", "grainResolution",
-                    "grainShadows", "grainMidtones", "grainHighlights", "grainRoughness", "grainChroma",
+                    "grainShadows", "grainMidtones", "grainHighlights", "grainRoughness", "grainChroma", "emulsionTraces",
                     "chromaticAberration", "spectralFringeIntensity", "spectralFringeAngle", "spectralFringeSpread",
                     "anamorphicStreak",
                     "telecineTexture", "offsetPrintScreen", "edgeGlowIntensity", "edgeGlowStyle",
@@ -7904,7 +7980,7 @@ class FortnoxViewModel : ViewModel() {
                     "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness",
                     "dreamcorePrismIntensity", "dreamcorePrismAngle", "dreamcoreAuraIntensity", "dreamcoreAuraStyle",
                     "starDiffIntensity", "starDiffRays", "starDiffLength", "starDiffAngle", "starDiffThreshold",
-                    "starDiffShape", "starDiffDispersion", "starDiffSoftness", "starDiffTone",
+                    "starDiffShape", "starDiffDispersion", "starDiffSoftness", "pointIsolation", "starDiffTone",
                     "risographPrint", "risographPalette", "zineCopyPrint", "zineColorMode",
                     "lithoPrint", "lithoToneMode", "printScale", "printShiftContrast",
                     "retroPixelIntensity", "retroPixelScale", "retroPixelDither", "retroPixelPalette",

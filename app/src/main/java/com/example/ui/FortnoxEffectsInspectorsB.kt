@@ -179,6 +179,17 @@ internal fun GrainEffectInspector(
             onValueChange = viewModel::updateGrainChroma
         )
         StudioParameterSlider(
+            label = stringResource(R.string.param_emulsion_traces),
+            value = params.emulsionTraces,
+            defaultValue = 0.0f,
+            valueRange = 0.00f..1.00f,
+            formattedValue = "${(params.emulsionTraces * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_emulsion_traces",
+            hostView = hostView,
+            onValueChange = viewModel::updateEmulsionTraces
+        )
+        StudioParameterSlider(
             label = stringResource(R.string.param_grain_shadows),
             value = params.grainShadows,
             defaultValue = 0.70f,

@@ -195,4 +195,8 @@
     <string name="archive_manage_title">Управление пресетами</string>
     <string name="archive_hidden_count">Скрыто: %1$d</string>
     <string name="archive_visible_count">В каталоге: %1$d из %2$d</string>
+    <string name="param_emulsion_traces">Крапинки и потёки</string>
+    <string name="param_gel_offset">Смещение зон</string>
+    <string name="param_mist_scatter">Рассеяние света</string>
+    <string name="param_point_isolation">Отбор точечных бликов</string>
 </resources>

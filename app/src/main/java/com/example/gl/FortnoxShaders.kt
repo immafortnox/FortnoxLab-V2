@@ -605,6 +605,7 @@ object FortnoxShaders {
         uniform float uGrainMidtones;
         uniform float uGrainHighlights;
         uniform float uGrainRoughness;
+        uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
         uniform vec2 uResolution;
         uniform vec2 uFrameResolution;
@@ -1166,6 +1167,86 @@ object FortnoxShaders {
     """
 
     private const val COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE = """
+        // Dye density follows the incoming colour and exposure, never a horizon or face coordinate.
+        vec3 lightPrint(vec3 c, int profile) {
+            float y = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+            float red = smoothstep(0.015, 0.30, c.r - c.g);
+            float blue = smoothstep(0.005, 0.18, c.b - c.r);
+            float paper = smoothstep(0.78, 1.0, y);
+            vec3 dye;
+            if (profile == 120) {
+                // Separate sky blues from leaf greens even when they have the same brightness.
+                float leaf = smoothstep(0.0, 0.13, c.g - c.b) * (1.0 - red);
+                float heat = smoothstep(0.32, 0.68, y + 0.39 * blue + 0.18 * red - 0.45 * leaf);
+                vec3 cold = mix(vec3(0.027,0.022,0.104), vec3(0.015,0.91,0.84), y * (1.6 - 0.6*y));
+                vec3 hot = mix(vec3(0.49,0.022,0.078), vec3(1.0,0.83,0.025), y*y);
+                hot.r += 0.30 * y * (1.0-y);
+                dye = mix(cold, hot, heat);
+                dye = mix(dye, vec3(1.0,0.93,0.55), paper);
+                return mix(c, dye, 0.94);
+            } else if (profile == 121) {
+                vec3 cloud = mix(vec3(0.19,0.085,0.31), vec3(0.73,0.90,0.98), y);
+                vec3 coral = mix(vec3(0.83,0.075,0.045), vec3(1.0,0.83,0.33), y*y);
+                dye = mix(cloud, coral, red);
+                dye = mix(c, dye, 0.46 * smoothstep(0.01,0.28,y));
+            } else if (profile == 122) {
+                float frost = y + 0.70*y*(1.0-y);
+                vec3 ice = vec3(frost*0.84, frost*0.98, sqrt(frost)*1.01);
+                vec3 ruby = vec3(sqrt(y), y*y*0.52, y*0.48);
+                dye = mix(c, mix(ice, ruby, smoothstep(0.21,0.55,c.r-c.g)), 0.79*smoothstep(0.01,0.22,y));
+            } else if (profile == 123) {
+                vec3 pine = vec3(0.035,0.36,0.33)*y;
+                vec3 ember = mix(vec3(0.46,0.078,0.009), vec3(1.0,0.55,0.14), y*y);
+                dye = mix(c, mix(pine,ember,smoothstep(0.07,0.61,y+0.14*red-0.10*blue)),0.80);
+            } else {
+                float mid = smoothstep(0.11,0.52,y)*(1.0-smoothstep(0.70,0.97,y));
+                vec3 gold = vec3(1.0,0.73,0.36);
+                dye = mix(c, gold, mid * (0.14 + red * 0.31));
+                dye += vec3(-0.044,0.058,0.036)*smoothstep(0.0,0.18,y)*(1.0-smoothstep(0.21,0.54,y));
+                dye = mix(dye, vec3(y)*vec3(1.0,0.988,0.953), smoothstep(0.61,0.96,y)*0.68);
+            }
+            return mix(dye, c, paper);
+        }
+
+        // A sharp edge has at least one equally bright neighbour. Test both axes of the ray.
+        float printSignal(vec2 uv) {
+            vec3 c = texture(uBaseTexture, uprightToTightSourceUv(uv)).rgb;
+            return mix(dot(c, vec3(0.2126,0.7152,0.0722)), max(c.r,max(c.g,c.b)), 0.46);
+        }
+
+        float pointGate(vec2 uv, vec2 flank, vec2 along, float signal) {
+            float floorDelta = mix(0.005, 0.095, uPrintOptics.w);
+            float surround = max(printSignal(uv + flank), printSignal(uv - flank));
+            if (surround >= signal - floorDelta) return 0.0;
+            surround = max(surround, max(printSignal(uv + along), printSignal(uv - along)));
+            if (surround >= signal - floorDelta) return 0.0;
+            // Reject narrow lines crossing the sample axes diagonally.
+            vec2 diagonal = (flank + along) * 0.7071;
+            vec2 other = (flank - along) * 0.7071;
+            surround = max(surround, max(printSignal(uv + diagonal), printSignal(uv - diagonal)));
+            surround = max(surround, max(printSignal(uv + other), printSignal(uv - other)));
+            return smoothstep(floorDelta,floorDelta+0.15,signal-surround);
+        }
+
+        // Frame-space dye precipitate and narrow intermittent developer runs.
+        vec3 wetEmulsion(vec3 c, vec2 uv, vec2 resolution, float amount) {
+            vec2 p = uv * resolution / max(resolution.x,resolution.y);
+            vec2 grid = p * 116.0;
+            vec2 cell = floor(grid);
+            float seed = hash12(cell + 28.3);
+            vec2 offset = vec2(hash12(cell + 9.7), hash12(cell + 72.5));
+            float r = length(fract(grid) - (0.18 + 0.64*offset));
+            float dotMask = smoothstep(0.69,0.91,seed) * (1.0-smoothstep(0.025,0.155,r));
+            vec3 pigment = mix(vec3(0.88,0.025,0.14),vec3(1.0,0.92,0.48),step(0.51,offset.x));
+            float x = p.x*23.0 + 0.16*sin(11.0*p.y) + 0.024*sin(51.0*p.y);
+            float phase = hash12(vec2(floor(x),17.9));
+            float trail = (1.0-smoothstep(0.003,0.047,abs(fract(x)-0.5))) *
+                smoothstep(0.55,0.99,sin(p.y*14.0+phase*41.0))*smoothstep(0.39,0.85,phase);
+            float y = dot(c,vec3(0.2126,0.7152,0.0722));
+            float weight = amount*smoothstep(0.035,0.21,y)*(1.0-smoothstep(0.78,0.97,y));
+            return mix(mix(c,pigment,dotMask*weight),vec3(1.0,0.76,0.34),trail*weight*0.48);
+        }
+
         // Hue-selective dye response. Match the target's luminance to the source before mixing.
         vec3 referenceDye(vec3 color, vec3 target, float amount) {
             const vec3 luma = vec3(.2126, .7152, .0722);
@@ -3251,7 +3332,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 110 && uSpectralProfile <= 119) {
+            if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
+                graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 110 && uSpectralProfile <= 119) {
                 graded = referenceRegrade(graded, uSpectralProfile);
             } else if (uSpectralProfile >= 97 && uSpectralProfile <= 109) {
                 graded = vividPrintColor(graded, uSpectralProfile);
@@ -5692,6 +5775,7 @@ object FortnoxShaders {
 
             float effMist = uDreamMist;
             if (effMist > 0.001) {
+                vec3 dryDetail = graded;
                 float mistLuma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
                 // Protect deep shadows from foggy veil while diffusing midtones and highlights
                 float shadowCleanMist = smoothstep(0.05, 0.28, mistLuma);
@@ -5705,6 +5789,13 @@ object FortnoxShaders {
                     vec3 ortonScreen = 1.0 - (1.0 - graded) * (1.0 - clamp(mistColor * (effMist * 0.62), vec3(0.0), vec3(0.80)));
                     graded = mix(graded, ortonScreen, clamp(effMist * 0.52, 0.0, 0.85));
                 }
+                if (uPrintOptics.z > 0.001) {
+                    // Scatter light from the existing optical pyramid without filtering the base.
+                    vec3 light = max(vec3(0.0), mix(bloomWide, bloomCombined, 0.36) * mistTint);
+                    vec3 veil = 1.0 - exp(-light * (1.65 * effMist));
+                    vec3 diffused = dryDetail + (1.0 - dryDetail) * veil * mistHeadroom * 0.56;
+                    graded = mix(graded, diffused, uPrintOptics.z);
+                }
             }
 
             // 3b. 3D Relief & Atmospheric Dual/Tri-Zone Studio Gel Flood 2.0 («Световой гель» — 8 Cinema + 6 Editorial 3-Zone Palettes + Softness/Balance)
@@ -5716,7 +5807,7 @@ object FortnoxShaders {
                 vec2 gelDir = vec2(-sin(gelRad), cos(gelRad));
                 vec2 orthoDir = vec2(gelDir.y, -gelDir.x);
                 vec2 relCenter = uprightUv - vec2(0.5);
-                float axisProj = dot(relCenter, gelDir);
+                float axisProj = dot(relCenter, gelDir) - uPrintOptics.y * 0.60;
                 float crossWave = sin(dot(relCenter, orthoDir) * 4.2) * mix(0.03, 0.09, gelSoft);
 
                 // At default gelSoft=0.50: spreadLo=0.22, spreadHi=0.44 (100% identical to original math!)
@@ -6435,12 +6526,17 @@ object FortnoxShaders {
                                 float mP = max(sP.r, max(sP.g, sP.b));
                                 float sigP = mix(lP, mP, 0.46);
                                 if (sigP > sdThresh - 0.085) {
-                                    float fP = 0.5 * dot(
-                                        texture(uBaseTexture, uprightToTightSourceUv(posFrameUv + flankOff)).rgb +
-                                        texture(uBaseTexture, uprightToTightSourceUv(posFrameUv - flankOff)).rgb,
-                                        vec3(0.2126, 0.7152, 0.0722)
-                                    );
-                                    float isoP = max(smoothstep(0.02, 0.18, sigP - fP * 0.88), smoothstep(0.94, 0.992, sigP) * 0.68);
+                                    float isoP;
+                                    if (uPrintOptics.w > 0.001) {
+                                        isoP = pointGate(posFrameUv, ortho * frameNormTexel * 6.0, dir * frameNormTexel * 6.0, sigP);
+                                    } else {
+                                        float fP = 0.5 * dot(
+                                            texture(uBaseTexture, uprightToTightSourceUv(posFrameUv + flankOff)).rgb +
+                                            texture(uBaseTexture, uprightToTightSourceUv(posFrameUv - flankOff)).rgb,
+                                            vec3(0.2126, 0.7152, 0.0722)
+                                        );
+                                        isoP = max(smoothstep(0.02, 0.18, sigP - fP * 0.88), smoothstep(0.94, 0.992, sigP) * 0.68);
+                                    }
                                     float gateP = smoothstep(sdThresh - 0.085, min(0.995, sdThresh + 0.04), sigP) * isoP;
                                     vec3 srcTintP = mix(sP / max(mP, 1e-4), vec3(1.0), (sdTone >= 2) ? 0.76 : 0.52);
                                     diffAccum += srcTintP * rayColorMod * (gateP * falloff);
@@ -6461,12 +6557,17 @@ object FortnoxShaders {
                                 float mN = max(sN.r, max(sN.g, sN.b));
                                 float sigN = mix(lN, mN, 0.46);
                                 if (sigN > sdThresh - 0.085) {
-                                    float fN = 0.5 * dot(
-                                        texture(uBaseTexture, uprightToTightSourceUv(negFrameUv + flankOff)).rgb +
-                                        texture(uBaseTexture, uprightToTightSourceUv(negFrameUv - flankOff)).rgb,
-                                        vec3(0.2126, 0.7152, 0.0722)
-                                    );
-                                    float isoN = max(smoothstep(0.02, 0.18, sigN - fN * 0.88), smoothstep(0.94, 0.992, sigN) * 0.68);
+                                    float isoN;
+                                    if (uPrintOptics.w > 0.001) {
+                                        isoN = pointGate(negFrameUv, ortho * frameNormTexel * 6.0, dir * frameNormTexel * 6.0, sigN);
+                                    } else {
+                                        float fN = 0.5 * dot(
+                                            texture(uBaseTexture, uprightToTightSourceUv(negFrameUv + flankOff)).rgb +
+                                            texture(uBaseTexture, uprightToTightSourceUv(negFrameUv - flankOff)).rgb,
+                                            vec3(0.2126, 0.7152, 0.0722)
+                                        );
+                                        isoN = max(smoothstep(0.02, 0.18, sigN - fN * 0.88), smoothstep(0.94, 0.992, sigN) * 0.68);
+                                    }
                                     float gateN = smoothstep(sdThresh - 0.085, min(0.995, sdThresh + 0.04), sigN) * isoN;
                                     vec3 srcTintN = mix(sN / max(mN, 1e-4), vec3(1.0), (sdTone >= 2) ? 0.76 : 0.52);
                                     diffAccum += srcTintN * rayColorMod * (gateN * falloff);
@@ -8101,6 +8202,10 @@ object FortnoxShaders {
                 vec3 lutCoord = lutNorm * lutScale + vec3(lutOffset);
                 vec3 lutRgb = texture(uCustomLut3D, lutCoord).rgb;
                 combined = mix(combined, clamp(lutRgb, vec3(0.0), vec3(1.0)), clamp(uCustomLutIntensity, 0.0, 1.0));
+            }
+
+            if (uPrintOptics.x > 0.001) {
+                combined = wetEmulsion(combined, uprightUv, effFrameRes, uPrintOptics.x);
             }
 
             // 5. Organic Silver-Halide Emulsion Film Grain (Decoupled Size vs. Sharpness & Natural Tonal Roll-Off)

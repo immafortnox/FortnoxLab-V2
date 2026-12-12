@@ -879,6 +879,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uGrainShadows = GLES30.glGetUniformLocation(prog, "uGrainShadows")
         val uGrainMidtones = GLES30.glGetUniformLocation(prog, "uGrainMidtones")
         val uGrainHighlights = GLES30.glGetUniformLocation(prog, "uGrainHighlights")
+        val uPrintOptics = GLES30.glGetUniformLocation(prog, "uPrintOptics")
         val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
         val uSeed = GLES30.glGetUniformLocation(prog, "uSeed")
         val uResolution = GLES30.glGetUniformLocation(prog, "uResolution")
@@ -2993,6 +2994,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(compU.uGrainShadows, params.grainShadows)
         GLES30.glUniform1f(compU.uGrainMidtones, params.grainMidtones)
         GLES30.glUniform1f(compU.uGrainHighlights, params.grainHighlights)
+        GLES30.glUniform4f(
+            compU.uPrintOptics,
+            if (params.bypassGrain) 0f else params.emulsionTraces,
+            params.gelOffset, params.mistScatter, params.pointIsolation
+        )
         GLES30.glUniform1f(compU.uGrainRoughness, params.grainRoughness)
         GLES30.glUniform1f(compU.uSeed, params.grainSeed)
             if (!hasModuleFallbackOverride) {

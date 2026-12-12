@@ -720,6 +720,17 @@ internal fun BloomEffectInspector(
                     onValueChange = viewModel::updateDreamMist
                 )
                 StudioParameterSlider(
+                    label = stringResource(R.string.param_mist_scatter),
+                    value = params.mistScatter,
+                    defaultValue = 0.0f,
+                    valueRange = 0.00f..1.00f,
+                    formattedValue = "${(params.mistScatter * 100).roundToInt()}%",
+                    accentColor = StudioAccent,
+                    testTag = "slider_mist_scatter",
+                    hostView = hostView,
+                    onValueChange = viewModel::updateMistScatter
+                )
+                StudioParameterSlider(
                     label = stringResource(R.string.param_bloom_save_lights),
                     value = params.bloomSaveLights,
                     defaultValue = 0.70f,
@@ -861,6 +872,17 @@ private fun BloomGelSubInspector(
             testTag = "slider_fx_gel_balance",
             hostView = hostView,
             onValueChange = viewModel::updateGelFloodBalance
+        )
+        StudioParameterSlider(
+            label = stringResource(R.string.param_gel_offset),
+            value = params.gelOffset,
+            defaultValue = 0.0f,
+            valueRange = -1.00f..1.00f,
+            formattedValue = "${(params.gelOffset * 100).roundToInt()}%",
+            accentColor = StudioAccent,
+            testTag = "slider_gel_offset",
+            hostView = hostView,
+            onValueChange = viewModel::updateGelOffset
         )
     }
 
@@ -1376,6 +1398,19 @@ private fun StarburstDiffractionSubInspector(
             hostView = hostView,
             onValueChange = viewModel::updateStarDiffSoftness
         )
+        if (activeShape != StarDiffShape.AIRY_RING) {
+            StudioParameterSlider(
+                label = stringResource(R.string.param_point_isolation),
+                value = params.pointIsolation,
+                defaultValue = 0.0f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.pointIsolation * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_point_isolation",
+                hostView = hostView,
+                onValueChange = viewModel::updatePointIsolation
+            )
+        }
         AnimatedVisibility(
             visible = activeShape != StarDiffShape.AIRY_RING,
             enter = fadeIn(tween(150)) + expandVertically(animationSpec = FortnoxMotion.sizeSpring()),
