@@ -1993,6 +1993,14 @@ private fun StudioFloatingLiquidSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (showAppliedEdits && appliedEffectSettings != null) {
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "К списку правок",
+                            isActive = true,
+                            onClick = { onSelectAppliedEffect(null) }
+                        )
+                    }
                     Text(
                         text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else uiState.activeTab.title,
                         style = (if (compactSheet) {
@@ -2005,14 +2013,6 @@ private fun StudioFloatingLiquidSheet(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (showAppliedEdits && appliedEffectSettings != null) {
-                        LiquidGlassIconButton(
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "К списку правок",
-                            isActive = true,
-                            onClick = { onSelectAppliedEffect(null) }
-                        )
-                    }
                     if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) {
                         LiquidGlassIconButton(
                             icon = if (showFilterSettings) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Rounded.Tune,
@@ -2128,7 +2128,14 @@ private fun StudioFloatingLiquidSheet(
                             )
                         }
                     }
-                    if (uiState.activeTab != LabControlTab.GEOMETRY) {
+                    if (showAppliedEdits) {
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Закрыть правки",
+                            isActive = false,
+                            onClick = onClose
+                        )
+                    } else if (uiState.activeTab != LabControlTab.GEOMETRY) {
                         LiquidGlassIconButton(
                             icon = Icons.Rounded.MoreHoriz,
                             contentDescription = stringResource(R.string.cd_studio_menu),
@@ -2430,37 +2437,21 @@ private fun LightQuickModeStrip(
             .height(FortnoxGlassMetrics.StripHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val lightScrollState = rememberScrollState()
-        EdgeFadedStripContainer(
-            modifier = Modifier
-                .weight(1f)
-                .height(FortnoxGlassMetrics.StripHeight),
-            scrollState = lightScrollState,
-            alwaysFadeRight = false
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(lightScrollState)
-                    .padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, end = 12.dp)
-            ) {
-                LightSubGroup.entries.forEach { group ->
-                    val selected = uiState.selectedLightSubGroup == group
-                    val isActive = uiState.params.isLightSubGroupActive(group)
-                    LiquidGlassChip(
-                        label = group.label,
-                        isSelected = selected,
-                        flat = true,
-                        isActive = isActive,
-                        testTag = "light_group_${group.name.lowercase(Locale.US)}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectSubGroup(group)
-                        }
-                    )
-                }
+        ScrollableGlassSegments(modifier = Modifier.weight(1f)) {
+            LightSubGroup.entries.forEach { group ->
+                val selected = uiState.selectedLightSubGroup == group
+                val isActive = uiState.params.isLightSubGroupActive(group)
+                LiquidGlassChip(
+                    label = group.label,
+                    isSelected = selected,
+                    flat = true,
+                    isActive = isActive,
+                    testTag = "light_group_${group.name.lowercase(Locale.US)}",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectSubGroup(group)
+                    }
+                )
             }
         }
 
@@ -2488,60 +2479,33 @@ private fun ColorQuickModeStrip(
     hostView: View,
     onSelectSubGroup: (ColorSubGroup) -> Unit
 ) {
-    val colorScrollState = rememberScrollState()
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LiquidGlassChip(
-            label = "Общие",
-            flat = true,
-            isSelected = uiState.selectedColorSubGroup == ColorSubGroup.BALANCE,
-            isActive = uiState.params.isColorSubGroupActive(ColorSubGroup.BALANCE),
-            testTag = "color_group_balance",
-            onClick = {
-                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onSelectSubGroup(ColorSubGroup.BALANCE)
-            }
-        )
-        EdgeFadedStripContainer(
-            modifier = Modifier
-                .weight(1f)
-                .height(FortnoxGlassMetrics.StripHeight),
-            scrollState = colorScrollState,
-            alwaysFadeRight = false
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(colorScrollState)
-                    .padding(start = 6.dp, end = FortnoxGlassMetrics.ContentHorizontalPadding)
-            ) {
-                listOf(
-                    ColorSubGroup.SPLIT_TONE,
-                    ColorSubGroup.HSL,
-                    ColorSubGroup.CHEMISTRY,
-                    ColorSubGroup.GEL_SPLIT,
-                    ColorSubGroup.LUT_3D
-                ).forEach { group ->
-                    val selected = uiState.selectedColorSubGroup == group
-                    val isActive = uiState.params.isColorSubGroupActive(group)
-                    LiquidGlassChip(
-                        label = if (group == ColorSubGroup.HSL) "HSL" else group.label,
-                        isSelected = selected,
-                        flat = true,
-                        isActive = isActive,
-                        horizontalPadding = 10.dp,
-                        testTag = "color_group_${group.name.lowercase(Locale.US)}",
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectSubGroup(group)
-                        }
-                    )
+    ScrollableGlassSegments {
+        listOf(
+            ColorSubGroup.BALANCE,
+            ColorSubGroup.SPLIT_TONE,
+            ColorSubGroup.HSL,
+            ColorSubGroup.CHEMISTRY,
+            ColorSubGroup.GEL_SPLIT,
+            ColorSubGroup.LUT_3D
+        ).forEach { group ->
+            val selected = uiState.selectedColorSubGroup == group
+            val isActive = uiState.params.isColorSubGroupActive(group)
+            LiquidGlassChip(
+                label = when (group) {
+                    ColorSubGroup.BALANCE -> "Общие"
+                    ColorSubGroup.HSL -> "HSL"
+                    else -> group.label
+                },
+                isSelected = selected,
+                flat = true,
+                isActive = isActive,
+                horizontalPadding = 10.dp,
+                testTag = "color_group_${group.name.lowercase(Locale.US)}",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onSelectSubGroup(group)
                 }
-            }
+            )
         }
     }
 }
@@ -3789,7 +3753,7 @@ private fun GeometryControlSection(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        HorizontalGlassStrip {
+        ScrollableGlassSegments {
             listOf("Формат", "Геометрия", "Рамки").forEachIndexed { index, label ->
                 LiquidGlassChip(
                     label = label,
@@ -3806,7 +3770,7 @@ private fun GeometryControlSection(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (section == 1) {
-                HorizontalGlassStrip(stripTestTag = "upright_modes_row") {
+                ScrollableGlassSegments(stripTestTag = "upright_modes_row") {
                     UprightMode.entries.forEach { mode ->
                         val isSelected = uiState.activeUprightMode == mode
                         LiquidGlassChip(
@@ -3829,7 +3793,7 @@ private fun GeometryControlSection(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (section == 0) {
-                        HorizontalGlassStrip {
+                        ScrollableGlassSegments {
                             CropAspectPreset.entries.forEach { preset ->
                                 val isSelected = params.cropAspectPreset == preset
                                 val chipLabel = if (isSelected) {
@@ -3907,7 +3871,7 @@ private fun GeometryControlSection(
                             )
                         }
 
-                        HorizontalGlassStrip(
+                        ScrollableGlassSegments(
                             stripTestTag = "gallery_frame_ratio_row"
                         ) {
                             GalleryFrameRatio.entries.forEach { ratio ->
@@ -3915,6 +3879,7 @@ private fun GeometryControlSection(
                                     label = ratio.label,
                                     isSelected = params.frameCanvasRatio == ratio,
                                     enabled = params.hasGalleryFrame,
+                                    flat = true,
                                     testTag = "frame_ratio_${ratio.name.lowercase(Locale.US)}",
                                     onClick = {
                                         FortnoxHaptics.apertureDetent(hostView)
@@ -3926,6 +3891,7 @@ private fun GeometryControlSection(
                                 label = stringResource(R.string.param_frame_gallery_bottom),
                                 isSelected = params.frameGalleryBottom,
                                 enabled = params.hasGalleryFrame,
+                                flat = true,
                                 isActive = params.frameGalleryBottom && params.hasGalleryFrame,
                                 testTag = "frame_gallery_bottom_toggle",
                                 onClick = {
@@ -4659,7 +4625,7 @@ private fun RenameRecipeLiquidGlassDialog(
     }
 }
 
-private val FiltersTriRingIcon: ImageVector by lazy {
+internal val FiltersTriRingIcon: ImageVector by lazy {
     ImageVector.Builder(
         name = "FiltersTriRing",
         defaultWidth = 24.dp,

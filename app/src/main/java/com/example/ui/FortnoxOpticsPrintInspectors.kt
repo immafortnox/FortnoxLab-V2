@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.example.CrtMonitorStyle
 import com.example.DreamcoreAuraStyle
 import com.example.EdgeCoronaStyle
+import com.example.EffectToolItem
 import com.example.EditorialEffectsParams
 import com.example.FisheyeLensType
 import com.example.FortnoxParams
@@ -73,6 +74,7 @@ private fun LazyListScope.vintageOpticModeItems(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    EffectSymbol(if (mode.isLabPrint) EffectToolItem.LAB_PRINT else EffectToolItem.VINTAGE_OPTICS)
                     Text(
                         text = mode.label,
                         modifier = Modifier.weight(1f),
@@ -154,11 +156,12 @@ private fun LensCoreOpticSliders(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            HorizontalGlassStrip(stripTestTag = "fisheye_lens_strip") {
+            ScrollableGlassSegments(stripTestTag = "fisheye_lens_strip") {
                 FisheyeLensType.entries.forEach { lens ->
                     LiquidGlassChip(
                         label = lens.label,
                         isSelected = params.hasFisheyeActive && params.fisheyeLensType == lens,
+                        flat = true,
                         testTag = "fisheye_lens_${lens.name.lowercase(Locale.US)}",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)

@@ -10,7 +10,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -38,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -991,9 +989,34 @@ internal fun LiquidGlassSwatchChip(
     }
 }
 
-/**
- * Clean matte segmented control with sliding neutral graphite indicator and large-font multi-row fallback.
- */
+@Composable
+internal fun ScrollableGlassSegments(
+    modifier: Modifier = Modifier,
+    stripTestTag: String? = null,
+    horizontalPadding: Dp = FortnoxGlassMetrics.ContentHorizontalPadding,
+    content: @Composable RowScope.() -> Unit
+) {
+    val shape = FortnoxShapes.Pill
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(FortnoxGlassMetrics.StripHeight)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = horizontalPadding)
+            .then(if (stripTestTag != null) Modifier.testTag(stripTestTag) else Modifier),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.clip(shape)
+                .background(StudioTrough)
+                .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, shape)
+                .padding(horizontal = 2.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
+}
+
 @Composable
 internal fun LiquidGlassSegmentedRow(
     tabs: List<String>,
@@ -1006,123 +1029,33 @@ internal fun LiquidGlassSegmentedRow(
     itemTestTags: List<String> = emptyList()
 ) {
     if (tabs.isEmpty()) return
-    val labelStyle = MaterialTheme.typography.labelLarge.copy(
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.5.sp,
-        lineHeight = 15.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false)
-    )
     val density = LocalDensity.current
+    val labelStyle = controlLabelStyle()
     val measurer = rememberTextMeasurer()
-    val gap = 3.dp
-    val minWidth = with(density) {
+    val minSegmentWidth = with(density) {
         tabs.maxOf { measurer.measure(it, labelStyle).size.width }.toDp()
-    } + 22.dp
-
-    val containerShape = FortnoxShapes.SegmentedTrack
-    val thumbShape = FortnoxShapes.SegmentedThumb
+    } + 24.dp
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = ((maxWidth - 6.dp + gap) / (minWidth + gap)).toInt().coerceIn(1, tabs.size)
-        if (columns == tabs.size) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (FortnoxGlassMetrics.compactHeight) 32.dp else 34.dp)
-                    .clip(containerShape)
-                    .background(StudioTrough)
-                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, containerShape)
-                    .padding(3.dp)
-            ) {
-                val segWidth = maxWidth / tabs.size
-                val indicatorOffset by animateDpAsState(
-                    targetValue = segWidth * selectedIndex.coerceIn(0, tabs.lastIndex),
-                    animationSpec = FortnoxMotion.pillSpring(),
-                    label = "seg_pill_offset"
-                )
-                Box(
-                    modifier = Modifier
-                        .offset(x = indicatorOffset)
-                        .width(segWidth)
-                        .fillMaxHeight()
-                        .clip(thumbShape)
-                        .background(ControlSelectedCard)
-                )
-                Row(modifier = Modifier.fillMaxSize()) {
-                    tabs.forEachIndexed { idx, label ->
-                        val selected = selectedIndex == idx
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(thumbShape)
-                                .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
-                                .selectable(selected = selected, role = Role.Tab) {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onSelect(idx)
-                                }
-                                .padding(horizontal = 6.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = label,
-                                style = labelStyle.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                ),
-                                textAlign = TextAlign.Center,
-                                color = if (selected) TextPrimary else TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
+        val widthPerSegment = (maxWidth - 4.dp) / tabs.size
+        val segmentModifier = if (widthPerSegment >= minSegmentWidth) {
+            Modifier.width(widthPerSegment)
         } else {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(containerShape)
-                    .background(StudioTrough)
-                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, containerShape)
-                    .padding(3.dp),
-                verticalArrangement = Arrangement.spacedBy(gap)
-            ) {
-                for (first in tabs.indices step columns) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        for (idx in first until minOf(tabs.size, first + columns)) {
-                            val selected = selectedIndex == idx
-                            val fill by animateColorAsState(
-                                if (selected) ControlSelectedCard else Color.Transparent,
-                                label = "segment_fill"
-                            )
-                            Row(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(thumbShape)
-                                    .background(fill)
-                                    .testTag(itemTestTags.getOrNull(idx) ?: "${tagPrefix}_subtab_$idx")
-                                    .selectable(selected = selected, role = Role.Tab) {
-                                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        onSelect(idx)
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    tabs[idx],
-                                    style = labelStyle.copy(
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                    ),
-                                    textAlign = TextAlign.Center,
-                                    color = if (selected) TextPrimary else TextSecondary
-                                )
-                            }
-                        }
+            Modifier
+        }
+        ScrollableGlassSegments(horizontalPadding = 0.dp) {
+            tabs.forEachIndexed { index, label ->
+                LiquidGlassChip(
+                    label = label,
+                    modifier = segmentModifier,
+                    isSelected = index == selectedIndex,
+                    flat = true,
+                    testTag = itemTestTags.getOrNull(index) ?: "${tagPrefix}_subtab_$index",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelect(index)
                     }
-                }
+                )
             }
         }
     }

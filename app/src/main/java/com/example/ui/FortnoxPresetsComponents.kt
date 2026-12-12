@@ -112,7 +112,7 @@ internal fun PresetCategoryStrip(
             modifier = Modifier.fillMaxWidth().padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HorizontalGlassStrip(modifier = Modifier.weight(1f)) {
+            ScrollableGlassSegments(modifier = Modifier.weight(1f)) {
                 PresetCategory.entries.forEach { category ->
                     if (category != PresetCategory.RECIPES && category != PresetCategory.FAVORITES) {
                         LiquidGlassChip(

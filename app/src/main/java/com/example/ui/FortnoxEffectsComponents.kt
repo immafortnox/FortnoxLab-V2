@@ -6,24 +6,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CenterFocusWeak
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Lens
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.toggleable
 import com.example.LabControlTab
 import com.example.ui.theme.ControlSelectedCard
+import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.TextSecondary
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -79,7 +83,7 @@ fun EffectsStudioSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
-        HorizontalGlassStrip(stripTestTag = "effects_tools_strip") {
+        ScrollableGlassSegments(stripTestTag = "effects_tools_strip") {
             EffectGroup.entries.forEach { group ->
                 LiquidGlassChip(
                     label = group.label,
@@ -87,6 +91,19 @@ fun EffectsStudioSection(
                     isActive = group.tools.any { params.isEffectActive(it) },
                     horizontalPadding = 8.dp,
                     flat = true,
+                    leadingContent = {
+                        when (group) {
+                            EffectGroup.BASIC -> Icon(
+                                Icons.Rounded.Tune, contentDescription = null,
+                                tint = TextPrimary, modifier = Modifier.size(16.dp)
+                            )
+                            EffectGroup.VIGNETTE -> EffectSymbol(EffectToolItem.VIGNETTE)
+                            EffectGroup.GRAIN -> EffectSymbol(EffectToolItem.GRAIN)
+                            EffectGroup.GLOW -> EffectSymbol(EffectToolItem.BLOOM)
+                            EffectGroup.OPTICS -> EffectSymbol(EffectToolItem.VINTAGE_OPTICS)
+                            EffectGroup.RETRO -> EffectSymbol(EffectToolItem.VHS_TAPE)
+                        }
+                    },
                     testTag = "effect_group_${group.name.lowercase(Locale.US)}",
                     onClick = {
                         if (group != selectedGroup) {
@@ -138,7 +155,7 @@ private fun EffectInspectorSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (showTitle && tool in EffectGroup.GLOW.tools) GlowEffectSymbol(tool)
+            if (showTitle) EffectSymbol(tool)
             if (showTitle) Text(
                 text = tool.label,
                 modifier = Modifier.weight(1f),
@@ -169,6 +186,49 @@ private fun EffectInspectorSection(
             EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView)
             EffectToolItem.VIGNETTE -> VignetteEffectInspector(params, viewModel, hostView)
             EffectToolItem.VINTAGE_OPTICS, EffectToolItem.LAB_PRINT -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun EffectSymbol(tool: EffectToolItem) {
+    when (tool) {
+        EffectToolItem.VIGNETTE -> Canvas(Modifier.size(16.dp)) {
+            val unit = size.minDimension / 16f
+            val corner = CornerRadius(2 * unit)
+            val frame = Size(14 * unit, 12 * unit)
+            val origin = Offset(unit, 2 * unit)
+            drawRoundRect(TextPrimary.copy(alpha = 0.46f), origin, frame, corner)
+            drawOval(TextPrimary, Offset(4 * unit, 4 * unit), Size(8 * unit, 8 * unit))
+        }
+        EffectToolItem.VINTAGE_OPTICS -> Canvas(Modifier.size(16.dp)) {
+            val unit = size.minDimension / 16f
+            drawCircle(TextPrimary, 6 * unit, style = Stroke(1.4f * unit))
+            drawCircle(TextPrimary, 3 * unit, style = Stroke(unit))
+            drawCircle(TextPrimary, unit, Offset(7 * unit, 7 * unit))
+        }
+        EffectToolItem.VHS_TAPE -> Canvas(Modifier.size(16.dp)) {
+            val unit = size.minDimension / 16f
+            drawRoundRect(
+                TextPrimary, Offset(1.5f * unit, 3 * unit), Size(13 * unit, 10 * unit),
+                CornerRadius(unit), style = Stroke(unit)
+            )
+            for (x in listOf(4f, 8f, 12f)) {
+                drawCircle(TextPrimary, 0.8f * unit, Offset(x * unit, 5.5f * unit))
+                drawCircle(TextPrimary, 0.8f * unit, Offset(x * unit, 10.5f * unit))
+            }
+        }
+        EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST -> GlowEffectSymbol(tool)
+        else -> {
+            val icon = when (tool) {
+                EffectToolItem.GLASS -> Icons.Rounded.WaterDrop
+                EffectToolItem.PORCELAIN_GLOSS -> Icons.Rounded.Lens
+                EffectToolItem.GRAIN -> Icons.Rounded.Grain
+                EffectToolItem.LAB_PRINT -> Icons.Rounded.Print
+                EffectToolItem.LIGHT_LEAK -> Icons.Rounded.WbSunny
+                else -> return
+            }
+            Icon(icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -217,11 +277,12 @@ internal fun EffectVariantOptions(
     activeDots: List<Boolean> = emptyList(),
     onSelect: (Int) -> Unit
 ) {
-    HorizontalGlassStrip {
+    ScrollableGlassSegments {
         tabs.forEachIndexed { index, label ->
             LiquidGlassChip(
                 label = label,
                 isSelected = index == selectedIndex,
+                flat = true,
                 isActive = activeDots.getOrNull(index) == true,
                 testTag = "${tagPrefix}_subtab_$index",
                 onClick = {
@@ -274,67 +335,112 @@ internal fun AppliedEditsPanel(
         state = listState,
         modifier = Modifier.fillMaxWidth().testTag("applied_edits_list"),
         contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
         if (tools.isEmpty() && editedTabs.isEmpty()) {
-            item { Text("Правок пока нет", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
-        }
-        editedTabs.forEach { tab ->
-            item(tab.name) {
+            item {
                 Text(
-                    text = tab.title,
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenTab(tab) }.padding(12.dp),
-                    color = TextPrimary,
+                    "Правок пока нет",
+                    modifier = Modifier.padding(vertical = FortnoxGlassMetrics.GroupGap),
+                    color = TextSecondary,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
         }
-        tools.forEach { tool ->
+        editedTabs.forEachIndexed { index, tab ->
+            item(tab.name) {
+                AppliedEditRow(tab.title, onOpen = { onOpenTab(tab) }) {
+                    val icon = when (tab) {
+                        LabControlTab.FILTERS -> FiltersTriRingIcon
+                        LabControlTab.LIGHT -> Icons.Rounded.WbSunny
+                        LabControlTab.COLOR -> Icons.Rounded.WaterDrop
+                        LabControlTab.GEOMETRY -> Icons.Rounded.Crop
+                        LabControlTab.EFFECTS -> error("Effects are listed individually")
+                    }
+                    Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                }
+                if (index < editedTabs.lastIndex) AppliedEditDivider()
+            }
+        }
+        if (tools.isNotEmpty() && editedTabs.isNotEmpty()) {
+            item("effects_heading") {
+                Text(
+                    "Эффекты",
+                    modifier = Modifier
+                        .padding(top = FortnoxGlassMetrics.GroupGap, bottom = FortnoxGlassMetrics.ControlGap)
+                        .semantics { heading() },
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+        tools.forEachIndexed { index, tool ->
             item(tool.name) {
                 val enabled = params.isEffectEnabled(tool)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier.size(44.dp)
-                            .semantics {
-                                contentDescription = tool.label
-                                stateDescription = if (enabled) "Включён" else "Выключен"
-                            }
-                            .toggleable(value = enabled, role = Role.Switch) {
-                                FortnoxHaptics.apertureDetent(hostView)
-                                viewModel.toggleAppliedEffect(tool)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val icon = when (tool) {
-                            EffectToolItem.GLASS -> Icons.Rounded.WaterDrop
-                            EffectToolItem.PORCELAIN_GLOSS -> Icons.Rounded.Lens
-                            EffectToolItem.VINTAGE_OPTICS -> Icons.Rounded.CenterFocusWeak
-                            EffectToolItem.GRAIN -> Icons.Rounded.Grain
-                            EffectToolItem.VIGNETTE -> Icons.Rounded.Crop
-                            EffectToolItem.VHS_TAPE -> Icons.Rounded.Movie
-                            EffectToolItem.LAB_PRINT -> Icons.Rounded.Print
-                            EffectToolItem.LIGHT_LEAK -> Icons.Rounded.WbSunny
-                            EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST -> null
-                        }
-                        Box(
-                            Modifier.size(32.dp).background(
-                                if (enabled) ControlSelectedCard else Color.Transparent, CircleShape
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (icon == null) GlowEffectSymbol(tool)
-                            else Icon(icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    Text(
-                        text = tool.label,
-                        modifier = Modifier.weight(1f).clickable { onSelectEffect(tool) }
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary
-                    )
+                AppliedEditRow(tool.label, onOpen = { onSelectEffect(tool) }, onToggle = {
+                    FortnoxHaptics.apertureDetent(hostView)
+                    viewModel.toggleAppliedEffect(tool)
+                }, effectEnabled = enabled) {
+                    EffectSymbol(tool)
                 }
+                if (index < tools.lastIndex) AppliedEditDivider()
             }
         }
     }
+}
+
+@Composable
+private fun AppliedEditRow(
+    label: String,
+    onOpen: () -> Unit,
+    onToggle: ((Boolean) -> Unit)? = null,
+    effectEnabled: Boolean = false,
+    icon: @Composable () -> Unit
+) {
+    val iconSlot: @Composable () -> Unit = {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(28.dp).background(
+                    if (effectEnabled) ControlSelectedCard else Color.Transparent, CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) { icon() }
+        }
+    }
+    val openModifier = Modifier.clickable(role = Role.Button, onClick = onOpen)
+    Row(
+        modifier = Modifier.fillMaxWidth().then(if (onToggle == null) openModifier else Modifier),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onToggle == null) {
+            iconSlot()
+        } else {
+            Box(
+                Modifier.semantics {
+                    contentDescription = label
+                    stateDescription = if (effectEnabled) "Включён" else "Выключен"
+                }.toggleable(value = effectEnabled, role = Role.Switch, onValueChange = onToggle)
+            ) { iconSlot() }
+        }
+        Row(
+            modifier = Modifier.weight(1f)
+                .then(if (onToggle != null) openModifier else Modifier)
+                .heightIn(min = 44.dp)
+                .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, Modifier.weight(1f), color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppliedEditDivider() {
+    HorizontalDivider(Modifier.padding(start = 48.dp), color = HairlineSubtle)
 }
