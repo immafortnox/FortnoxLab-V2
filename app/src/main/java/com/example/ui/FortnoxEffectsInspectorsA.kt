@@ -634,6 +634,17 @@ internal fun BloomEffectInspector(
         tagPrefix = "bloom_fx",
         hostView = hostView,
         activeDots = listOf(baseActive, mistActive, gelActive),
+        trailingAction = {
+            LiquidGlassChip(
+                label = "Карта",
+                checked = params.diagnosticMode == 2,
+                testTag = "toggle_diagnostic_map_button",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    viewModel.toggleDiagnosticMap(2)
+                }
+            )
+        },
         onSelect = { bloomSubTab = it }
     )
     key(bloomSubTab) {
@@ -789,17 +800,6 @@ internal fun BloomEffectInspector(
                 }
             }
         }
-    }
-    HorizontalGlassStrip {
-        LiquidGlassChip(
-            label = "Карта",
-            checked = params.diagnosticMode == 2,
-            testTag = "toggle_diagnostic_map_button",
-            onClick = {
-                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                viewModel.toggleDiagnosticMap(2)
-            }
-        )
     }
 }
 

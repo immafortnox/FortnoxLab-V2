@@ -2036,6 +2036,33 @@ private fun StudioFloatingLiquidSheet(
                             else FortnoxGlassMetrics.ControlGap
                         )
                     ) {
+                        val inspectorTool = if (showAppliedEdits) appliedEffectSettings else selectedEffect?.tool
+                        if (inspectorTool == EffectToolItem.GRAIN) {
+                            LiquidGlassChip(
+                                label = "Узор",
+                                icon = Icons.Rounded.Refresh,
+                                testTag = "reseed_grain_button",
+                                onClick = {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    viewModel.randomizeGrainSeed()
+                                }
+                            )
+                        }
+                        if (showAppliedEdits && inspectorTool != null &&
+                            inspectorTool != EffectToolItem.VINTAGE_OPTICS && inspectorTool != EffectToolItem.LAB_PRINT
+                        ) {
+                            LiquidGlassResetButton(
+                                label = "Сброс",
+                                isActive = uiState.params.isEffectActive(inspectorTool),
+                                compact = true,
+                                testTag = "reset_single_effect_${inspectorTool.name.lowercase(Locale.US)}",
+                                contentDescription = "Сбросить: ${inspectorTool.label}",
+                                onClick = {
+                                    FortnoxHaptics.heavyReset(hostView)
+                                    viewModel.resetSingleEffect(inspectorTool)
+                                }
+                            )
+                        }
                         if (!showAppliedEdits) when (uiState.activeTab) {
                             LabControlTab.LIGHT -> {
                                 val hasLightEdits = uiState.params.hasPureLightTabAdjustments
@@ -3941,8 +3968,6 @@ private fun GeometryControlSection(
                             }
                         )
                     }
-                }
-                HorizontalGlassStrip {
                     LiquidGlassChip(
                         label = stringResource(R.string.param_frame_gallery_bottom),
                         checked = params.frameGalleryBottom,

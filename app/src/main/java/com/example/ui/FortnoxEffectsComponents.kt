@@ -174,7 +174,7 @@ internal fun EffectsStudioSection(
             if (selected.mode != null) {
                 VintageOpticModeSlider(selected.mode, uiState.params, viewModel, hostView)
             } else {
-                EffectInspectorSection(selected.tool, uiState, viewModel, hostView, showHeader = false)
+                EffectInspectorSection(selected.tool, uiState, viewModel, hostView)
             }
         }
         return
@@ -243,8 +243,6 @@ internal fun EffectSectionHeader(
     label: String,
     active: Boolean,
     resetTag: String,
-    tool: EffectToolItem? = null,
-    showTitle: Boolean = true,
     onReset: () -> Unit
 ) {
     Row(
@@ -253,21 +251,16 @@ internal fun EffectSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
     ) {
-        if (showTitle) {
-            if (tool != null) EffectSymbol(tool, TextSecondary)
-            Text(
-                label, Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleSmall, color = TextPrimary
-            )
-        } else {
-            Box(Modifier.weight(1f))
-        }
+        Text(
+            label, Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall, color = TextPrimary
+        )
         LiquidGlassResetButton(
             label = "Сброс",
             contentDescription = "Сбросить: $label",
             isActive = active,
             testTag = resetTag,
-            compact = showTitle,
+            compact = true,
             quiet = true,
             onClick = onReset
         )
@@ -279,8 +272,7 @@ private fun EffectInspectorSection(
     tool: EffectToolItem,
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
-    hostView: View,
-    showHeader: Boolean = true
+    hostView: View
 ) {
     val params = uiState.params
     val tagSuffix = tool.name.lowercase(Locale.US)
@@ -288,16 +280,6 @@ private fun EffectInspectorSection(
         modifier = Modifier.fillMaxWidth().testTag("effect_inspector_$tagSuffix"),
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
-        if (showHeader) EffectSectionHeader(
-            label = tool.label,
-            active = params.isEffectActive(tool),
-            resetTag = "reset_single_effect_$tagSuffix",
-            tool = tool,
-            showTitle = false
-        ) {
-            FortnoxHaptics.heavyReset(hostView)
-            viewModel.resetSingleEffect(tool)
-        }
         when (tool) {
             EffectToolItem.GLASS -> GlassEffectInspector(params, viewModel, hostView, uiState.activePresetId)
             EffectToolItem.HALATION -> HalationEffectInspector(params, viewModel, hostView, uiState.activePresetId)
@@ -398,6 +380,7 @@ internal fun EffectVariantOptions(
     tagPrefix: String,
     hostView: View,
     activeDots: List<Boolean> = emptyList(),
+    trailingAction: (@Composable () -> Unit)? = null,
     onSelect: (Int) -> Unit
 ) {
     HorizontalGlassStrip {
@@ -413,6 +396,7 @@ internal fun EffectVariantOptions(
                 }
             )
         }
+        trailingAction?.invoke()
     }
 }
 
