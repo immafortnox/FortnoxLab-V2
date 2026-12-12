@@ -56,7 +56,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -118,7 +117,7 @@ internal fun PresetCategoryStrip(
                         LiquidGlassChip(
                             label = category.label,
                             isSelected = selectedCategory == category,
-                            flat = true,
+                            segment = true,
                             testTag = "category_${category.name.lowercase(Locale.US)}",
                             onClick = {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -133,6 +132,10 @@ internal fun PresetCategoryStrip(
                 PresetCategory.FAVORITES to Icons.Rounded.Star
             ).forEach { (category, icon) ->
                 val active = selectedCategory == category
+                val fill by animateColorAsState(
+                    if (active) ControlSelectedCard else ControlSelectedCard.copy(alpha = 0f),
+                    tween(140), label = "collection_fill"
+                )
                 LiquidGlassIconButton(
                     icon = icon,
                     contentDescription = category.label,
@@ -141,7 +144,7 @@ internal fun PresetCategoryStrip(
                     modifier = Modifier
                         .semantics { selected = active }
                         .clip(FortnoxShapes.IconButton)
-                        .background(if (active) ControlSelectedCard else Color.Transparent),
+                        .background(fill),
                     testTag = "category_${category.name.lowercase(Locale.US)}",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -277,7 +280,6 @@ internal fun PresetCategoryStrip(
 
 /**
  * Переключатель режима применения пресета: «+ Эффекты» / «Только цвет».
- * Использует концентрические радиусы SegmentedTrack (14.dp) / SegmentedThumb (11.dp).
  */
 @Composable
 internal fun FilterApplyModeBar(
@@ -380,7 +382,7 @@ internal fun PresetList(
                         style = MaterialTheme.typography.labelMedium
                     )
                     if (searching) {
-                        LiquidGlassChip(label = "Сбросить", isSelected = true, onClick = onClearSearch)
+                        LiquidGlassChip(label = "Сбросить", onClick = onClearSearch)
                     }
                 }
             }

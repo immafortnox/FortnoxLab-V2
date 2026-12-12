@@ -122,7 +122,6 @@ internal fun GrainEffectInspector(
     HorizontalGlassStrip {
         LiquidGlassChip(
             label = "Узор",
-            isSelected = false,
             icon = Icons.Rounded.Refresh,
             testTag = "reseed_grain_button",
             onClick = {

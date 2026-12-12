@@ -633,25 +633,27 @@ private fun controlLabelStyle() = MaterialTheme.typography.labelLarge.copy(
 @Composable
 internal fun LiquidGlassChip(
     label: String,
-    isSelected: Boolean,
+    // Commands omit selection so TalkBack only announces it for choices.
+    isSelected: Boolean? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     icon: ImageVector? = null,
     iconRotation: Float = 0f,
-    accentColor: Color = StatusActiveGreen,
     horizontalPadding: Dp = 12.dp,
     testTag: String? = null,
     enabled: Boolean = true,
-    flat: Boolean = false,
-    leadingContent: (@Composable () -> Unit)? = null,
+    segment: Boolean = false,
+    leadingContent: (@Composable (Color) -> Unit)? = null,
     primaryAction: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val chosen = isSelected == true
     val targetBg = when {
+        segment && (!chosen || !enabled) -> ControlSelectedCard.copy(alpha = 0f)
         !enabled -> GlassChipDisabled
         primaryAction -> StudioActionFill
-        isSelected -> ControlSelectedCard
+        chosen -> ControlSelectedCard
         isActive -> ControlActive
         else -> ControlSubtle
     }
@@ -660,21 +662,24 @@ internal fun LiquidGlassChip(
         animationSpec = tween(durationMillis = 140),
         label = "chip_bg"
     )
-    val rimColor by animateColorAsState(
-        targetValue = when {
-            !enabled -> HairlineDisabled
-            isSelected -> HairlineStrong
-            isActive -> HairlineMedium
-            else -> HairlineSubtle
-        },
-        animationSpec = tween(durationMillis = 140),
-        label = "chip_rim"
-    )
+    val rim = if (primaryAction || segment) Modifier else {
+        val rimColor by animateColorAsState(
+            targetValue = when {
+                !enabled -> HairlineDisabled
+                chosen -> HairlineStrong
+                isActive -> HairlineMedium
+                else -> HairlineSubtle
+            },
+            animationSpec = tween(durationMillis = 140),
+            label = "chip_rim"
+        )
+        Modifier.border(FortnoxGlassMetrics.OutlineWidth, rimColor, FortnoxShapes.Pill)
+    }
     val textColor by animateColorAsState(
         targetValue = when {
             !enabled -> TextDisabled
             primaryAction -> ControlSelectedInk
-            isSelected || isActive -> TextPrimary
+            chosen || isActive -> TextPrimary
             else -> TextSecondary
         },
         animationSpec = tween(durationMillis = 130),
@@ -686,16 +691,11 @@ internal fun LiquidGlassChip(
         modifier = modifier
             .tactileGlassPress(enabled = enabled)
             .height(FortnoxGlassMetrics.ChipHeight)
-            .then(
-                if (primaryAction) Modifier.clip(chipShape).background(bgColor)
-                else if (flat) Modifier.clip(chipShape)
-                    .background(if (isSelected && enabled) ControlSelectedCard else Color.Transparent)
-                else Modifier.clip(chipShape)
-                    .background(bgColor)
-                    .border(FortnoxGlassMetrics.OutlineWidth, rimColor, chipShape)
-            )
+            .clip(chipShape)
+            .background(bgColor)
+            .then(rim)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .then(if (flat) Modifier.semantics { selected = isSelected } else Modifier)
+            .then(if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -707,7 +707,7 @@ internal fun LiquidGlassChip(
         horizontalArrangement = Arrangement.Center
     ) {
         if (leadingContent != null) {
-            leadingContent()
+            leadingContent(textColor)
             Spacer(Modifier.width(FortnoxGlassMetrics.ChipSpacing))
         } else if (icon != null) {
             Icon(
@@ -718,7 +718,7 @@ internal fun LiquidGlassChip(
                     .size(FortnoxGlassMetrics.HudIconSize)
                     .graphicsLayer { rotationZ = iconRotation }
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(FortnoxGlassMetrics.ChipSpacing))
         }
         Text(
             text = label,
@@ -901,92 +901,61 @@ internal fun LiquidGlassSwatchChip(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     swatchBrush: Brush? = null,
-    @Suppress("UNUSED_PARAMETER") useSwatchAccent: Boolean = false
+    segment: Boolean = false
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> ControlSelectedCard
-            isActive -> ControlActive
-            else -> ControlSubtle
-        },
-        animationSpec = tween(durationMillis = 140),
-        label = "swatch_chip_bg"
-    )
-    val rimColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> HairlineStrong
-            isActive -> HairlineMedium
-            else -> HairlineSubtle
-        },
-        animationSpec = tween(durationMillis = 140),
-        label = "swatch_chip_rim"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (isSelected || isActive) TextPrimary else TextSecondary,
-        animationSpec = tween(durationMillis = 130),
-        label = "swatch_chip_text"
-    )
     val swatchScale = animateFloatAsState(
         targetValue = if (isSelected) 1.08f else 1f,
         animationSpec = FortnoxMotion.pillSpring(),
         label = "swatch_dot_scale"
     )
-    val chipShape = FortnoxShapes.Pill
-
-    Row(
-        modifier = modifier
-            .tactileGlassPress()
-            .height(FortnoxGlassMetrics.ChipHeight)
-            .clip(chipShape)
-            .background(bgColor)
-            .border(
-                width = FortnoxGlassMetrics.OutlineWidth,
-                color = rimColor,
-                shape = chipShape
-            )
-            .testTag(testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick
-            )
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
-    ) {
-        val swatchShape = FortnoxShapes.Pill
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .graphicsLayer {
-                    val s = swatchScale.value
-                    scaleX = s
-                    scaleY = s
-                }
-                .clip(swatchShape)
-                .then(
-                    if (swatchBrush != null) {
-                        Modifier.background(swatchBrush, swatchShape)
-                    } else {
-                        Modifier.background(swatchColor, swatchShape)
+    LiquidGlassChip(
+        label = label,
+        isSelected = isSelected,
+        onClick = onClick,
+        modifier = modifier,
+        isActive = isActive,
+        testTag = testTag,
+        segment = segment,
+        horizontalPadding = 10.dp,
+        leadingContent = {
+            val swatchShape = FortnoxShapes.Pill
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .graphicsLayer {
+                        val s = swatchScale.value
+                        scaleX = s
+                        scaleY = s
                     }
-                )
-                .border(
-                    width = 0.65.dp,
-                    color = if (isSelected) StudioAccent.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.35f),
-                    shape = swatchShape
-                )
-        )
-        Text(
-            text = label,
-            style = controlLabelStyle(),
-            color = textColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+                    .clip(swatchShape)
+                    .then(
+                        if (swatchBrush != null) {
+                            Modifier.background(swatchBrush, swatchShape)
+                        } else {
+                            Modifier.background(swatchColor, swatchShape)
+                        }
+                    )
+                    .border(
+                        width = 0.65.dp,
+                        color = if (isSelected) StudioAccent.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.35f),
+                        shape = swatchShape
+                    )
+            )
+        }
+    )
+}
+
+@Composable
+internal fun GlassSegmentTrack(content: @Composable RowScope.() -> Unit) {
+    val shape = FortnoxShapes.Pill
+    Row(
+        modifier = Modifier.clip(shape)
+            .background(StudioTrough)
+            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, shape)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
 }
 
 @Composable
@@ -996,7 +965,6 @@ internal fun ScrollableGlassSegments(
     horizontalPadding: Dp = FortnoxGlassMetrics.ContentHorizontalPadding,
     content: @Composable RowScope.() -> Unit
 ) {
-    val shape = FortnoxShapes.Pill
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1006,14 +974,7 @@ internal fun ScrollableGlassSegments(
             .then(if (stripTestTag != null) Modifier.testTag(stripTestTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.clip(shape)
-                .background(StudioTrough)
-                .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, shape)
-                .padding(horizontal = 2.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
+        GlassSegmentTrack(content)
     }
 }
 
@@ -1025,7 +986,6 @@ internal fun LiquidGlassSegmentedRow(
     hostView: View,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    activeDots: List<Boolean> = emptyList(),
     itemTestTags: List<String> = emptyList()
 ) {
     if (tabs.isEmpty()) return
@@ -1049,7 +1009,7 @@ internal fun LiquidGlassSegmentedRow(
                     label = label,
                     modifier = segmentModifier,
                     isSelected = index == selectedIndex,
-                    flat = true,
+                    segment = true,
                     testTag = itemTestTags.getOrNull(index) ?: "${tagPrefix}_subtab_$index",
                     onClick = {
                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

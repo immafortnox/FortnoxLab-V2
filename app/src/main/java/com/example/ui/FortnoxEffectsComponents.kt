@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.view.View
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,19 +91,18 @@ fun EffectsStudioSection(
                     label = group.label,
                     isSelected = group == selectedGroup,
                     isActive = group.tools.any { params.isEffectActive(it) },
-                    horizontalPadding = 8.dp,
-                    flat = true,
-                    leadingContent = {
+                    segment = true,
+                    leadingContent = { tint ->
                         when (group) {
                             EffectGroup.BASIC -> Icon(
                                 Icons.Rounded.Tune, contentDescription = null,
-                                tint = TextPrimary, modifier = Modifier.size(16.dp)
+                                tint = tint, modifier = Modifier.size(16.dp)
                             )
-                            EffectGroup.VIGNETTE -> EffectSymbol(EffectToolItem.VIGNETTE)
-                            EffectGroup.GRAIN -> EffectSymbol(EffectToolItem.GRAIN)
-                            EffectGroup.GLOW -> EffectSymbol(EffectToolItem.BLOOM)
-                            EffectGroup.OPTICS -> EffectSymbol(EffectToolItem.VINTAGE_OPTICS)
-                            EffectGroup.RETRO -> EffectSymbol(EffectToolItem.VHS_TAPE)
+                            EffectGroup.VIGNETTE -> EffectSymbol(EffectToolItem.VIGNETTE, tint)
+                            EffectGroup.GRAIN -> EffectSymbol(EffectToolItem.GRAIN, tint)
+                            EffectGroup.GLOW -> EffectSymbol(EffectToolItem.BLOOM, tint)
+                            EffectGroup.OPTICS -> EffectSymbol(EffectToolItem.VINTAGE_OPTICS, tint)
+                            EffectGroup.RETRO -> EffectSymbol(EffectToolItem.VHS_TAPE, tint)
                         }
                     },
                     testTag = "effect_group_${group.name.lowercase(Locale.US)}",
@@ -191,34 +192,34 @@ private fun EffectInspectorSection(
 }
 
 @Composable
-internal fun EffectSymbol(tool: EffectToolItem) {
+internal fun EffectSymbol(tool: EffectToolItem, tint: Color = TextPrimary) {
     when (tool) {
         EffectToolItem.VIGNETTE -> Canvas(Modifier.size(16.dp)) {
             val unit = size.minDimension / 16f
             val corner = CornerRadius(2 * unit)
             val frame = Size(14 * unit, 12 * unit)
             val origin = Offset(unit, 2 * unit)
-            drawRoundRect(TextPrimary.copy(alpha = 0.46f), origin, frame, corner)
-            drawOval(TextPrimary, Offset(4 * unit, 4 * unit), Size(8 * unit, 8 * unit))
+            drawRoundRect(tint.copy(alpha = 0.46f), origin, frame, corner)
+            drawOval(tint, Offset(4 * unit, 4 * unit), Size(8 * unit, 8 * unit))
         }
         EffectToolItem.VINTAGE_OPTICS -> Canvas(Modifier.size(16.dp)) {
             val unit = size.minDimension / 16f
-            drawCircle(TextPrimary, 6 * unit, style = Stroke(1.4f * unit))
-            drawCircle(TextPrimary, 3 * unit, style = Stroke(unit))
-            drawCircle(TextPrimary, unit, Offset(7 * unit, 7 * unit))
+            drawCircle(tint, 6 * unit, style = Stroke(1.4f * unit))
+            drawCircle(tint, 3 * unit, style = Stroke(unit))
+            drawCircle(tint, unit, Offset(7 * unit, 7 * unit))
         }
         EffectToolItem.VHS_TAPE -> Canvas(Modifier.size(16.dp)) {
             val unit = size.minDimension / 16f
             drawRoundRect(
-                TextPrimary, Offset(1.5f * unit, 3 * unit), Size(13 * unit, 10 * unit),
+                tint, Offset(1.5f * unit, 3 * unit), Size(13 * unit, 10 * unit),
                 CornerRadius(unit), style = Stroke(unit)
             )
             for (x in listOf(4f, 8f, 12f)) {
-                drawCircle(TextPrimary, 0.8f * unit, Offset(x * unit, 5.5f * unit))
-                drawCircle(TextPrimary, 0.8f * unit, Offset(x * unit, 10.5f * unit))
+                drawCircle(tint, 0.8f * unit, Offset(x * unit, 5.5f * unit))
+                drawCircle(tint, 0.8f * unit, Offset(x * unit, 10.5f * unit))
             }
         }
-        EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST -> GlowEffectSymbol(tool)
+        EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST -> GlowEffectSymbol(tool, tint)
         else -> {
             val icon = when (tool) {
                 EffectToolItem.GLASS -> Icons.Rounded.WaterDrop
@@ -228,30 +229,30 @@ internal fun EffectSymbol(tool: EffectToolItem) {
                 EffectToolItem.LIGHT_LEAK -> Icons.Rounded.WbSunny
                 else -> return
             }
-            Icon(icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         }
     }
 }
 
 @Composable
-private fun GlowEffectSymbol(tool: EffectToolItem) {
+private fun GlowEffectSymbol(tool: EffectToolItem, tint: Color) {
     Canvas(Modifier.size(16.dp)) {
         val unit = size.minDimension / 16f
         when (tool) {
             EffectToolItem.BLOOM -> {
-                drawCircle(TextPrimary.copy(alpha = 0.24f), 7 * unit)
-                drawCircle(TextPrimary.copy(alpha = 0.50f), 4.8f * unit)
-                drawCircle(TextPrimary, 2.4f * unit)
+                drawCircle(tint.copy(alpha = 0.24f), 7 * unit)
+                drawCircle(tint.copy(alpha = 0.50f), 4.8f * unit)
+                drawCircle(tint, 2.4f * unit)
             }
             EffectToolItem.HALATION -> {
                 drawRoundRect(
-                    TextPrimary,
+                    tint,
                     topLeft = Offset(3 * unit, 3 * unit),
                     size = Size(10 * unit, 10 * unit),
                     cornerRadius = CornerRadius(2 * unit),
                     style = Stroke(unit)
                 )
-                drawLine(TextPrimary, Offset(6 * unit, 5 * unit), Offset(6 * unit, 11 * unit), 2 * unit)
+                drawLine(tint, Offset(6 * unit, 5 * unit), Offset(6 * unit, 11 * unit), 2 * unit)
             }
             EffectToolItem.STARBURST -> {
                 val points = listOf(Offset(8f, 0f), Offset(9.5f, 6.5f), Offset(16f, 8f),
@@ -261,7 +262,7 @@ private fun GlowEffectSymbol(tool: EffectToolItem) {
                     moveTo(8 * unit, 0f)
                     points.drop(1).forEach { lineTo(it.x * unit, it.y * unit) }
                     close()
-                }, TextPrimary)
+                }, tint)
             }
             else -> Unit
         }
@@ -277,12 +278,11 @@ internal fun EffectVariantOptions(
     activeDots: List<Boolean> = emptyList(),
     onSelect: (Int) -> Unit
 ) {
-    ScrollableGlassSegments {
+    HorizontalGlassStrip {
         tabs.forEachIndexed { index, label ->
             LiquidGlassChip(
                 label = label,
                 isSelected = index == selectedIndex,
-                flat = true,
                 isActive = activeDots.getOrNull(index) == true,
                 testTag = "${tagPrefix}_subtab_$index",
                 onClick = {
@@ -396,12 +396,14 @@ private fun AppliedEditRow(
     effectEnabled: Boolean = false,
     icon: @Composable () -> Unit
 ) {
+    val iconFill by animateColorAsState(
+        if (effectEnabled) ControlSelectedCard else ControlSelectedCard.copy(alpha = 0f),
+        tween(140), label = "edit_icon_fill"
+    )
     val iconSlot: @Composable () -> Unit = {
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(28.dp).background(
-                    if (effectEnabled) ControlSelectedCard else Color.Transparent, CircleShape
-                ),
+                Modifier.size(28.dp).background(iconFill, CircleShape),
                 contentAlignment = Alignment.Center
             ) { icon() }
         }

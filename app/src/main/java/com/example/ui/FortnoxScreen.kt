@@ -95,7 +95,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropRotate
@@ -2303,12 +2302,12 @@ private fun StudioLiquidDock(
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
         val labelWidth = with(density) {
-            tabs.maxOf { textMeasurer.measure(it.title, tabStyle).size.width }.toDp() + 8.dp
+            val selectedStyle = tabStyle.copy(fontWeight = FontWeight.SemiBold)
+            tabs.maxOf { textMeasurer.measure(it.title, selectedStyle).size.width }.toDp() + 8.dp
         }
         val selectedTabIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
         val totalGap = navGap * (tabs.size - 1)
-        val uniformWidth = ((maxWidth - totalGap) / tabs.size).coerceAtLeast(44.dp)
-        val showAllTitles = labelWidth <= uniformWidth || maxWidth >= 320.dp
+        val uniformWidth = ((maxWidth - totalGap) / tabs.size).coerceAtLeast(maxOf(44.dp, labelWidth))
         val navScroll = rememberScrollState()
         val selectedStart = (uniformWidth + navGap) * selectedTabIndex
 
@@ -2395,26 +2394,24 @@ private fun StudioLiquidDock(
                         Box(contentAlignment = Alignment.TopEnd) {
                             Icon(
                                 imageVector = tabIcon,
-                                contentDescription = if (showAllTitles || isTabActive) null else tab.title,
+                                contentDescription = null,
                                 tint = contentTint,
                                 modifier = Modifier
                                     .size(19.dp)
                             )
 
                         }
-                        if (showAllTitles || isTabActive) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = tab.title,
-                                style = tabStyle.copy(
-                                    fontWeight = if (isTabActive) FontWeight.SemiBold else FontWeight.Medium
-                                ),
-                                color = contentTint,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = tab.title,
+                            style = tabStyle.copy(
+                                fontWeight = if (isTabActive) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = contentTint,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -2444,7 +2441,7 @@ private fun LightQuickModeStrip(
                 LiquidGlassChip(
                     label = group.label,
                     isSelected = selected,
-                    flat = true,
+                    segment = true,
                     isActive = isActive,
                     testTag = "light_group_${group.name.lowercase(Locale.US)}",
                     onClick = {
@@ -2459,10 +2456,6 @@ private fun LightQuickModeStrip(
 
         LiquidGlassChip(
             label = "Авто",
-            isSelected = false,
-            isActive = true,
-            flat = true,
-            horizontalPadding = 10.dp,
             testTag = "auto_light_button",
             modifier = Modifier.padding(end = FortnoxGlassMetrics.ContentHorizontalPadding),
             onClick = {
@@ -2497,9 +2490,8 @@ private fun ColorQuickModeStrip(
                     else -> group.label
                 },
                 isSelected = selected,
-                flat = true,
+                segment = true,
                 isActive = isActive,
-                horizontalPadding = 10.dp,
                 testTag = "color_group_${group.name.lowercase(Locale.US)}",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -2899,8 +2891,7 @@ private fun HslMatrixStudioEditor(
             .testTag("hsl_matrix_editor"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // 6 Color Channel Chips — full-bleed horizontal scroll with dynamic edge fade
-        HorizontalGlassStrip {
+        ScrollableGlassSegments {
             HslColorBand.entries.forEach { band ->
                 val isSelected = selectedBand == band
                 val isBandActive = params.isHslBandActive(band)
@@ -2909,6 +2900,7 @@ private fun HslMatrixStudioEditor(
                     label = band.label,
                     swatchColor = swatch,
                     isSelected = isSelected,
+                    segment = true,
                     isActive = isBandActive,
                     testTag = "hsl_band_${band.name.lowercase(Locale.US)}",
                     onClick = {
@@ -2976,12 +2968,6 @@ private fun SplitToningStudioEditor(
     onHighlightTintB: (Float) -> Unit
 ) {
     var selectedZone by rememberSaveable { mutableIntStateOf(0) }
-    val hasShadowTint = abs(params.shadowTintR) > 0.005f ||
-        abs(params.shadowTintG) > 0.005f ||
-        abs(params.shadowTintB) > 0.005f
-    val hasHighlightTint = abs(params.highlightTintR) > 0.005f ||
-        abs(params.highlightTintG) > 0.005f ||
-        abs(params.highlightTintB) > 0.005f
 
     Column(
         modifier = Modifier
@@ -2994,7 +2980,6 @@ private fun SplitToningStudioEditor(
             selectedIndex = selectedZone,
             tagPrefix = "split_tone_zone",
             hostView = hostView,
-            activeDots = listOf(hasShadowTint, hasHighlightTint),
             modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
             onSelect = { zone -> selectedZone = zone }
         )
@@ -3378,26 +3363,28 @@ private fun CurvesInteractiveEditor(
     ) {
         // Top row: full-bleed Channel selector (RGB, R, G, B) + Quick Curve Presets
         HorizontalGlassStrip {
-            CurveChannel.entries.forEach { channel ->
-                val isSelected = selectedChannel == channel
-                val isChannelActive = params.isCurveChannelActive(channel)
-                val chColor = Color(channel.colorHex)
-                LiquidGlassSwatchChip(
-                    label = channel.label,
-                    swatchColor = chColor,
-                    isSelected = isSelected,
-                    isActive = isChannelActive,
-                    testTag = "curve_channel_${channel.name.lowercase()}",
-                    onClick = {
-                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSelectChannel(channel)
-                    }
-                )
+            GlassSegmentTrack {
+                CurveChannel.entries.forEach { channel ->
+                    val isSelected = selectedChannel == channel
+                    val isChannelActive = params.isCurveChannelActive(channel)
+                    val chColor = Color(channel.colorHex)
+                    LiquidGlassSwatchChip(
+                        label = channel.label,
+                        swatchColor = chColor,
+                        isSelected = isSelected,
+                        segment = true,
+                        isActive = isChannelActive,
+                        testTag = "curve_channel_${channel.name.lowercase()}",
+                        onClick = {
+                            hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSelectChannel(channel)
+                        }
+                    )
+                }
             }
 
             LiquidGlassChip(
                 label = "Киноконтраст",
-                isSelected = false,
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onApplyCurvePreset(1)
@@ -3405,7 +3392,6 @@ private fun CurvesInteractiveEditor(
             )
             LiquidGlassChip(
                 label = "Матовый",
-                isSelected = false,
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onApplyCurvePreset(2)
@@ -3413,7 +3399,6 @@ private fun CurvesInteractiveEditor(
             )
             LiquidGlassChip(
                 label = "Кросс",
-                isSelected = false,
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onApplyCurvePreset(3)
@@ -3727,8 +3712,6 @@ private fun GeometrySubToolbar(
                 if (!params.isGeometryEditActive) {
                     LiquidGlassChip(
                         label = stringResource(R.string.action_edit_crop),
-                        isSelected = false,
-                        flat = true,
                         testTag = "edit_crop_button",
                         onClick = onEnableCropEdit
                     )
@@ -3758,7 +3741,7 @@ private fun GeometryControlSection(
                 LiquidGlassChip(
                     label = label,
                     isSelected = section == index,
-                    flat = true,
+                    segment = true,
                     testTag = "crop_section_subtab_$index",
                     onClick = { section = index }
                 )
@@ -3776,7 +3759,7 @@ private fun GeometryControlSection(
                         LiquidGlassChip(
                             label = mode.label,
                             isSelected = isSelected,
-                            flat = true,
+                            segment = true,
                             testTag = mode.testTag,
                             enabled = !uiState.isAnalyzingPerspective,
                             onClick = {
@@ -3793,7 +3776,7 @@ private fun GeometryControlSection(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (section == 0) {
-                        ScrollableGlassSegments {
+                        HorizontalGlassStrip {
                             CropAspectPreset.entries.forEach { preset ->
                                 val isSelected = params.cropAspectPreset == preset
                                 val chipLabel = if (isSelected) {
@@ -3804,7 +3787,6 @@ private fun GeometryControlSection(
                                 LiquidGlassChip(
                                     label = chipLabel,
                                     isSelected = isSelected,
-                                    flat = true,
                                     testTag = "crop_aspect_${preset.name.lowercase(Locale.US)}",
                                     onClick = {
                                         hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -3871,7 +3853,7 @@ private fun GeometryControlSection(
                             )
                         }
 
-                        ScrollableGlassSegments(
+                        HorizontalGlassStrip(
                             stripTestTag = "gallery_frame_ratio_row"
                         ) {
                             GalleryFrameRatio.entries.forEach { ratio ->
@@ -3879,7 +3861,6 @@ private fun GeometryControlSection(
                                     label = ratio.label,
                                     isSelected = params.frameCanvasRatio == ratio,
                                     enabled = params.hasGalleryFrame,
-                                    flat = true,
                                     testTag = "frame_ratio_${ratio.name.lowercase(Locale.US)}",
                                     onClick = {
                                         FortnoxHaptics.apertureDetent(hostView)
@@ -3887,12 +3868,12 @@ private fun GeometryControlSection(
                                     }
                                 )
                             }
+                        }
+                        HorizontalGlassStrip {
                             LiquidGlassChip(
                                 label = stringResource(R.string.param_frame_gallery_bottom),
                                 isSelected = params.frameGalleryBottom,
                                 enabled = params.hasGalleryFrame,
-                                flat = true,
-                                isActive = params.frameGalleryBottom && params.hasGalleryFrame,
                                 testTag = "frame_gallery_bottom_toggle",
                                 onClick = {
                                     FortnoxHaptics.apertureDetent(hostView)
@@ -3954,8 +3935,6 @@ private fun GeometryControlSection(
         ) {
             LiquidGlassChip(
                 label = "Отмена",
-                isSelected = false,
-                flat = true,
                 testTag = "cancel_crop_button",
                 onClick = onCancel
             )
@@ -3973,7 +3952,6 @@ private fun GeometryControlSection(
             }
             LiquidGlassChip(
                 label = "Готово",
-                isSelected = false,
                 primaryAction = true,
                 enabled = !uiState.isAnalyzingPerspective,
                 testTag = "confirm_crop_button",
@@ -4366,7 +4344,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                             .heightIn(min = 48.dp)
                             .clip(btnShape)
                             .background(ControlIdle)
-                            .border(0.85.dp, HairlineMedium, btnShape)
+                            .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, btnShape)
                             .testTag("discard_dialog_cancel_button")
                             .clickable(
                                 interactionSource = cancelInteraction,
@@ -4394,7 +4372,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                             .heightIn(min = 48.dp)
                             .clip(btnShape)
                             .background(HalationRed.copy(alpha = 0.16f))
-                            .border(0.85.dp, HalationRed.copy(alpha = 0.45f), btnShape)
+                            .border(FortnoxGlassMetrics.OutlineWidth, HalationRed.copy(alpha = 0.45f), btnShape)
                             .testTag("discard_dialog_confirm_button")
                             .clickable(
                                 interactionSource = confirmInteraction,
@@ -4563,7 +4541,7 @@ private fun RenameRecipeLiquidGlassDialog(
                             .heightIn(min = 48.dp)
                             .clip(btnShape)
                             .background(ControlIdle)
-                            .border(0.85.dp, HairlineMedium, btnShape)
+                            .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, btnShape)
                             .testTag("rename_recipe_cancel_button")
                             .clickable(
                                 interactionSource = cancelInteraction,
@@ -4591,7 +4569,6 @@ private fun RenameRecipeLiquidGlassDialog(
                             .heightIn(min = 48.dp)
                             .clip(btnShape)
                             .background(StudioActionFill)
-                            .border(0.85.dp, StudioAccent, btnShape)
                             .testTag("rename_recipe_confirm_button")
                             .clickable(
                                 interactionSource = saveInteraction,
@@ -4602,22 +4579,13 @@ private fun RenameRecipeLiquidGlassDialog(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = ControlSelectedInk,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Сохранить",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = ControlSelectedInk
-                            )
-                        }
+                        Text(
+                            text = "Сохранить",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ControlSelectedInk
+                        )
                     }
                 }
             }

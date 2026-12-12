@@ -846,11 +846,12 @@ internal fun PresetArchiveSheetDialog(
                         ArchiveSheetTab.MANAGE -> {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 // Фильтр категорий
-                                HorizontalGlassStrip(horizontalPadding = 18.dp, spacing = 7.dp) {
+                                ScrollableGlassSegments(horizontalPadding = 18.dp) {
                                     manageCategories.forEach { cat ->
                                         LiquidGlassChip(
                                             label = cat.label,
                                             isSelected = manageCategory == cat,
+                                            segment = true,
                                             testTag = "archive_manage_cat_${cat.name.lowercase()}",
                                             onClick = {
                                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

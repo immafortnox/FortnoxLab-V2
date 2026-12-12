@@ -126,12 +126,11 @@ internal fun GlassEffectInspector(
             when (tab) {
                 0 -> {
                     val activePattern = FrostedGlassPattern.fromShaderCode(params.frostedGlassPattern)
-                    ScrollableGlassSegments(stripTestTag = "frosted_glass_pattern_strip") {
+                    HorizontalGlassStrip(stripTestTag = "frosted_glass_pattern_strip") {
                         FrostedGlassPattern.entries.forEach { pattern ->
                             LiquidGlassChip(
                                 label = pattern.label,
                                 isSelected = frostedActive && activePattern == pattern,
-                                flat = true,
                                 testTag = "frosted_glass_pattern_${pattern.tagSuffix}",
                                 onClick = {
                                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1413,12 +1412,11 @@ private fun StarburstDiffractionSubInspector(
         )
     }
 
-    ScrollableGlassSegments(stripTestTag = "star_diff_shape_strip") {
+    HorizontalGlassStrip(stripTestTag = "star_diff_shape_strip") {
         StarDiffShape.entries.forEach { shape ->
             LiquidGlassChip(
                 label = shape.label,
                 isSelected = isDiffOn && activeShape == shape,
-                flat = true,
                 testTag = "star_diff_rays_${shape.tagSuffix}",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

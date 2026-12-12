@@ -69,10 +69,6 @@ fun CrossChemistryStudioSection(
             hostView = hostView,
             modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
             itemTestTags = categories.map { "cross_chem_cat_${it.name.lowercase(Locale.US)}" },
-            activeDots = categories.map { cat ->
-                activeShiftMode != ChannelShiftMode.OFF &&
-                    (cat == CrossChemCategory.ALL || activeShiftMode.category == cat)
-            },
             onSelect = { idx ->
                 categories.getOrNull(idx)?.let(viewModel::selectCrossChemCategory)
             }
