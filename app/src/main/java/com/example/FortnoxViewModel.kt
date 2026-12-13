@@ -1913,7 +1913,7 @@ enum class SpectrumSubTag(val label: String) {
 }
 
 enum class FilterApplyMode(val label: String) {
-    WITH_EFFECTS("+ Эффекты"),
+    WITH_EFFECTS("Фильтр"),
     COLOR_ONLY("Только цвет")
 }
 
@@ -4024,7 +4024,6 @@ class FortnoxViewModel : ViewModel() {
         val currentState = _uiState.value
         if (currentState.filterApplyMode == mode) return
 
-        bannerDismissJob?.cancel()
         val allLooks = currentState.userRecipes + presets
 
         if (mode == FilterApplyMode.COLOR_ONLY) {
@@ -4224,7 +4223,6 @@ class FortnoxViewModel : ViewModel() {
             } else {
                 _uiState.update { it.copy(filterApplyMode = mode) }
             }
-            postTransientBanner("Режим: Только цвет", 1500L)
         } else {
             val activeLook = if (currentState.activeFilterId != "bypass_raw") {
                 allLooks.firstOrNull { it.id == currentState.activeFilterId }
@@ -4235,7 +4233,6 @@ class FortnoxViewModel : ViewModel() {
             if (activeLook != null && !activeLook.isUserRecipe) {
                 applyPreset(activeLook, preserveManualOverrides = true)
             }
-            postTransientBanner("Режим: + Эффекты", 1500L)
         }
     }
 
@@ -4404,6 +4401,7 @@ class FortnoxViewModel : ViewModel() {
             val isRepeatTap = preset.id != "bypass_raw" && state.activePresetId == preset.id
             val nextIntensity = when {
                 preset.id == "bypass_raw" -> 1.0f
+                preserveManualOverrides -> cur.filterIntensity.coerceIn(0f, 1.25f)
                 isRepeatTap -> {
                     val stepped = when {
                         cur.filterIntensity > 0.85f -> 0.70f

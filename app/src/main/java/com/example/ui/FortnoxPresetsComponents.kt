@@ -3,6 +3,8 @@ package com.example.ui
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -299,19 +301,79 @@ internal fun PresetCategoryStrip(
     }
 }
 
-/**
- * Переключатель режима применения пресета: «+ Эффекты» / «Только цвет».
- */
 @Composable
-internal fun FilterApplyModeBar(
+internal fun FilterQuickControls(
+    uiState: FortnoxUiState,
+    viewModel: FortnoxViewModel,
+    hostView: View,
+    onSettings: () -> Unit
+) {
+    val measurer = rememberTextMeasurer()
+    val style = controlLabelStyle()
+    val density = LocalDensity.current
+    val modes = FilterApplyMode.entries
+    val full = modes.map { it.label }
+    val short = listOf("Фильтр", "Цвет")
+    // Reserve both segments and the widest percentage before sizing the track.
+    val (fullWidth, shortWidth) = remember(measurer, style, density) {
+        fun width(labels: List<String>) = with(density) {
+            labels.fold(6.dp) { total, label ->
+                total + maxOf(44.dp, measurer.measure(label, style, softWrap = false).size.width.toDp() + 16.dp)
+            }
+        }
+        width(full) to width(short)
+    }
+    val percentWidth = with(density) { 39.sp.toDp() }
+    val gap = FortnoxGlassMetrics.ChipSpacing
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val space = maxWidth - FortnoxGlassMetrics.IconButtonSize - gap
+        // Material Slider expands its semantics bounds by 10 dp on each side.
+        val trackGap = FortnoxGlassMetrics.GroupGap
+        val modeBudget = space - trackGap - percentWidth - 80.dp
+        val stacked = shortWidth > modeBudget
+        val useFull = fullWidth <= (if (stacked) space else modeBudget)
+        val strength: @Composable () -> Unit = {
+            FilterStrength(uiState, viewModel, hostView, inlineValue = true, valueWidth = percentWidth)
+        }
+        Column {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                FilterApplyModeBar(
+                    uiState.filterApplyMode, hostView, viewModel::setFilterApplyMode,
+                    modifier = if (stacked) Modifier.weight(1f) else Modifier.width(if (useFull) fullWidth else shortWidth),
+                    labels = if (useFull) full else short
+                )
+                if (!stacked) Box(Modifier.weight(1f).padding(start = trackGap - gap)) { strength() }
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Tune,
+                    contentDescription = "Настройки и действия фильтра",
+                    isActive = false,
+                    testTag = "toggle_filter_settings",
+                    onClick = {
+                        FortnoxHaptics.apertureDetent(hostView)
+                        onSettings()
+                    }
+                )
+            }
+            if (stacked) strength()
+        }
+    }
+}
+
+@Composable
+private fun FilterApplyModeBar(
     applyMode: FilterApplyMode,
     hostView: View,
     onSelectMode: (FilterApplyMode) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    labels: List<String> = FilterApplyMode.entries.map { it.label }
 ) {
     val modes = FilterApplyMode.entries
     LiquidGlassSegmentedRow(
-        tabs = modes.map { it.label },
+        tabs = labels,
         selectedIndex = modes.indexOf(applyMode),
         tagPrefix = "filter_mode",
         itemTestTags = modes.map {
@@ -320,6 +382,29 @@ internal fun FilterApplyModeBar(
         hostView = hostView,
         onSelect = { onSelectMode(modes[it]) },
         modifier = modifier.testTag("filter_apply_mode_toggle")
+    )
+}
+
+@Composable
+private fun FilterStrength(
+    uiState: FortnoxUiState,
+    viewModel: FortnoxViewModel,
+    hostView: View,
+    inlineValue: Boolean = false,
+    valueWidth: androidx.compose.ui.unit.Dp = 54.dp
+) {
+    StudioParameterSlider(
+        label = stringResource(R.string.param_filter_intensity),
+        value = uiState.params.filterIntensity,
+        defaultValue = 1.0f,
+        valueRange = 0.00f..1.25f,
+        formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
+        accentColor = StudioAccent,
+        testTag = "slider_filter_intensity",
+        hostView = hostView,
+        inlineValue = inlineValue,
+        valueWidth = valueWidth,
+        onValueChange = viewModel::updateFilterIntensity
     )
 }
 
@@ -337,18 +422,7 @@ internal fun FilterSettings(
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
     ) {
         FilterApplyModeBar(uiState.filterApplyMode, hostView, viewModel::setFilterApplyMode)
-        StudioParameterSlider(
-            label = stringResource(R.string.param_filter_intensity),
-            value = uiState.params.filterIntensity,
-            defaultValue = 1.0f,
-            valueRange = 0.00f..1.25f,
-            formattedValue = "${(uiState.params.filterIntensity * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_filter_intensity",
-            hostView = hostView,
-            valueWidth = 54.dp,
-            onValueChange = viewModel::updateFilterIntensity
-        )
+        FilterStrength(uiState, viewModel, hostView)
         StudioParameterSlider(
             label = stringResource(R.string.param_fx_push_process),
             value = uiState.params.pushProcess,

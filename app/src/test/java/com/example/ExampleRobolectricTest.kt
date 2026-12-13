@@ -7254,6 +7254,61 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h700dp-port-mdpi")
+    fun quickFiltersKeepBothModesAndFullStrengthAccessibleWithLargeText() {
+        val model = FortnoxViewModel()
+        model.setDecodedPlate(Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888), "FILTER.JPG")
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
+                FortnoxLabTheme { FortnoxScreen(model) }
+            }
+        }
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        val mode = composeTestRule.onNodeWithTag("filter_mode_color_only").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("filter_mode_with_effects").assertIsDisplayed()
+        val slider = composeTestRule.onNodeWithTag("slider_filter_intensity").assertIsDisplayed()
+        val track = slider.getUnclippedBoundsInRoot()
+        val segment = mode.getUnclippedBoundsInRoot()
+        assertTrue("Mode $segment overlaps strength $track", track.top >= segment.bottom || track.left >= segment.right)
+        assertTrue("Track too short: $track", track.right - track.left >= 79.dp)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1.25f) }
+        composeTestRule.onNodeWithText("125%").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("presets_vertical_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("toggle_filter_settings").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp-port-mdpi")
+    fun quickFilterControlsKeepStrengthAndCatalogPosition() {
+        val model = FortnoxViewModel()
+        model.setDecodedPlate(Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888), "FILTER.JPG")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(model) } }
+        composeTestRule.onNodeWithTag("tab_filters").performClick()
+        val list = composeTestRule.onNodeWithTag("presets_vertical_list")
+        fun position() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        list.performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 32f) }
+        val before = position()
+        assertTrue(before > 0f)
+        val slider = composeTestRule.onNodeWithTag("slider_filter_intensity")
+        slider.assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(0.08f) }
+        for (mode in listOf(FilterApplyMode.COLOR_ONLY, FilterApplyMode.WITH_EFFECTS)) {
+            val tag = if (mode == FilterApplyMode.COLOR_ONLY) "filter_mode_color_only" else "filter_mode_with_effects"
+            composeTestRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
+            composeTestRule.waitForIdle()
+            assertEquals(mode, model.uiState.value.filterApplyMode)
+            assertEquals(0.08f, model.uiState.value.params.filterIntensity, 0.001f)
+            assertEquals(before, position(), 0.001f)
+        }
+        val settings = composeTestRule.onNodeWithTag("toggle_filter_settings")
+        settings.performClick()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").performScrollTo().assertIsDisplayed()
+        settings.performClick()
+        assertEquals(before, position(), 0.001f)
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-port-mdpi")
     fun presetTapsKeepRibbonAndCatalogScrollOffsetsAt360dp() {
         val viewModel = FortnoxViewModel()

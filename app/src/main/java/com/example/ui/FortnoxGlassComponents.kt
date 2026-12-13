@@ -629,7 +629,7 @@ internal fun HorizontalGlassStrip(
 }
 
 @Composable
-private fun controlLabelStyle() = MaterialTheme.typography.labelLarge.copy(
+internal fun controlLabelStyle() = MaterialTheme.typography.labelLarge.copy(
     fontWeight = FontWeight.Medium,
     fontSize = 12.5.sp,
     lineHeight = 15.sp,

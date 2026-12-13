@@ -1961,7 +1961,11 @@ private fun StudioFloatingLiquidSheet(
 
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)) {
                 val filterHeader = !showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS
-                val narrowFilters = filterHeader &&
+                if (filterHeader && !showFilterSettings) {
+                    FilterQuickControls(uiState, viewModel, hostView, onToggleFilterSettings)
+                    return@BoxWithConstraints
+                }
+                val compactFilterSettings = filterHeader &&
                     maxWidth < FortnoxGlassMetrics.IconButtonSize * 6 + 24.dp + with(LocalDensity.current) { 80.sp.toDp() }
                 val compactReset = maxWidth < with(LocalDensity.current) { 280.sp.toDp() }
                 Row(
@@ -1991,9 +1995,9 @@ private fun StudioFloatingLiquidSheet(
                         }
                         if (filterHeader) {
                             LiquidGlassIconButton(
-                                icon = if (showFilterSettings) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Rounded.Tune,
-                                contentDescription = if (showFilterSettings) "К списку пресетов" else "Настройки фильтра",
-                                isActive = showFilterSettings,
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "К списку пресетов",
+                                isActive = true,
                                 testTag = "toggle_filter_settings",
                                 onClick = {
                                     FortnoxHaptics.apertureDetent(hostView)
@@ -2001,8 +2005,8 @@ private fun StudioFloatingLiquidSheet(
                                 }
                             )
                         }
-                        if (!narrowFilters) Text(
-                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else if (filterHeader && showFilterSettings) "Настройки" else selectedEffect?.label ?: uiState.activeTab.title,
+                        if (!compactFilterSettings) Text(
+                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else if (filterHeader) "Фильтры" else selectedEffect?.label ?: uiState.activeTab.title,
                             style = (if (compactSheet) {
                                 MaterialTheme.typography.titleMedium
                             } else {
@@ -4041,6 +4045,7 @@ internal fun StudioParameterSlider(
     hapticStep: Float? = null,
     tintTrack: Boolean = false,
     temperatureTrack: Boolean = false,
+    inlineValue: Boolean = false,
     hueOrigin: Float = 0f,
     hueTrack: Boolean = false,
     enabled: Boolean = true,
@@ -4299,6 +4304,16 @@ internal fun StudioParameterSlider(
                 )
             }
     ) {
+        if (inlineValue) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                sliderTrack(Modifier.weight(1f))
+                Text(
+                    text = displayValue, style = numberStyle, color = valueColor,
+                    textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(valueWidth)
+                )
+            }
+            return@BoxWithConstraints
+        }
         val numberMaxWidth = maxWidth * 0.55f
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
