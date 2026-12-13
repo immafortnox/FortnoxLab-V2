@@ -246,12 +246,11 @@ internal fun EffectsStudioSection(
                     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                         CatalogSymbol(entry, if (active) TextPrimary else TextSecondary)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.label, style = MaterialTheme.typography.bodyMedium,
-                            color = if (enabled) TextPrimary else TextMuted)
-                        Text(entry.mode?.shortHint ?: entry.tool.shortHint,
-                            style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                    }
+                    Text(
+                        entry.label, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) TextPrimary else TextMuted
+                    )
                     if (active) {
                         val amount = entry.mode?.let { uiState.params.vintageOpticBadgeText(it) }
                             ?: uiState.params.effectBadgeText(entry.tool)

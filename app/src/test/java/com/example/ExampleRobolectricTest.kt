@@ -7479,6 +7479,40 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun reagentSeriesScalesAndRestoresSpectralLayers() {
+        val vm = FortnoxViewModel()
+        vm.selectPresetCategory(PresetCategory.EXPERIMENTAL)
+        vm.updatePresetSearchQuery("Реактив")
+        val series = vm.visiblePresetsFor()
+        assertEquals(6, series.map { it.id }.distinct().size)
+        for (preset in series) {
+            vm.updateFilterIntensity(1f)
+            vm.applyFilterOrPreset(preset)
+            val expected = preset.params.editorial
+            val full = vm.uiState.value.params
+            assertEquals(expected.bandA, full.editorial.bandA)
+            assertEquals(expected.bandB, full.editorial.bandB)
+            assertEquals(expected.fluorescence, full.editorial.fluorescence)
+            assertEquals(expected.chemicalBath, full.editorial.chemicalBath)
+            assertTrue(full.requiresCompositePipeline())
+            vm.updateFilterIntensity(0.5f)
+            vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+            val color = vm.uiState.value.params
+            assertEquals(0f, color.editorial.bandA.amount, 0f)
+            assertEquals(0f, color.editorial.bandB.amount, 0f)
+            assertEquals(0f, color.editorial.fluorescence.amount, 0f)
+            assertEquals(0f, color.editorial.chemicalBath.strength, 0f)
+            assertTrue(color.hasPureLightTabAdjustments || color.hasPureColorTabAdjustments)
+            vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
+            val restored = vm.uiState.value.params.editorial
+            assertEquals(expected.bandA.scaled(0.5f), restored.bandA)
+            assertEquals(expected.bandB.scaled(0.5f), restored.bandB)
+            assertEquals(expected.fluorescence.scaled(0.5f), restored.fluorescence)
+            assertEquals(expected.chemicalBath.scaled(0.5f), restored.chemicalBath)
+        }
+    }
+
+    @Test
     fun spectralLayersAreIndependentAndRoundTrip() {
         val vm = FortnoxViewModel()
         assertFalse(vm.uiState.value.params.requiresCompositePipeline())

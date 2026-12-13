@@ -2827,11 +2827,6 @@ private fun ColorControlSection(
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(
-                text = "Баланс белого",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
-            )
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_warmth),
                 value = params.warmthShift,
@@ -2859,7 +2854,7 @@ private fun ColorControlSection(
                 onValueChange = viewModel::updateTintShift
             )
 
-            Text("Насыщенность и плотность", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+            Spacer(Modifier.height(FortnoxGlassMetrics.ControlGap))
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_saturation),
                 value = params.saturation,
@@ -3850,11 +3845,7 @@ private fun GeometryControlSection(
                     onFlipVertical = viewModel::toggleFlipVertical,
                     onToggleCropOrientation = viewModel::toggleCropAspectOrientation
                 )
-                Text(
-                    "Выравнивание",
-                    Modifier.padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, top = 6.dp),
-                    style = MaterialTheme.typography.titleSmall, color = TextSecondary
-                )
+                Spacer(Modifier.height(FortnoxGlassMetrics.ControlGap))
                 GlassSegments(
                     UprightMode.entries.map { it.label }, UprightMode.entries.indexOfFirst { it == uiState.activeUprightMode },
                     stripTestTag = "upright_modes_row"
