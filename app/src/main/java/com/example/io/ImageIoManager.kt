@@ -15,7 +15,6 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -78,8 +77,8 @@ object ImageIoManager {
         val maxSide = max(argbSource.width, argbSource.height)
         if (maxSide <= maxDim || maxDim <= 0) return argbSource
         val scale = maxDim.toFloat() / maxSide.toFloat()
-        val targetW = max(16, (argbSource.width * scale).roundToInt())
-        val targetH = max(16, (argbSource.height * scale).roundToInt())
+        val targetW = max(1, (argbSource.width * scale).roundToInt())
+        val targetH = max(1, (argbSource.height * scale).roundToInt())
         return try {
             val scaled = Bitmap.createScaledBitmap(argbSource, targetW, targetH, true)
             if (scaled != argbSource && !argbSource.isRecycled) {
@@ -181,6 +180,9 @@ object ImageIoManager {
                 originalHeight = max(oriented.height, fullH),
                 isRawDng = isRaw
             )
+        } catch (e: OutOfMemoryError) {
+            Log.e(TAG, "Insufficient memory to decode $logTagContext", e)
+            null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to decode $logTagContext bitmap from URI: $uri", e)
             null
@@ -190,7 +192,7 @@ object ImageIoManager {
     suspend fun decodeFromUri(context: Context, uri: Uri): DecodedPlate? = withContext(Dispatchers.IO) {
         val raw = isRawMimeOrExtension(context, uri)
         // ImageDecoder reads oriented dimensions and decodes to preview size from one source.
-        // Keep the existing RAW/legacy decoder and full-resolution export path.
+        // Keep the existing RAW/legacy decoder as a fallback.
         val useImageDecoder = !raw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         if (useImageDecoder) {
             decodeViaImageDecoder(context, uri, MAX_PREVIEW_DIMENSION)?.let { return@withContext it }
@@ -215,11 +217,18 @@ object ImageIoManager {
         maxDim: Int = MAX_EXPORT_DIMENSION
     ): Bitmap? = withContext(Dispatchers.IO) {
         val targetCap = if (maxDim > 0) min(maxDim, MAX_EXPORT_DIMENSION) else MAX_EXPORT_DIMENSION
+        val raw = isRawMimeOrExtension(context, uri)
+        val modern = !raw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        if (modern) {
+            decodeViaImageDecoder(context, uri, targetCap)?.let { return@withContext it.bitmap }
+        }
         decodeScaledPlate(
             context = context,
             uri = uri,
             maxDimension = targetCap,
-            logTagContext = "high-resolution export"
+            logTagContext = "high-resolution export",
+            isRaw = raw,
+            triedImageDecoder = modern
         )?.bitmap
     }
 
@@ -240,7 +249,7 @@ object ImageIoManager {
                 val maxSide = max(w, h)
                 if (maxSide > maxDim && maxDim > 0) {
                     val scale = maxDim.toFloat() / maxSide.toFloat()
-                    decoder.setTargetSize(max(16, (w * scale).roundToInt()), max(16, (h * scale).roundToInt()))
+                    decoder.setTargetSize(max(1, (w * scale).roundToInt()), max(1, (h * scale).roundToInt()))
                 }
             }
             DecodedPlate(ensureSoftwareArgb8888(bitmap), originalWidth, originalHeight)
@@ -259,8 +268,8 @@ object ImageIoManager {
     ): String? = withContext(Dispatchers.IO) {
         val finalBitmap = if (maxDimension > 0 && max(bitmap.width, bitmap.height) > maxDimension) {
             val scale = maxDimension.toFloat() / max(bitmap.width, bitmap.height).toFloat()
-            val targetW = max(16, (bitmap.width * scale).roundToInt())
-            val targetH = max(16, (bitmap.height * scale).roundToInt())
+            val targetW = max(1, (bitmap.width * scale).roundToInt())
+            val targetH = max(1, (bitmap.height * scale).roundToInt())
             try {
                 Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
             } catch (_: OutOfMemoryError) {
@@ -301,12 +310,7 @@ object ImageIoManager {
             itemUri = resolver.insert(collection, contentValues) ?: return@withContext null
             val format = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
             val quality = if (asPng) 100 else jpegQuality.coerceIn(70, 100)
-            val outStream: OutputStream? = resolver.openOutputStream(itemUri)
-            if (outStream == null) {
-                resolver.delete(itemUri, null, null)
-                return@withContext null
-            }
-            outStream.use { stream ->
+            checkNotNull(resolver.openOutputStream(itemUri)).use { stream ->
                 if (!finalBitmap.compress(format, quality, stream)) {
                     throw IllegalStateException("Bitmap compression failed")
                 }
@@ -316,7 +320,7 @@ object ImageIoManager {
                 val publishValues = ContentValues().apply {
                     put(MediaStore.Images.Media.IS_PENDING, 0)
                 }
-                resolver.update(itemUri, publishValues, null, null)
+                check(resolver.update(itemUri, publishValues, null, null) == 1)
             }
             fileName
         } catch (e: Exception) {
@@ -362,12 +366,12 @@ object ImageIoManager {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
             ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(90f)
-                matrix.preScale(-1f, 1f)
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
             }
             ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(270f)
-                matrix.preScale(-1f, 1f)
+                matrix.setRotate(270f)
+                matrix.postScale(-1f, 1f)
             }
             else -> return bitmap
         }

@@ -1467,7 +1467,10 @@ data class FortnoxParams(
             (hasLightAdjustments && filterIntensity > 0.01f) ||
             hasGeometryAdjustments
 
-    fun normalizedForDirtyCheck(): FortnoxParams = copy(
+    fun normalizedForDirtyCheck(): FortnoxParams = if (
+        !isGeometryEditActive && !isSplitEnabled && splitPosition == 0.5f &&
+        diagnosticMode == 0 && zoom == 1f && panX == 0f && panY == 0f
+    ) this else copy(
         isGeometryEditActive = false,
         isSplitEnabled = false,
         splitPosition = 0.5f,
@@ -2033,6 +2036,18 @@ data class FortnoxUiState(
         return if (mode == null) params.isEffectActive(tool) else params.isVintageOpticActive(mode)
     }
 
+    internal val exportBusy: Boolean get() = isExporting || isExportingLut || isLoadingImage
+
+    internal fun withSavedLook(snapshot: FortnoxUiState): FortnoxUiState {
+        if (snapshot.plateLoadSequence != plateLoadSequence || snapshot.bitmap !== bitmap) return this
+        return copy(
+            lastSavedParams = snapshot.params.normalizedForDirtyCheck(),
+            lastSavedFilterId = snapshot.activeFilterId,
+            lastSavedPresetId = snapshot.activePresetId,
+            lastSavedCustomLutId = snapshot.customLut?.id?.takeIf { snapshot.params.customLutIntensity > 0.005f }
+        )
+    }
+
     val hasUnsavedChanges: Boolean
         get() {
             if (bitmap == null) return false
@@ -2081,6 +2096,8 @@ data class FortnoxUiState(
 
 private data class UndoHistoryEntry(
     val params: FortnoxParams,
+    val mode: FilterApplyMode,
+    val upright: UprightMode?,
     val activeFilterId: String,
     val activePresetId: String,
     val overriddenParams: Set<String> = emptySet(),
@@ -2102,6 +2119,9 @@ class FortnoxViewModel : ViewModel() {
 
     private var bannerDismissJob: Job? = null
     private var loadImageJob: Job? = null
+    private var importLutJob: Job? = null
+    private val recentIo = Dispatchers.IO.limitedParallelism(1)
+    private var recentRevision = 0L
     private var favoritesInitialized = false
 
     private val undoStack = ArrayDeque<UndoHistoryEntry>()
@@ -2127,8 +2147,13 @@ class FortnoxViewModel : ViewModel() {
      */
     val presets: List<FilmPreset> = FortnoxPresetCatalog.presets
 
+    private val catalogById = presets.associateBy { it.id }
+
+    private fun findLook(id: String, state: FortnoxUiState): FilmPreset? =
+        catalogById[id] ?: state.userRecipes.firstOrNull { it.id == id }
+
     private fun restoredPresetId(id: String, recipes: List<FilmPreset>): String =
-        if (id == "bypass_raw" || presets.any { it.id == id } || recipes.any { it.id == id }) {
+        if (id == "bypass_raw" || id in catalogById || recipes.any { it.id == id }) {
             id
         } else {
             "bypass_raw"
@@ -2168,7 +2193,14 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    private fun recordUndoSnapshot(continuousKey: String? = null) {
+    private fun FortnoxUiState.snapshot(upright: UprightMode? = activeUprightMode) = UndoHistoryEntry(
+        params, filterApplyMode, upright, activeFilterId, activePresetId, overriddenParams, customLut
+    )
+
+    private fun recordUndoSnapshot(
+        continuousKey: String? = null,
+        upright: UprightMode? = _uiState.value.activeUprightMode
+    ) {
         val now = SystemClock.elapsedRealtime()
         if (continuousKey != null &&
             continuousKey == lastContinuousEditKey &&
@@ -2180,14 +2212,7 @@ class FortnoxViewModel : ViewModel() {
         lastContinuousEditKey = continuousKey
         lastContinuousEditTimestampMs = now
 
-        val cur = _uiState.value
-        val snapshot = UndoHistoryEntry(
-            params = cur.params,
-            activeFilterId = cur.activeFilterId,
-            activePresetId = cur.activePresetId,
-            overriddenParams = cur.overriddenParams,
-            customLut = cur.customLut
-        )
+        val snapshot = _uiState.value.snapshot(upright)
         redoStack.clear()
         if (undoStack.lastOrNull() == snapshot) return
         if (undoStack.size >= MAX_UNDO_STEPS) {
@@ -2200,14 +2225,7 @@ class FortnoxViewModel : ViewModel() {
         val previous = undoStack.removeLastOrNull() ?: return
         lastContinuousEditKey = null
         bannerDismissJob?.cancel()
-        val cur = _uiState.value
-        val currentSnapshot = UndoHistoryEntry(
-            params = cur.params,
-            activeFilterId = cur.activeFilterId,
-            activePresetId = cur.activePresetId,
-            overriddenParams = cur.overriddenParams,
-            customLut = cur.customLut
-        )
+        val currentSnapshot = _uiState.value.snapshot()
         if (redoStack.size >= MAX_UNDO_STEPS) {
             redoStack.removeFirst()
         }
@@ -2215,7 +2233,12 @@ class FortnoxViewModel : ViewModel() {
 
         _uiState.update { state ->
             state.copy(
+                filterApplyMode = previous.mode,
+                activeUprightMode = previous.upright,
                 params = previous.params.copy(
+                    diagnosticMode = 0,
+                    isSplitEnabled = false,
+                    splitPosition = 0.5f,
                     isGeometryEditActive = state.params.isGeometryEditActive,
                     zoom = state.params.zoom,
                     panX = state.params.panX,
@@ -2236,14 +2259,7 @@ class FortnoxViewModel : ViewModel() {
         val next = redoStack.removeLastOrNull() ?: return
         lastContinuousEditKey = null
         bannerDismissJob?.cancel()
-        val cur = _uiState.value
-        val currentSnapshot = UndoHistoryEntry(
-            params = cur.params,
-            activeFilterId = cur.activeFilterId,
-            activePresetId = cur.activePresetId,
-            overriddenParams = cur.overriddenParams,
-            customLut = cur.customLut
-        )
+        val currentSnapshot = _uiState.value.snapshot()
         if (undoStack.size >= MAX_UNDO_STEPS) {
             undoStack.removeFirst()
         }
@@ -2251,7 +2267,12 @@ class FortnoxViewModel : ViewModel() {
 
         _uiState.update { state ->
             state.copy(
+                filterApplyMode = next.mode,
+                activeUprightMode = next.upright,
                 params = next.params.copy(
+                    diagnosticMode = 0,
+                    isSplitEnabled = false,
+                    splitPosition = 0.5f,
                     isGeometryEditActive = state.params.isGeometryEditActive,
                     zoom = state.params.zoom,
                     panX = state.params.panX,
@@ -2297,12 +2318,15 @@ class FortnoxViewModel : ViewModel() {
                 // Ignore preference read issues in restricted test environments
             }
             val appCtx = context.applicationContext
-            viewModelScope.launch(Dispatchers.IO) {
-                val recent = RecentPlatesStore.loadRecent(appCtx)
-                if (recent.isNotEmpty()) {
-                    _uiState.update { it.copy(recentPlates = recent) }
-                }
-            }
+            updateRecent { RecentPlatesStore.loadRecent(appCtx) }
+        }
+    }
+
+    private fun updateRecent(operation: () -> List<RecentPlateItem>) {
+        val revision = ++recentRevision
+        viewModelScope.launch {
+            val items = withContext(recentIo) { operation() }
+            if (revision == recentRevision) _uiState.update { it.copy(recentPlates = items) }
         }
     }
 
@@ -2491,7 +2515,7 @@ class FortnoxViewModel : ViewModel() {
         val currentState = _uiState.value
         val existingCount = currentState.userRecipes.size
         val trimmedName = customName.trim().ifEmpty { "Пресет #${existingCount + 1}" }
-        val recipeId = "user_recipe_${System.currentTimeMillis()}"
+        val recipeId = "user_recipe_${java.util.UUID.randomUUID()}"
         val stockCode = "R${(existingCount + 1).coerceAtMost(99)}"
         val accentPalette = listOf(0xFFFF9F0A, 0xFF00E5FF, 0xFFFF375F, 0xFF32D74B, 0xFFBF5AF2)
         val accentHex = accentPalette[existingCount % accentPalette.size]
@@ -2564,7 +2588,7 @@ class FortnoxViewModel : ViewModel() {
     fun updateUserRecipe(recipeId: String, context: Context? = null) {
         val currentState = _uiState.value
         val target = currentState.userRecipes.find { it.id == recipeId } ?: return
-        val updatedParams = currentState.params.copy(
+        val updatedParams = currentState.params.forRendering().copy(
             isGeometryEditActive = false,
             isSplitEnabled = false,
             diagnosticMode = 0,
@@ -3287,20 +3311,11 @@ class FortnoxViewModel : ViewModel() {
                         ?.uppercase(Locale.US)
                         ?: "КАДР ГАЛЕРЕИ"
                     applyDecodedPlate(decoded, label, uri)
-                    val appCtx = context.applicationContext
-                    val savedBmp = decoded.bitmap
-                    val origW = decoded.originalWidth
-                    val origH = decoded.originalHeight
-                    viewModelScope.launch(Dispatchers.IO) {
-                        val updatedRecent = RecentPlatesStore.recordRecent(
-                            context = appCtx,
-                            sourceUri = uri,
-                            bitmap = savedBmp,
-                            displayName = label,
-                            originalWidth = origW,
-                            originalHeight = origH
+                    updateRecent {
+                        RecentPlatesStore.recordRecent(
+                            context, uri, decoded.bitmap, label, decoded.originalWidth, decoded.originalHeight,
+                            reopenedId = recent?.id
                         )
-                        _uiState.update { it.copy(recentPlates = updatedRecent) }
                     }
                 } else {
                     _uiState.update { it.copy(isLoadingImage = false) }
@@ -3308,8 +3323,7 @@ class FortnoxViewModel : ViewModel() {
                         postTransientBanner("Не удалось открыть выбранный файл", 2200L)
                     } else {
                         postTransientBanner("Файл больше недоступен", 2000L)
-                        val refreshed = withContext(Dispatchers.IO) { RecentPlatesStore.loadRecent(context) }
-                        _uiState.update { it.copy(recentPlates = refreshed) }
+                        updateRecent { RecentPlatesStore.loadRecent(context) }
                     }
                 }
             } catch (ce: CancellationException) {
@@ -3324,8 +3338,9 @@ class FortnoxViewModel : ViewModel() {
     fun clearRecentPlates(context: Context) {
         val appCtx = context.applicationContext
         _uiState.update { it.copy(recentPlates = emptyList()) }
-        viewModelScope.launch(Dispatchers.IO) {
+        updateRecent {
             RecentPlatesStore.clearAll(appCtx)
+            emptyList()
         }
         postTransientBanner("История открытых фото очищена", 1400L)
     }
@@ -3334,43 +3349,8 @@ class FortnoxViewModel : ViewModel() {
      * Loads a photograph into the darkroom with 100% clean neutral parameters (ZERO automatic effects).
      */
     fun setDecodedPlate(bitmap: Bitmap, plateName: String, isRawDng: Boolean = false) {
-        bannerDismissJob?.cancel()
-        geometryEditSession = null
-        val analysisJob = perspectiveAnalysisJob
-        perspectiveAnalysisJob = null
-        analysisJob?.cancel()
-        undoStack.clear()
-        redoStack.clear()
-        lastContinuousEditKey = null
-        _uiState.update { state ->
-            state.copy(
-                bitmap = bitmap,
-                sourceUri = null,
-                plateName = plateName,
-                imageWidth = bitmap.width,
-                imageHeight = bitmap.height,
-                isRawDng = isRawDng,
-                plateLoadSequence = state.plateLoadSequence + 1,
-                isSpotlightPlacementActive = false,
-                activeUprightMode = null,
-                isAnalyzingPerspective = false,
-                isLoadingImage = false,
-                statusBannerMessage = null,
-                activeFilterId = "bypass_raw",
-                activePresetId = "bypass_raw",
-                canUndo = false,
-                canRedo = false,
-                overriddenParams = emptySet(),
-                lastSavedParams = FortnoxParams(),
-                lastSavedFilterId = "bypass_raw",
-                lastSavedPresetId = "bypass_raw",
-                lastSavedCustomLutId = null,
-                customLut = null,
-                params = FortnoxParams(
-                    isGeometryEditActive = false
-                )
-            )
-        }
+        loadImageJob?.cancel()
+        applyDecodedPlate(ImageIoManager.DecodedPlate(bitmap, bitmap.width, bitmap.height, isRawDng), plateName)
     }
 
     private fun applyDecodedPlate(
@@ -3379,6 +3359,7 @@ class FortnoxViewModel : ViewModel() {
         sourceUri: Uri? = null
     ) {
         bannerDismissJob?.cancel()
+        importLutJob?.cancel()
         geometryEditSession = null
         val analysisJob = perspectiveAnalysisJob
         perspectiveAnalysisJob = null
@@ -3395,6 +3376,7 @@ class FortnoxViewModel : ViewModel() {
                 imageHeight = decoded.originalHeight,
                 isRawDng = decoded.isRawDng,
                 plateLoadSequence = state.plateLoadSequence + 1,
+                lastArchivedPresetId = null,
                 isSpotlightPlacementActive = false,
                 activeUprightMode = null,
                 isAnalyzingPerspective = false,
@@ -4023,15 +4005,13 @@ class FortnoxViewModel : ViewModel() {
         val currentState = _uiState.value
         if (currentState.filterApplyMode == mode) return
 
-        val allLooks = currentState.userRecipes + presets
-
         if (mode == FilterApplyMode.COLOR_ONLY) {
             val activeLookId = if (currentState.activePresetId != "bypass_raw") {
                 currentState.activePresetId
             } else {
                 currentState.activeFilterId
             }
-            val activeLook = allLooks.firstOrNull { it.id == activeLookId }
+            val activeLook = findLook(activeLookId, currentState)
 
             if (currentState.activePresetId != "bypass_raw" && activeLook != null && !activeLook.isUserRecipe) {
                 recordUndoSnapshot()
@@ -4224,13 +4204,14 @@ class FortnoxViewModel : ViewModel() {
             }
         } else {
             val activeLook = if (currentState.activeFilterId != "bypass_raw") {
-                allLooks.firstOrNull { it.id == currentState.activeFilterId }
+                findLook(currentState.activeFilterId, currentState)
             } else {
                 null
             }
-            _uiState.update { it.copy(filterApplyMode = mode) }
             if (activeLook != null && !activeLook.isUserRecipe) {
                 applyPreset(activeLook, preserveManualOverrides = true)
+            } else {
+                _uiState.update { it.copy(filterApplyMode = mode) }
             }
         }
     }
@@ -4255,9 +4236,8 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { state ->
             val cur = state.params
             val p = preset.params
-            val allLooks = state.userRecipes + presets
             val previousLookId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
-            val previousLook = allLooks.firstOrNull { it.id == previousLookId }
+            val previousLook = findLook(previousLookId, state)
             val isRepeatTap = preset.id != "bypass_raw" &&
                 state.activeFilterId == preset.id &&
                 state.activePresetId == "bypass_raw"
@@ -4426,6 +4406,7 @@ class FortnoxViewModel : ViewModel() {
                 if (retainOverrides && key in nextOverrides) currentVal else presetVal
 
             state.copy(
+                filterApplyMode = if (preserveManualOverrides) FilterApplyMode.WITH_EFFECTS else state.filterApplyMode,
                 activePresetId = preset.id,
                 activeFilterId = preset.id,
                 canUndo = undoStack.isNotEmpty(),
@@ -4735,12 +4716,13 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun updateFilterIntensity(value: Float) {
+        val clamped = value.coerceIn(0.0f, 1.25f)
+        if (_uiState.value.params.filterIntensity == clamped) return
         bannerDismissJob?.cancel()
         recordUndoSnapshot("filterIntensity")
         _uiState.update { state ->
-            val clamped = value.coerceIn(0.0f, 1.25f)
             val activePreset = if (state.activePresetId != "bypass_raw") {
-                (state.userRecipes + presets).firstOrNull { it.id == state.activePresetId }
+                findLook(state.activePresetId, state)
             } else {
                 null
             }
@@ -5329,6 +5311,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun resetColorParameters() {
+        importLutJob?.cancel()
         updateOpticalParams(
             continuousKey = null,
             "filmChemistry", "channelShiftIntensity", "devContrastBoost", "devColorSeparation",
@@ -5370,9 +5353,11 @@ class FortnoxViewModel : ViewModel() {
     // -------------------------------------------------------------------------
 
     fun importCubeLutFromUri(context: Context, uri: Uri) {
-        viewModelScope.launch {
+        val app = context.applicationContext
+        importLutJob?.cancel()
+        importLutJob = viewModelScope.launch {
             val parseResult = withContext(Dispatchers.IO) {
-                Lut3dEngine.parseCubeFromUri(context, uri)
+                Lut3dEngine.parseCubeFromUri(app, uri)
             }
             parseResult.onSuccess { lut ->
                 recordUndoSnapshot()
@@ -5401,6 +5386,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun clearCustomLut() {
+        importLutJob?.cancel()
         val cur = _uiState.value
         if (cur.customLut == null && cur.params.customLutIntensity <= 0.001f) return
         recordUndoSnapshot()
@@ -5430,7 +5416,7 @@ class FortnoxViewModel : ViewModel() {
 
     fun exportCurrentLookAsCubeLut(context: Context, targetUri: Uri? = null, lutSize: Int = 33) {
         val state = _uiState.value
-        if (state.isExportingLut) return
+        if (state.exportBusy) return
         val title = cubeTitle(state)
         val size = lutSize.coerceIn(17, 65)
         val app = context.applicationContext
@@ -7809,7 +7795,7 @@ class FortnoxViewModel : ViewModel() {
                     postTransientBanner("Уже ровно", 1800L)
                     return@launch
                 }
-                recordUndoSnapshot()
+                recordUndoSnapshot(upright = previousMode)
 
                 _uiState.update { state ->
                     state.copy(
@@ -8020,7 +8006,7 @@ class FortnoxViewModel : ViewModel() {
                     cropAspectPreset = CropAspectPreset.FREE,
                     isCropAspectInverted = false,
                     galleryFrame = if (keepFrame) state.params.galleryFrame else GalleryFrameParams(),
-                    isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
+                    isGeometryEditActive = state.params.isGeometryEditActive
                 )
             )
         }
@@ -8289,6 +8275,7 @@ class FortnoxViewModel : ViewModel() {
      * Resets all filters, presets, optical effects, light adjustments, and geometry back to 100% clean original.
      */
     fun resetAllParameters() {
+        importLutJob?.cancel()
         val cur = _uiState.value
         val alreadyClean = cur.params.disabledEffects.isEmpty() && !cur.params.hasAnyEffectOrEdit &&
             !cur.params.hasLightAdjustments &&
@@ -8312,7 +8299,7 @@ class FortnoxViewModel : ViewModel() {
                 canRedo = redoStack.isNotEmpty(),
                 overriddenParams = emptySet(),
                 params = FortnoxParams(
-                    isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
+                    isGeometryEditActive = state.params.isGeometryEditActive
                 )
             )
         }
@@ -8332,7 +8319,8 @@ class FortnoxViewModel : ViewModel() {
     fun exportFullResolution(context: Context) {
         val currentState = _uiState.value
         val previewBitmap = currentState.bitmap ?: return
-        if (currentState.isExporting) return
+        if (currentState.exportBusy) return
+        val app = context.applicationContext
 
         bannerDismissJob?.cancel()
         _uiState.update {
@@ -8342,99 +8330,52 @@ class FortnoxViewModel : ViewModel() {
             )
         }
 
-        ShaderBinaryCache.init(context)
-        val exportPreset = currentState.exportQualityPreset
-        val sourceUri = currentState.sourceUri
-        val exportParams = currentState.params.forRendering()
-        val exportCustomLut = currentState.customLut
-        val exportedFilterId = currentState.activeFilterId
-        val exportedPresetId = currentState.activePresetId
-        val exportedCustomLutId = if (exportCustomLut != null && exportParams.customLutIntensity > 0.005f) {
-            exportCustomLut.id
-        } else {
-            null
-        }
         viewModelScope.launch {
-            val exportedFileName = withContext(Dispatchers.Default) {
-                var highResSource: Bitmap? = null
-                var renderedBitmap: Bitmap? = null
-                try {
-                    val targetMaxDim = if (exportPreset.maxDimension > 0) exportPreset.maxDimension else 4096
-                    highResSource = if (sourceUri != null) {
-                        ImageIoManager.decodeHighResBitmapForExport(
-                            context = context,
-                            uri = sourceUri,
-                            maxDim = targetMaxDim
-                        )
-                    } else {
-                        null
-                    }
-                    val activeSource = highResSource ?: previewBitmap
-                    renderedBitmap = FortnoxGlRenderer.renderFullResolutionExport(
-                        sourceBitmap = activeSource,
-                        params = exportParams,
-                        customLut = exportCustomLut
-                    ) ?: return@withContext null
-
-                    ImageIoManager.saveBitmapToMediaStore(
-                        context = context,
-                        bitmap = renderedBitmap,
-                        asPng = exportPreset.asPng,
-                        jpegQuality = exportPreset.jpegQuality,
-                        maxDimension = exportPreset.maxDimension
-                    )
-                } finally {
-                    if (renderedBitmap != null &&
-                        renderedBitmap != previewBitmap &&
-                        renderedBitmap != highResSource &&
-                        !renderedBitmap.isRecycled
-                    ) {
-                        renderedBitmap.recycle()
-                    }
-                    if (highResSource != null &&
-                        highResSource != previewBitmap &&
-                        !highResSource.isRecycled
-                    ) {
-                        highResSource.recycle()
-                    }
-                }
+            val fileName = try {
+                withContext(Dispatchers.Default) { renderAndSave(app, currentState, previewBitmap) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                null
+            } catch (_: OutOfMemoryError) {
+                null
             }
-
             _uiState.update { state ->
-                if (exportedFileName != null) {
-                    state.copy(
-                        isExporting = false,
-                        lastSavedParams = exportParams.normalizedForDirtyCheck(),
-                        lastSavedFilterId = exportedFilterId,
-                        lastSavedPresetId = exportedPresetId,
-                        lastSavedCustomLutId = exportedCustomLutId
-                    )
-                } else {
-                    state.copy(isExporting = false)
-                }
+                val saved = if (fileName != null) state.withSavedLook(currentState) else state
+                saved.copy(isExporting = false)
             }
-            if (exportedFileName != null) {
-                postTransientBanner("${context.getString(R.string.export_success_prefix)}$exportedFileName", 2200L)
+            if (fileName != null) {
+                postTransientBanner("${app.getString(R.string.export_success_prefix)}$fileName", 2200L)
             } else {
                 postTransientBanner("Ошибка сохранения снимка", 2200L)
             }
         }
     }
 
-    internal fun markCurrentStateAsSaved() {
-        _uiState.update { state ->
-            val savedLutId = if (state.customLut != null && state.params.customLutIntensity > 0.005f) {
-                state.customLut.id
-            } else {
-                null
-            }
-            state.copy(
-                lastSavedParams = state.params.normalizedForDirtyCheck(),
-                lastSavedFilterId = state.activeFilterId,
-                lastSavedPresetId = state.activePresetId,
-                lastSavedCustomLutId = savedLutId
+    private suspend fun renderAndSave(app: Context, snapshot: FortnoxUiState, preview: Bitmap): String? {
+        ShaderBinaryCache.init(app)
+        val quality = snapshot.exportQualityPreset
+        val source = snapshot.sourceUri
+        val needsOriginal = max(snapshot.imageWidth, snapshot.imageHeight) > max(preview.width, preview.height)
+        val input = if (source != null && needsOriginal) {
+            ImageIoManager.decodeHighResBitmapForExport(app, source, quality.maxDimension) ?: return null
+        } else preview
+        var output: Bitmap? = null
+        try {
+            output = FortnoxGlRenderer.renderFullResolutionExport(
+                input, snapshot.params.forRendering(), snapshot.customLut
+            ) ?: return null
+            return ImageIoManager.saveBitmapToMediaStore(
+                app, output, quality.asPng, quality.jpegQuality, quality.maxDimension
             )
+        } finally {
+            if (output !== preview && output !== input) output?.recycle()
+            if (input !== preview) input.recycle()
         }
+    }
+
+    internal fun markCurrentStateAsSaved() {
+        _uiState.update { it.withSavedLook(it) }
     }
 
     private inline fun updateOpticalParams(
@@ -8442,10 +8383,13 @@ class FortnoxViewModel : ViewModel() {
         vararg overrideKeys: String,
         crossinline block: FortnoxParams.() -> FortnoxParams
     ) {
+        val current = _uiState.value.params
+        val updated = current.block()
+        if (updated == current) return
         bannerDismissJob?.cancel()
         recordUndoSnapshot(continuousKey)
         _uiState.update { state ->
-            val nextOverrides = if (overrideKeys.isEmpty()) {
+            val nextOverrides = if (overrideKeys.all { it in state.overriddenParams }) {
                 state.overriddenParams
             } else {
                 state.overriddenParams + overrideKeys
@@ -8455,7 +8399,7 @@ class FortnoxViewModel : ViewModel() {
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
                 statusBannerMessage = null,
-                params = state.params.block()
+                params = if (state.params === current) updated else state.params.block()
             )
         }
     }

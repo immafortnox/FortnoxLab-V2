@@ -115,6 +115,7 @@ internal fun StudioMenuSheetDialog(
     onSavePreset: () -> Unit = {},
     onResetPreset: (() -> Unit)? = null,
     activeLutTitle: String? = null,
+    exportEnabled: Boolean = true,
     onImportCubeLut: () -> Unit = {},
     onExportCubeLut: () -> Unit = {}
 ) {
@@ -209,7 +210,7 @@ internal fun StudioMenuSheetDialog(
                 }
             )
 
-            if (!filterMenu) StudioMenuActionCard(
+            if (!filterMenu && exportEnabled) StudioMenuActionCard(
                 icon = Icons.Rounded.Download,
                 title = stringResource(R.string.lut3d_export_title),
                 accentColor = TextPrimary,

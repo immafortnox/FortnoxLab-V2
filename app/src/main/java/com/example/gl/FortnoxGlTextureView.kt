@@ -13,7 +13,6 @@ import android.os.Looper
 import android.util.Log
 import android.view.TextureView
 import com.example.FortnoxParams
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.max
 
 /**
@@ -36,7 +35,7 @@ class FortnoxGlTextureView(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Object()
-    private val eventQueue = ConcurrentLinkedQueue<Runnable>()
+    private val retiredSurfaces = ArrayDeque<SurfaceTexture>()
 
     private var renderThread: RenderThread? = null
     private var pendingSurfaceTexture: SurfaceTexture? = null
@@ -48,27 +47,21 @@ class FortnoxGlTextureView(
     private var paused: Boolean = false
     private var renderRequested: Boolean = false
     private var sizeChanged: Boolean = false
-    private var hasEglSurface: Boolean = false
     private var isShutDown: Boolean = false
 
     private var lastReportedGlHealthy: Boolean? = null
-    private var lastSyncedBitmapRefHash: Int = 0
-    private var lastSyncedBitmapGenId: Int = -1
-    private var lastSyncedParams: FortnoxParams? = null
-    private var lastSyncedCustomLutId: String? = null
 
     init {
         ShaderBinaryCache.init(context)
         isOpaque = false
         surfaceTextureListener = this
-        renderer.onFrameRenderedListener = { ok ->
-            if (lastReportedGlHealthy != ok) {
-                lastReportedGlHealthy = ok
-                mainHandler.post {
-                    onGlAvailabilityChanged(ok)
-                }
-            }
-        }
+        renderer.onFrameRenderedListener = ::reportHealth
+    }
+
+    private fun reportHealth(ok: Boolean) {
+        if (lastReportedGlHealthy == ok) return
+        lastReportedGlHealthy = ok
+        mainHandler.post { if (!isShutDown) onGlAvailabilityChanged(ok) }
     }
 
     /**
@@ -77,50 +70,10 @@ class FortnoxGlTextureView(
      * Prevents Compose UI-only recompositions (tab switches, animations, dialogs) from stalling the GPU.
      */
     fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams, customLut: Lut3dData? = null): Boolean {
-        var needsRender = false
-        if (bitmap != null && !bitmap.isRecycled) {
-            val refHash = System.identityHashCode(bitmap)
-            val genId = bitmap.generationId
-            if (refHash != lastSyncedBitmapRefHash || genId != lastSyncedBitmapGenId) {
-                lastSyncedBitmapRefHash = refHash
-                lastSyncedBitmapGenId = genId
-                renderer.setBitmap(bitmap)
-                needsRender = true
-            }
-        }
-        val lutId = customLut?.id
-        if (lutId != lastSyncedCustomLutId) {
-            lastSyncedCustomLutId = lutId
-            renderer.setCustomLut(customLut)
-            needsRender = true
-        }
-        if (lastSyncedParams != params) {
-            lastSyncedParams = params
-            renderer.updateParams(params)
-            needsRender = true
-        }
-        if (needsRender) {
-            requestRender()
-        }
-        return needsRender
-    }
-
-    fun setBitmap(bitmap: Bitmap) {
-        if (bitmap.isRecycled) return
-        val refHash = System.identityHashCode(bitmap)
-        val genId = bitmap.generationId
-        if (refHash == lastSyncedBitmapRefHash && genId == lastSyncedBitmapGenId) return
-        lastSyncedBitmapRefHash = refHash
-        lastSyncedBitmapGenId = genId
-        renderer.setBitmap(bitmap)
+        if (isShutDown || bitmap?.isRecycled == true) return false
+        if (!renderer.submitPreview(bitmap, params, customLut)) return false
         requestRender()
-    }
-
-    fun updateParams(params: FortnoxParams) {
-        if (lastSyncedParams == params) return
-        lastSyncedParams = params
-        renderer.updateParams(params)
-        requestRender()
+        return true
     }
 
     fun requestRender() {
@@ -157,30 +110,12 @@ class FortnoxGlTextureView(
         }
     }
 
-    fun queueEvent(runnable: Runnable) {
-        synchronized(lock) {
-            if (isShutDown || renderThread == null) return
-            eventQueue.add(runnable)
-            lock.notifyAll()
-        }
-    }
-
     fun shutdown() {
-        val threadToJoin: RenderThread?
         synchronized(lock) {
             isShutDown = true
             surfaceAvailable = false
             pendingSurfaceTexture = null
-            threadToJoin = renderThread
-            renderThread = null
             lock.notifyAll()
-        }
-        if (threadToJoin != null && Thread.currentThread() !== threadToJoin) {
-            try {
-                threadToJoin.join(500L)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
         }
     }
 
@@ -219,22 +154,17 @@ class FortnoxGlTextureView(
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
         synchronized(lock) {
-            surfaceAvailable = false
-            pendingSurfaceTexture = null
-            lock.notifyAll()
-            val deadline = System.currentTimeMillis() + 450L
-            while (hasEglSurface && !isShutDown && renderThread?.isAlive == true) {
-                val remaining = deadline - System.currentTimeMillis()
-                if (remaining <= 0L) break
-                try {
-                    lock.wait(remaining)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    break
-                }
+            if (pendingSurfaceTexture === surface) {
+                surfaceAvailable = false
+                pendingSurfaceTexture = null
             }
+            // Transfer ownership until the GL thread has unbound the old window. Never
+            // block the UI waiting for a shader compilation or a vsync-limited swap.
+            if (renderThread == null) return true
+            retiredSurfaces.addLast(surface)
+            lock.notifyAll()
+            return false
         }
-        return true
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
@@ -249,6 +179,7 @@ class FortnoxGlTextureView(
         private var initializedProgramSurface = false
 
         override fun run() {
+            var retrying = false
             try {
                 while (true) {
                     var currentSt: SurfaceTexture? = null
@@ -258,48 +189,27 @@ class FortnoxGlTextureView(
                     var visibleHeight = 1
                     var doSizeChanged = false
 
+                    var retired: SurfaceTexture? = null
                     synchronized(lock) {
                         while (true) {
-                            while (true) {
-                                val task = eventQueue.poll() ?: break
-                                try {
-                                    task.run()
-                                } catch (t: Throwable) {
-                                    Log.w(TAG, "Queued GL event error", t)
-                                }
+                            if (isShutDown) return
+                            if (retiredSurfaces.isNotEmpty()) {
+                                retired = retiredSurfaces.removeFirst()
+                                break
                             }
-
-                            if (!surfaceAvailable && hasEglSurface) {
-                                // Detach and destroy ONLY the window EGLSurface; keep EGLContext,
-                                // compiled 500KB+ shader programs, textures, and FBO caches warm!
-                                destroyEglSurfaceOnly()
-                                hasEglSurface = false
-                                lock.notifyAll()
-                            }
-
-                            if (isShutDown) {
-                                return
-                            }
-
-                            val readyToDraw = surfaceAvailable &&
-                                !paused &&
-                                pendingSurfaceTexture != null &&
-                                surfaceWidth > 0 &&
-                                surfaceHeight > 0 &&
-                                (renderRequested || sizeChanged || !hasEglSurface)
-
-                            if (readyToDraw) {
+                            if (surfaceAvailable && !paused && pendingSurfaceTexture != null &&
+                                (renderRequested || sizeChanged)
+                            ) {
                                 currentSt = pendingSurfaceTexture
                                 w = surfaceWidth
                                 h = surfaceHeight
                                 visibleWidth = previewWidth.coerceIn(1, w)
                                 visibleHeight = previewHeight.coerceIn(1, h)
-                                doSizeChanged = sizeChanged || !hasEglSurface
+                                doSizeChanged = sizeChanged
                                 renderRequested = false
                                 sizeChanged = false
                                 break
                             }
-
                             try {
                                 lock.wait()
                             } catch (_: InterruptedException) {
@@ -308,25 +218,28 @@ class FortnoxGlTextureView(
                         }
                     }
 
+                    if (retired != null) {
+                        try {
+                            destroyEglSurfaceOnly()
+                        } finally {
+                            retired.release()
+                        }
+                        continue
+                    }
                     val surfaceTex = currentSt ?: continue
                     if (eglContext == EGL14.EGL_NO_CONTEXT) {
                         if (!initEglContext()) {
-                            notifyGlHealthy(false)
+                            reportHealth(false)
                             return
                         }
                     }
 
                     if (eglSurface == EGL14.EGL_NO_SURFACE) {
                         if (!createEglSurface(surfaceTex)) {
-                            notifyGlHealthy(false)
-                            synchronized(lock) {
-                                hasEglSurface = false
-                                lock.notifyAll()
-                            }
+                            destroyEglSurfaceOnly()
+                            reportHealth(false)
+                            // Wait for a fresh render request instead of spinning on a bad window.
                             continue
-                        }
-                        synchronized(lock) {
-                            hasEglSurface = true
                         }
                         if (!initializedProgramSurface) {
                             renderer.onSurfaceCreated(null, null)
@@ -335,19 +248,7 @@ class FortnoxGlTextureView(
                         doSizeChanged = true
                     }
 
-                    if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                        val err = EGL14.eglGetError()
-                        Log.w(TAG, "eglMakeCurrent failed: $err")
-                        if (err == EGL14.EGL_CONTEXT_LOST) {
-                            teardownAllEgl()
-                            requestRender()
-                        } else {
-                            destroyEglSurfaceOnly()
-                            synchronized(lock) { hasEglSurface = false }
-                        }
-                        continue
-                    }
-
+                    // createEglSurface binds this context on this dedicated thread.
                     if (doSizeChanged) {
                         renderer.setPreviewViewport(
                             width = visibleWidth,
@@ -362,27 +263,32 @@ class FortnoxGlTextureView(
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                         val swapErr = EGL14.eglGetError()
                         Log.w(TAG, "eglSwapBuffers failed: $swapErr")
+                        reportHealth(false)
                         if (swapErr == EGL14.EGL_CONTEXT_LOST) {
                             teardownAllEgl()
-                            requestRender()
+                        } else {
+                            destroyEglSurfaceOnly()
                         }
+                        // One retry per failed frame. A persistent EGL failure must sleep.
+                        if (!retrying) requestRender()
+                        retrying = true
+                    } else {
+                        retrying = false
                     }
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Fatal error in FortnoxGlTextureView render thread", t)
-                notifyGlHealthy(false)
+                reportHealth(false)
             } finally {
-                teardownAllEgl()
-                synchronized(lock) {
-                    hasEglSurface = false
-                    lock.notifyAll()
+                try {
+                    teardownAllEgl()
+                } finally {
+                    val remaining = synchronized(lock) {
+                        renderThread = null
+                        retiredSurfaces.toList().also { retiredSurfaces.clear() }
+                    }
+                    remaining.forEach { it.release() }
                 }
-            }
-        }
-
-        private fun notifyGlHealthy(healthy: Boolean) {
-            mainHandler.post {
-                onGlAvailabilityChanged(healthy)
             }
         }
 

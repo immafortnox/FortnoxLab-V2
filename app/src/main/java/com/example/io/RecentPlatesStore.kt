@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Locale
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -81,10 +81,30 @@ object RecentPlatesStore {
         bitmap: Bitmap,
         displayName: String,
         originalWidth: Int,
-        originalHeight: Int
+        originalHeight: Int,
+        reopenedId: String? = null
     ): List<RecentPlateItem> {
         if (bitmap.isRecycled) return loadRecent(context)
+        var partialThumb: File? = null
+        var partialPlate: File? = null
         return try {
+            val dir = File(context.cacheDir, DIR_RECENT).apply { mkdirs() }
+            val now = System.currentTimeMillis()
+            val existing = loadRecent(context).toMutableList()
+            val uriString = sourceUri?.toString()
+
+            // Deduplicate if the same URI or same cached plate was re-opened
+            val duplicateIdx = existing.indexOfFirst { item ->
+                item.id == reopenedId || (uriString != null && item.sourceUriString == uriString) ||
+                    (uriString != null && item.cachedPlatePath != null && Uri.fromFile(File(item.cachedPlatePath)).toString() == uriString)
+            }
+            if (duplicateIdx >= 0) {
+                val moved = existing.removeAt(duplicateIdx).copy(timestampMs = now)
+                existing.add(0, moved)
+                persistList(context, existing)
+                return existing
+            }
+
             // Best-effort persistable URI read grant (works for SAF documents, harmlessly ignored for transient pickers)
             if (sourceUri != null && sourceUri.scheme == "content") {
                 try {
@@ -97,32 +117,18 @@ object RecentPlatesStore {
                 }
             }
 
-            val dir = File(context.cacheDir, DIR_RECENT).apply { mkdirs() }
-            val now = System.currentTimeMillis()
-            val existing = loadRecent(context).toMutableList()
-            val uriString = sourceUri?.toString()
-
-            // Deduplicate if the same URI or same cached plate was re-opened
-            val duplicateIdx = existing.indexOfFirst { item ->
-                (uriString != null && item.sourceUriString == uriString) ||
-                    (uriString != null && item.cachedPlatePath != null && Uri.fromFile(File(item.cachedPlatePath)).toString() == uriString)
-            }
-            if (duplicateIdx >= 0) {
-                val moved = existing.removeAt(duplicateIdx).copy(timestampMs = now)
-                existing.add(0, moved)
-                persistList(context, existing)
-                return existing
-            }
-
-            val id = "plate_$now"
+            val id = "plate_${UUID.randomUUID()}"
             val thumbFile = File(dir, "${id}_thumb.jpg")
             val plateFile = File(dir, "${id}_plate.jpg")
+
+            partialThumb = thumbFile
+            partialPlate = plateFile
 
             // Save crisp small thumbnail for instant visual gallery carousel
             val maxSide = max(bitmap.width, bitmap.height).coerceAtLeast(1)
             val thumbScale = (THUMB_MAX_DIM.toFloat() / maxSide.toFloat()).coerceAtMost(1.0f)
-            val thumbW = max(32, (bitmap.width * thumbScale).roundToInt())
-            val thumbH = max(32, (bitmap.height * thumbScale).roundToInt())
+            val thumbW = max(1, (bitmap.width * thumbScale).roundToInt())
+            val thumbH = max(1, (bitmap.height * thumbScale).roundToInt())
             val thumbBmp = if (thumbScale < 0.99f) {
                 Bitmap.createScaledBitmap(bitmap, thumbW, thumbH, true)
             } else {
@@ -130,7 +136,7 @@ object RecentPlatesStore {
             }
             try {
                 FileOutputStream(thumbFile).use { out ->
-                    thumbBmp.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                    check(thumbBmp.compress(Bitmap.CompressFormat.JPEG, 86, out))
                 }
             } finally {
                 if (thumbBmp !== bitmap && !thumbBmp.isRecycled) {
@@ -140,7 +146,7 @@ object RecentPlatesStore {
 
             // Save working JPEG snapshot so reopening always works even after transient URI expiry
             FileOutputStream(plateFile).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out))
             }
 
             val newItem = RecentPlateItem(
@@ -163,16 +169,17 @@ object RecentPlatesStore {
             persistList(context, existing)
             existing
         } catch (_: Throwable) {
+            partialThumb?.delete()
+            partialPlate?.delete()
             loadRecent(context)
         }
     }
 
     fun clearAll(context: Context) {
         try {
-            val items = loadRecent(context)
-            items.forEach { item ->
-                runCatching { File(item.thumbPath).delete() }
-                item.cachedPlatePath?.let { p -> runCatching { File(p).delete() } }
+            // Also remove orphaned copies if Android evicted only the thumbnail.
+            File(context.cacheDir, DIR_RECENT).listFiles()?.forEach { file ->
+                if (file.isFile) runCatching { file.delete() }
             }
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()

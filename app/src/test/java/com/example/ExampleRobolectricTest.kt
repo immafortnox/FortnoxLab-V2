@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.doubleClick
@@ -7565,6 +7566,18 @@ class ExampleRobolectricTest {
         assertEquals(0.01f, vm.uiState.value.params.forRendering().causticGlint, 0.0001f)
     }
 
+    private fun openEffectGroup(label: String) {
+        repeat(6) {
+            if (composeTestRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()) {
+                composeTestRule.onNodeWithText(label).performClick()
+                return
+            }
+            composeTestRule.onNodeWithContentDescription("Следующие варианты").performClick()
+            composeTestRule.waitForIdle()
+        }
+        error("Missing effect group $label")
+    }
+
     @Test
     fun resetSelectedPrintEffectPreservesPresetAndNeighborThroughUndoRedo() {
         val viewModel = FortnoxViewModel()
@@ -7580,13 +7593,14 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertEquals(plate, viewModel.uiState.value.bitmap)
         composeTestRule.onNodeWithTag("tab_filters").performClick()
-        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
+        composeTestRule.onNodeWithTag("presets_vertical_list").performScrollToNode(hasTestTag("filter_kodak_portra_400"))
         composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
         composeTestRule.onNodeWithTag("tab_effects").performClick()
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectGroup("Ретро")
 
         fun selectMode(mode: String, slider: String, otherSlider: String, value: Float) {
-            composeTestRule.onNodeWithTag("vintage_optic_$mode").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_$mode"))
+            composeTestRule.onNodeWithTag("open_effect_$mode").performClick()
             composeTestRule.waitForIdle()
             composeTestRule.onAllNodesWithTag(otherSlider).assertCountEquals(0)
             composeTestRule.onAllNodesWithTag(slider).assertCountEquals(1)
@@ -7596,13 +7610,14 @@ class ExampleRobolectricTest {
         }
 
         selectMode("retro_pixel", "slider_fx_retro_pixel_scale", "slider_fx_y2k_lcd_scale", 0.77f)
+        composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
         selectMode("y2k_lcd", "slider_fx_y2k_lcd_scale", "slider_fx_retro_pixel_scale", 0.82f)
         val edited = viewModel.uiState.value
         assertEquals(0.77f, edited.params.retroPixelScale, 1e-4f)
         assertEquals(0.82f, edited.params.y2kLcdScale, 1e-4f)
         assertTrue(edited.params.retroPixelIntensity > 0f && edited.params.y2kLcdIntensity > 0f)
 
-        composeTestRule.onNodeWithTag("reset_single_effect_button").performClick()
+        composeTestRule.onNodeWithTag("reset_optic_y2k_lcd").performClick()
         composeTestRule.waitForIdle()
         val reset = viewModel.uiState.value
         assertEquals("kodak_portra_400", reset.activePresetId)
@@ -7626,15 +7641,17 @@ class ExampleRobolectricTest {
         assertEquals(reset.overriddenParams, viewModel.uiState.value.overriddenParams)
         assertEquals(edited.activePresetId, viewModel.uiState.value.activePresetId)
 
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
+        openEffectGroup("Печать")
+        composeTestRule.onNodeWithTag("open_effect_zine_copy").performClick()
         composeTestRule.waitForIdle()
         assertEquals(expectedReset, viewModel.uiState.value.params)
 
         composeTestRule.runOnIdle {
             viewModel.selectZineColorMode(ZineColorMode.COBALT_CREAM)
-            viewModel.updatePrintScale(0.71f)
+            viewModel.updatePrintScale(0.71f, VintageOpticMode.ZINE_COPY)
         }
-        composeTestRule.onNodeWithTag("reset_single_effect_button").performClick()
+        composeTestRule.onNodeWithTag("reset_optic_zine_copy").performClick()
         composeTestRule.waitForIdle()
         val zineReset = viewModel.uiState.value.params
         assertEquals(ZineColorMode.CLASSIC_BLACK, zineReset.zineColorMode)
@@ -7646,23 +7663,26 @@ class ExampleRobolectricTest {
     @Test
     fun printScaleDoubleTapUsesTheSameDefaultsAsEffectReset() {
         val viewModel = FortnoxViewModel()
+        viewModel.setDecodedPlate(Bitmap.createBitmap(360, 480, Bitmap.Config.ARGB_8888), "PRINT.JPG")
         composeTestRule.setContent {
             FortnoxLabTheme { FortnoxScreen(viewModel) }
         }
         composeTestRule.onNodeWithTag("tab_effects").performClick()
-        composeTestRule.onNodeWithTag("effect_tool_lab_print").performScrollTo().performClick()
+        openEffectGroup("Ретро")
         val defaults = EditorialEffectsParams()
         listOf(
             Triple("retro_pixel", "slider_fx_retro_pixel_scale", defaults.retroPixelScale),
             Triple("y2k_lcd", "slider_fx_y2k_lcd_scale", defaults.y2kLcdScale)
         ).forEach { (mode, tag, default) ->
-            composeTestRule.onNodeWithTag("vintage_optic_$mode").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_$mode"))
+            composeTestRule.onNodeWithTag("open_effect_$mode").performClick()
             val slider = composeTestRule.onNodeWithTag(tag).performScrollTo()
             slider.performTouchInput { doubleClick(center) }
             composeTestRule.waitForIdle()
             val params = viewModel.uiState.value.params
             val scale = if (mode == "retro_pixel") params.retroPixelScale else params.y2kLcdScale
             assertEquals(mode, default, scale, 1e-4f)
+            composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
         }
     }
 

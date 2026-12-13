@@ -235,6 +235,16 @@ private enum class PendingExitAction {
 }
 
 @Composable
+private fun rememberCatalogPosition(category: com.example.PresetCategory, query: String): LazyListState {
+    var selected: LazyListState? = null
+    for (entry in com.example.PresetCategory.entries) {
+        val state = key(entry) { rememberLazyListState() }
+        if (entry == category) selected = state
+    }
+    return if (query.isBlank()) checkNotNull(selected) else key(category, query.trim()) { rememberLazyListState() }
+}
+
+@Composable
 fun FortnoxScreen(
     viewModel: FortnoxViewModel,
     modifier: Modifier = Modifier,
@@ -246,7 +256,7 @@ fun FortnoxScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingExitAction by rememberSaveable { mutableStateOf<PendingExitAction?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.ensureInitialPlateLoaded(context)
     }
 
@@ -345,6 +355,11 @@ fun FortnoxScreen(
         }
     }
 
+    val savePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.exportFullResolution(context)
+        else viewModel.notifyUserMessage("Для сохранения нужен доступ к хранилищу")
+    }
+
     val performExitApp = {
         if (onExitApp != null) {
             onExitApp.invoke()
@@ -370,14 +385,7 @@ fun FortnoxScreen(
             (map == 2 && inspector != EffectToolItem.BLOOM)) viewModel.cycleDiagnosticMode()
     }
     // Category changes and searches may temporarily replace the catalog. Keep their scroll positions separate.
-    val catalogStates = com.example.PresetCategory.entries.associateWith { category ->
-        key(category) { rememberLazyListState() }
-    }
-    val presetListState = if (uiState.presetSearchQuery.isBlank()) {
-        catalogStates.getValue(uiState.selectedPresetCategory)
-    } else key(uiState.selectedPresetCategory, uiState.presetSearchQuery.trim()) {
-        rememberLazyListState()
-    }
+    val presetListState = rememberCatalogPosition(uiState.selectedPresetCategory, uiState.presetSearchQuery)
 
     LaunchedEffect(isPanelOpen, showAppliedEdits) {
         if (!isPanelOpen || showAppliedEdits) viewModel.cancelSpotlightPlacement()
@@ -483,6 +491,7 @@ fun FortnoxScreen(
                 }
             } else null,
             activeLutTitle = uiState.customLut?.title,
+            exportEnabled = !uiState.exportBusy,
             onImportCubeLut = {
                 showStudioMenuSheet = false
                 launchImportCubeLut()
@@ -586,7 +595,10 @@ fun FortnoxScreen(
                 exportEnabled = !isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY,
                 onExportImage = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    viewModel.exportFullResolution(context)
+                    val write = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    if (android.os.Build.VERSION.SDK_INT < 29 &&
+                        context.checkSelfPermission(write) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) savePermission.launch(write) else viewModel.exportFullResolution(context)
                 }
             )
         }
@@ -844,17 +856,13 @@ private fun StudioTopBar(
         uiState.params.cropLeft,
         uiState.params.cropTop,
         uiState.params.cropRight,
-        uiState.params.cropBottom
+        uiState.params.cropBottom,
+        uiState.params.galleryFrame
     ) {
         if (uiState.imageWidth <= 0 || uiState.imageHeight <= 0) {
             null
         } else {
-            val swapped = (uiState.params.quarterTurns % 2) != 0
-            val w = if (swapped) uiState.imageHeight else uiState.imageWidth
-            val h = if (swapped) uiState.imageWidth else uiState.imageHeight
-            val cw = (w * (uiState.params.cropRight - uiState.params.cropLeft)).toInt().coerceAtLeast(1)
-            val ch = (h * (uiState.params.cropBottom - uiState.params.cropTop)).toInt().coerceAtLeast(1)
-            cw to ch
+            uiState.effectiveFramedLayout?.let { it.canvasWidth to it.canvasHeight }
         }
     }
     val shortFormat = when (uiState.exportQualityPreset) {
@@ -863,11 +871,11 @@ private fun StudioTopBar(
         ExportQualityPreset.WEB_2K -> "2K"
     }
     val subtitleText = when {
+        uiState.isLoadingImage -> "Загрузка…"
         effectiveDims != null -> {
             val suffix = if (uiState.isRawDng) " · DNG" else ""
             "${effectiveDims.first} × ${effectiveDims.second}$suffix"
         }
-        uiState.isLoadingImage -> "Загрузка…"
         else -> "Выберите фото"
     }
 
@@ -1004,7 +1012,7 @@ private fun StudioTopBar(
                 HeaderAction(
                     icon = Icons.Rounded.IosShare,
                     contentDescription = stringResource(R.string.action_export_image),
-                    enabled = exportEnabled && !uiState.isExporting && hasPhoto,
+                    enabled = exportEnabled && !uiState.exportBusy && hasPhoto,
                     onClick = onExportImage,
                     testTag = "export_image_button"
                 )
@@ -1055,7 +1063,6 @@ private fun OpenGlViewportCanvas(
     onHoldOriginalChanged: (Boolean) -> Unit,
     onSetSpotlightCenter: (Float, Float) -> Unit
 ) {
-    val renderer = remember { FortnoxGlRenderer() }
     val glViewRef = remember { arrayOfNulls<FortnoxGlTextureView>(1) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -1089,8 +1096,6 @@ private fun OpenGlViewportCanvas(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            glViewRef[0]?.shutdown()
-            glViewRef[0] = null
         }
     }
 
@@ -1261,13 +1266,11 @@ private fun OpenGlViewportCanvas(
                         isMultiTouchOrPanActive = false
                         do {
                             val event = awaitPointerEvent()
-                            val activeChanges = event.changes.filter { it.pressed }
-                            if (activeChanges.isNotEmpty()) {
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val isMultiTouch = activeChanges.size >= 2
-                                val movedPastSlop = activeChanges.any {
-                                    hypot(it.position.x - downPos.x, it.position.y - downPos.y) > slop
+                            val fingers = event.changes.count { it.pressed }
+                            if (fingers > 0) {
+                                val isMultiTouch = fingers >= 2
+                                val movedPastSlop = !isMultiTouchOrPanActive && event.changes.any {
+                                    it.pressed && (it.position - downPos).getDistanceSquared() > slop * slop
                                 }
                                 val isZoomedIn = currentParams.zoom > 1.01f
                                 if (isMultiTouch || movedPastSlop) {
@@ -1276,7 +1279,10 @@ private fun OpenGlViewportCanvas(
                                         changeComparison(false)
                                     }
                                 }
-                                if (isMultiTouch || (isZoomedIn && isMultiTouchOrPanActive && panChange != Offset.Zero)) {
+                                if (isMultiTouch || (isZoomedIn && isMultiTouchOrPanActive)) {
+                                    val panChange = event.calculatePan()
+                                    val zoomChange = if (isMultiTouch) event.calculateZoom() else 1f
+                                    if (zoomChange == 1f && panChange == Offset.Zero) continue
                                     val normDx = (panChange.x / canvasWidthPx.toFloat()) * 2.0f
                                     val normDy = (panChange.y / canvasHeightPx.toFloat()) * 2.0f
                                     onTransformGesture(zoomChange, normDx, normDy)
@@ -1364,7 +1370,7 @@ private fun OpenGlViewportCanvas(
             factory = { ctx ->
                 FortnoxGlTextureView(
                     context = ctx,
-                    renderer = renderer,
+                    renderer = FortnoxGlRenderer(),
                     onGlAvailabilityChanged = { glHealthy ->
                         if (glHealthy) {
                             hasRenderedGlFrame = true
@@ -1382,6 +1388,10 @@ private fun OpenGlViewportCanvas(
                 glViewRef[0] = view
                 // Dirty-checked GPU sync: skips redundant OpenGL renders on UI-only recompositions
                 view.syncRenderState(uiState.bitmap, renderingParams, uiState.customLut)
+            },
+            onRelease = { view ->
+                if (glViewRef[0] === view) glViewRef[0] = null
+                view.shutdown()
             },
             // The panel resizes the clip, not the TextureView. A buffer still on screen
             // during the resize keeps its original pixel scale until the next GL draw.
@@ -2006,10 +2016,7 @@ private fun StudioFloatingLiquidSheet(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) 2.dp
-                            else FortnoxGlassMetrics.ControlGap
-                        )
+                        horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
                     ) {
                         val inspectorTool = if (showAppliedEdits) appliedEffectSettings else selectedEffect?.tool
                         if (inspectorTool == EffectToolItem.GRAIN) {
@@ -2173,7 +2180,7 @@ private fun StudioFloatingLiquidSheet(
                                 onSelectCategory = viewModel::selectPresetCategory,
                                 onToggleSearch = viewModel::togglePresetSearch,
                                 onSearchQueryChange = viewModel::updatePresetSearchQuery,
-                                exportingLut = uiState.isExportingLut,
+                                exportingLut = uiState.exportBusy,
                                 onExportLut = onExportCubeLut
                             )
                             PresetList(

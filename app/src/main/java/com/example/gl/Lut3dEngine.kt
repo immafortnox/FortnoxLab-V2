@@ -7,9 +7,7 @@ import androidx.compose.runtime.Immutable
 import com.example.EditorialEffectsParams
 import com.example.FisheyeOpticsParams
 import com.example.FortnoxParams
-import java.io.BufferedReader
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -111,110 +109,51 @@ object Lut3dEngine {
         return try {
             var title: String? = null
             var lutSize = -1
-            var has1dLut = false
-            var domMinR = 0.0f
-            var domMinG = 0.0f
-            var domMinB = 0.0f
-            var domMaxR = 1.0f
-            var domMaxG = 1.0f
-            var domMaxB = 1.0f
-
+            val minimum = FloatArray(3)
+            val maximum = FloatArray(3) { 1f }
             var rgbData: FloatArray? = null
-            var floatCursor = 0
-            val pendingFloats = ArrayList<Float>(1024)
+            var cursor = 0
 
-            BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
+            inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                 while (true) {
-                    val rawLine = reader.readLine() ?: break
-                    val commentIdx = rawLine.indexOf('#')
-                    val line = (if (commentIdx >= 0) rawLine.substring(0, commentIdx) else rawLine).trim()
+                    val raw = reader.readLine()?.removePrefix("\uFEFF") ?: break
+                    // A '#' inside a quoted preset title is part of its name.
+                    val comment = raw.indexOf('#', raw.lastIndexOf('"') + 1)
+                    val line = (if (comment >= 0) raw.substring(0, comment) else raw).trim()
                     if (line.isEmpty()) continue
 
-                    val firstChar = line[0]
-                    val isNumericLine = firstChar in '0'..'9' || firstChar == '-' || firstChar == '+' || firstChar == '.'
-                    if (!isNumericLine) {
-                        val upper = line.uppercase(Locale.US)
-                        when {
-                            upper.startsWith("TITLE") -> {
-                                val rawTitle = line.substring(5).trim().trim('"', '\'')
-                                if (rawTitle.isNotEmpty()) title = rawTitle
-                            }
-                            upper.startsWith("LUT_3D_SIZE") -> {
-                                val sizeStr = line.substring(11).trim().split(Regex("\\s+")).firstOrNull()
-                                val parsed = sizeStr?.toIntOrNull()
-                                    ?: return Result.failure(IllegalArgumentException("Неверно указан размер таблицы."))
-                                if (parsed < MIN_LUT_SIZE || parsed > MAX_LUT_SIZE) {
-                                    return Result.failure(
-                                        IllegalArgumentException("Поддерживаемые размеры: от $MIN_LUT_SIZE до $MAX_LUT_SIZE. В файле: $parsed.")
-                                    )
-                                }
-                                lutSize = parsed
-                                val expectedFloats = parsed * parsed * parsed * 3
-                                rgbData = FloatArray(expectedFloats)
-                                if (pendingFloats.isNotEmpty()) {
-                                    val copyCount = minOf(pendingFloats.size, expectedFloats)
-                                    for (i in 0 until copyCount) {
-                                        rgbData!![i] = pendingFloats[i]
-                                    }
-                                    floatCursor = copyCount
-                                    pendingFloats.clear()
-                                }
-                            }
-                            upper.startsWith("LUT_1D_SIZE") -> {
-                                has1dLut = true
-                            }
-                            upper.startsWith("DOMAIN_MIN") -> {
-                                val parts = line.substring(10).trim().split(Regex("\\s+"))
-                                if (parts.size >= 3) {
-                                    domMinR = parts[0].toFloatOrNull() ?: 0.0f
-                                    domMinG = parts[1].toFloatOrNull() ?: 0.0f
-                                    domMinB = parts[2].toFloatOrNull() ?: 0.0f
-                                }
-                            }
-                            upper.startsWith("DOMAIN_MAX") -> {
-                                val parts = line.substring(10).trim().split(Regex("\\s+"))
-                                if (parts.size >= 3) {
-                                    domMaxR = parts[0].toFloatOrNull() ?: 1.0f
-                                    domMaxG = parts[1].toFloatOrNull() ?: 1.0f
-                                    domMaxB = parts[2].toFloatOrNull() ?: 1.0f
-                                }
-                            }
-                        }
+                    if (line[0] in '0'..'9' || line[0] == '-' || line[0] == '+' || line[0] == '.') {
+                        val data = requireNotNull(rgbData) { "Укажите LUT_3D_SIZE перед данными." }
+                        require(cursor + 3 <= data.size) { "В таблице слишком много цветов." }
+                        parseRgbTriplet(line, data, cursor)
+                        cursor += 3
                         continue
                     }
 
-                    // Parse 3 RGB floats on the data line without Regex allocation overhead
-                    val parsedTriplet = parseRgbTriplet(line)
-                        ?: return Result.failure(IllegalArgumentException("В файле .cube есть неверные значения цвета."))
-
-                    val arr = rgbData
-                    if (arr != null) {
-                        if (floatCursor + 3 <= arr.size) {
-                            arr[floatCursor++] = parsedTriplet[0]
-                            arr[floatCursor++] = parsedTriplet[1]
-                            arr[floatCursor++] = parsedTriplet[2]
+                    val key = line.takeWhile { it > ' ' }.uppercase(Locale.US)
+                    val value = line.substring(key.length).trim()
+                    when (key) {
+                        "TITLE" -> title = value.trim('"', '\'').takeIf { it.isNotBlank() }
+                        "LUT_3D_SIZE" -> {
+                            require(rgbData == null) { "Размер таблицы указан повторно." }
+                            val n = value.toIntOrNull() ?: error("Неверно указан размер таблицы.")
+                            require(n in MIN_LUT_SIZE..MAX_LUT_SIZE) {
+                                "Поддерживаемые размеры: от $MIN_LUT_SIZE до $MAX_LUT_SIZE. В файле: $n."
+                            }
+                            lutSize = n
+                            rgbData = FloatArray(n * n * n * 3)
                         }
-                    } else {
-                        pendingFloats.add(parsedTriplet[0])
-                        pendingFloats.add(parsedTriplet[1])
-                        pendingFloats.add(parsedTriplet[2])
+                        "LUT_1D_SIZE" -> error("Выберите трёхмерную таблицу без одномерной коррекции.")
+                        "DOMAIN_MIN" -> parseRgbTriplet(value, minimum, 0)
+                        "DOMAIN_MAX" -> parseRgbTriplet(value, maximum, 0)
                     }
                 }
             }
 
-            if (lutSize < MIN_LUT_SIZE) {
-                if (has1dLut) {
-                    return Result.failure(IllegalArgumentException("Выберите трёхмерную таблицу в формате .cube."))
-                }
-                return Result.failure(IllegalArgumentException("В файле не указан размер трёхмерной таблицы."))
-            }
-
-            val finalData = rgbData ?: return Result.failure(IllegalArgumentException("В таблице нет данных."))
-            val expectedCount = lutSize * lutSize * lutSize * 3
-            if (floatCursor < expectedCount) {
-                return Result.failure(
-                    IllegalArgumentException("Таблица неполная: ${floatCursor / 3} из ${expectedCount / 3} цветов.")
-                )
+            require(minimum.indices.all { minimum[it] < maximum[it] }) { "Неверный диапазон цветов LUT." }
+            val finalData = requireNotNull(rgbData) { "В файле не указан размер трёхмерной таблицы." }
+            require(cursor == finalData.size) {
+                "Таблица неполная: ${cursor / 3} из ${finalData.size / 3} цветов."
             }
 
             Result.success(
@@ -222,12 +161,12 @@ object Lut3dEngine {
                     id = UUID.randomUUID().toString(),
                     title = (title ?: fallbackTitle).take(48),
                     size = lutSize,
-                    domainMinR = domMinR,
-                    domainMinG = domMinG,
-                    domainMinB = domMinB,
-                    domainMaxR = domMaxR,
-                    domainMaxG = domMaxG,
-                    domainMaxB = domMaxB,
+                    domainMinR = minimum[0],
+                    domainMinG = minimum[1],
+                    domainMinB = minimum[2],
+                    domainMaxR = maximum[0],
+                    domainMaxG = maximum[1],
+                    domainMaxB = maximum[2],
                     rgbData = finalData
                 )
             )
@@ -377,27 +316,28 @@ object Lut3dEngine {
         lutSize: Int,
         rgbTriplets: FloatArray
     ) {
-        val safeTitle = title.replace("\"", "").replace("\n", " ").trim().ifEmpty { "FortnoxLab Look" }
-        val sb = StringBuilder(lutSize * lutSize * lutSize * 30 + 256)
-        sb.append("# Created by FortnoxLab\n")
-        sb.append("TITLE \"").append(safeTitle).append("\"\n")
-        sb.append("LUT_3D_SIZE ").append(lutSize).append('\n')
-        sb.append("DOMAIN_MIN 0.000000 0.000000 0.000000\n")
-        sb.append("DOMAIN_MAX 1.000000 1.000000 1.000000\n")
-
-        val totalPoints = lutSize * lutSize * lutSize
-        val decimal = java.text.DecimalFormat("0.000000", java.text.DecimalFormatSymbols(Locale.US))
-        var idx = 0
-        for (i in 0 until totalPoints) {
-            val r = rgbTriplets[idx++].coerceIn(0.0f, 1.0f)
-            val g = rgbTriplets[idx++].coerceIn(0.0f, 1.0f)
-            val b = rgbTriplets[idx++].coerceIn(0.0f, 1.0f)
-            sb.append(decimal.format(r)).append(' ').append(decimal.format(g)).append(' ')
-                .append(decimal.format(b)).append('\n')
+        require(lutSize in MIN_LUT_SIZE..MAX_LUT_SIZE)
+        require(rgbTriplets.size == lutSize * lutSize * lutSize * 3)
+        val safeTitle = title.replace("\"", "").replace('\n', ' ').replace('\r', ' ').trim().ifEmpty { "FortnoxLab Look" }
+        // One recycled row instead of holding the entire cube twice as UTF-16 text.
+        val row = CharArray(27)
+        val writer = outputStream.bufferedWriter(Charsets.UTF_8)
+        writer.write("# Created by FortnoxLab\nTITLE \"$safeTitle\"\nLUT_3D_SIZE $lutSize\n")
+        writer.write("DOMAIN_MIN 0.000000 0.000000 0.000000\nDOMAIN_MAX 1.000000 1.000000 1.000000\n")
+        for (i in rgbTriplets.indices) {
+            val channel = i % 3
+            val start = channel * 9
+            var scaled = (rgbTriplets[i].coerceIn(0f, 1f).toDouble() * 1_000_000).roundToInt()
+            for (d in 7 downTo 2) {
+                row[start + d] = '0' + (scaled % 10)
+                scaled /= 10
+            }
+            row[start] = '0' + scaled
+            row[start + 1] = '.'
+            row[start + 8] = if (channel == 2) '\n' else ' '
+            if (channel == 2) writer.write(row)
         }
-        outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
-            writer.write(sb.toString())
-        }
+        writer.flush()
     }
 
     /**
@@ -435,18 +375,18 @@ object Lut3dEngine {
         }
     }
 
-    private fun parseRgbTriplet(line: String): FloatArray? {
-        val len = line.length
+    private fun parseRgbTriplet(line: String, out: FloatArray, offset: Int) {
         var i = 0
-        val out = FloatArray(3)
-        for (c in 0 until 3) {
-            while (i < len && line[i] <= ' ') i++
-            if (i >= len) return null
+        for (channel in 0..2) {
+            while (i < line.length && line[i] <= ' ') i++
             val start = i
-            while (i < len && line[i] > ' ') i++
-            val parsed = line.substring(start, i).toFloatOrNull() ?: return null
-            out[c] = if (parsed.isFinite()) parsed else 0.0f
+            while (i < line.length && line[i] > ' ') i++
+            val value = line.substring(start, i).toFloatOrNull()
+            require(value != null && value.isFinite() && value in -65504f..65504f) {
+                "В файле .cube есть неверные значения цвета."
+            }
+            out[offset + channel] = value
         }
-        return out
+        require(i == line.length) { "Ожидались три значения RGB." }
     }
 }

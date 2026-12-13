@@ -219,7 +219,7 @@ internal fun Lut3dStudioSection(
                 )
                 .testTag("lut3d_export_button")
                 .clickable(
-                    enabled = !isExportingLut,
+                    enabled = !uiState.exportBusy,
                     interactionSource = exportInteraction,
                     indication = LocalIndication.current,
                     onClick = {
