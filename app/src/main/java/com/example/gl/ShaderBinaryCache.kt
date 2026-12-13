@@ -3,8 +3,6 @@ package com.example.gl
 import android.content.Context
 import android.opengl.GLES30
 import android.util.Log
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -25,17 +23,54 @@ object ShaderBinaryCache {
     private const val CACHE_DIR_NAME = "fortnox_gl_prog_bin_v1"
     private const val CACHE_MAGIC = 0x464E4C42 // "FNLB"
     private const val MAX_CACHE_FILES = 36
+    private const val HEADER_BYTES = 12
+    private const val MAX_BINARY_BYTES = 32 * 1024 * 1024
 
     @Volatile
     private var cacheDir: File? = null
 
     fun init(context: Context) {
         if (cacheDir != null) return
-        val dir = File(context.applicationContext.cacheDir, CACHE_DIR_NAME)
-        if (!dir.exists()) {
-            dir.mkdirs()
+        // A missing or inaccessible cache should never prevent rendering.
+        cacheDir = runCatching { File(context.applicationContext.cacheDir, CACHE_DIR_NAME) }.getOrNull()
+    }
+
+    // Keep the existing big-endian header. Transfer the payload directly to/from
+    // the native GL buffer without a second binary-sized allocation on the heap.
+    internal fun readBinary(file: File): Pair<Int, ByteBuffer> = file.inputStream().use { stream ->
+        val channel = stream.channel
+        fun readFully(buffer: ByteBuffer) {
+            while (buffer.hasRemaining()) check(channel.read(buffer) > 0)
+            buffer.flip()
         }
-        cacheDir = dir
+        val header = ByteBuffer.allocate(HEADER_BYTES)
+        readFully(header)
+        require(header.int == CACHE_MAGIC)
+        val format = header.int
+        val length = header.int
+        require(length in 1..MAX_BINARY_BYTES && channel.size() == HEADER_BYTES + length.toLong())
+        val payload = ByteBuffer.allocateDirect(length).order(ByteOrder.nativeOrder())
+        readFully(payload)
+        format to payload
+    }
+
+    internal fun writeBinary(file: File, format: Int, payload: ByteBuffer) {
+        require(payload.remaining() in 1..MAX_BINARY_BYTES)
+        val header = ByteBuffer.allocate(HEADER_BYTES)
+        header.putInt(CACHE_MAGIC).putInt(format).putInt(payload.remaining())
+        header.flip()
+        // Preview and export may compile the same shader concurrently.
+        val temp = File.createTempFile("gl_", ".tmp", file.parentFile)
+        try {
+            temp.outputStream().use { stream ->
+                val channel = stream.channel
+                while (header.hasRemaining()) check(channel.write(header) > 0)
+                while (payload.hasRemaining()) check(channel.write(payload) > 0)
+            }
+            check(temp.renameTo(file))
+        } finally {
+            temp.delete()
+        }
     }
 
     fun supportsProgramBinary(): Boolean {
@@ -53,38 +88,15 @@ object ShaderBinaryCache {
         if (!supportsProgramBinary()) return 0
 
         val file = File(dir, "${computeCacheKey(vertexSource, fragmentSource)}.bin")
-        if (!file.isFile || file.length() <= 12L) return 0
+        if (!file.isFile || file.length() <= HEADER_BYTES) return 0
 
         val program = GLES30.glCreateProgram()
         if (program == 0) return 0
 
         return try {
-            val format: Int
-            val payload: ByteArray
-            DataInputStream(file.inputStream().buffered()).use { input ->
-                val magic = input.readInt()
-                if (magic != CACHE_MAGIC) {
-                    file.delete()
-                    GLES30.glDeleteProgram(program)
-                    return 0
-                }
-                format = input.readInt()
-                val length = input.readInt()
-                if (length <= 0 || length > 32 * 1024 * 1024) {
-                    file.delete()
-                    GLES30.glDeleteProgram(program)
-                    return 0
-                }
-                payload = ByteArray(length)
-                input.readFully(payload)
-            }
-
-            val directBuf = ByteBuffer.allocateDirect(payload.size).order(ByteOrder.nativeOrder())
-            directBuf.put(payload)
-            directBuf.position(0)
-
+            val (format, buffer) = readBinary(file)
             drainErrors()
-            GLES30.glProgramBinary(program, format, directBuf, payload.size)
+            GLES30.glProgramBinary(program, format, buffer, buffer.remaining())
 
             val linkStatus = IntArray(1)
             GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, linkStatus, 0)
@@ -117,7 +129,7 @@ object ShaderBinaryCache {
             val lengthArr = IntArray(1)
             GLES30.glGetProgramiv(program, GLES30.GL_PROGRAM_BINARY_LENGTH, lengthArr, 0)
             val binaryLen = lengthArr[0]
-            if (binaryLen <= 0 || binaryLen > 32 * 1024 * 1024) return
+            if (binaryLen <= 0 || binaryLen > MAX_BINARY_BYTES) return
 
             val actualLen = IntArray(1)
             val formatArr = IntArray(1)
@@ -127,25 +139,11 @@ object ShaderBinaryCache {
             GLES30.glGetProgramBinary(program, binaryLen, actualLen, 0, formatArr, 0, buffer)
             if (drainErrors() != GLES30.GL_NO_ERROR || actualLen[0] <= 0) return
 
-            val bytes = ByteArray(actualLen[0])
             buffer.position(0)
-            buffer.get(bytes)
-
-            if (!dir.exists()) dir.mkdirs()
+            buffer.limit(actualLen[0])
+            if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) return
             val key = computeCacheKey(vertexSource, fragmentSource)
-            val targetFile = File(dir, "$key.bin")
-            val tempFile = File(dir, "$key.tmp")
-
-            DataOutputStream(tempFile.outputStream().buffered()).use { out ->
-                out.writeInt(CACHE_MAGIC)
-                out.writeInt(formatArr[0])
-                out.writeInt(bytes.size)
-                out.write(bytes)
-            }
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
+            writeBinary(File(dir, "$key.bin"), formatArr[0], buffer)
             pruneOldEntries(dir)
         } catch (t: Throwable) {
             Log.w(TAG, "Binary cache save skipped", t)

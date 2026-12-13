@@ -49,13 +49,13 @@ class FortnoxGlTextureView(
     private var sizeChanged: Boolean = false
     private var isShutDown: Boolean = false
 
+    private var frameResult: Boolean? = null
     private var lastReportedGlHealthy: Boolean? = null
 
     init {
-        ShaderBinaryCache.init(context)
         isOpaque = false
         surfaceTextureListener = this
-        renderer.onFrameRenderedListener = ::reportHealth
+        renderer.onFrameRenderedListener = { frameResult = it }
     }
 
     private fun reportHealth(ok: Boolean) {
@@ -181,6 +181,7 @@ class FortnoxGlTextureView(
         override fun run() {
             var retrying = false
             try {
+                ShaderBinaryCache.init(context)
                 while (true) {
                     var currentSt: SurfaceTexture? = null
                     var w = 1
@@ -258,6 +259,7 @@ class FortnoxGlTextureView(
                         )
                     }
 
+                    frameResult = null
                     renderer.onDrawFrame(null)
 
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
@@ -273,6 +275,7 @@ class FortnoxGlTextureView(
                         if (!retrying) requestRender()
                         retrying = true
                     } else {
+                        frameResult?.let(::reportHealth)
                         retrying = false
                     }
                 }

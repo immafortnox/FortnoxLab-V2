@@ -2293,7 +2293,6 @@ class FortnoxViewModel : ViewModel() {
      * Initializes persisted Favorites & Custom User Recipes on startup.
      */
     fun ensureInitialPlateLoaded(context: Context) {
-        ShaderBinaryCache.init(context)
         if (!favoritesInitialized) {
             favoritesInitialized = true
             try {
