@@ -1168,6 +1168,102 @@ object FortnoxShaders {
     """
 
     private const val COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE = """
+        // A three-stop print curve, plus separate dyes for blue, foliage and warm subjects.
+        // Match on chroma rather than position, so reflections follow the same palette.
+        vec3 printRamp(float y, vec3 low, vec3 mid, vec3 high) {
+            return mix(mix(low, mid, min(1.0, y*2.0)), high, max(0.0, y*2.0-1.0));
+        }
+
+        vec3 cityDyes(vec3 c, int profile) {
+            float y = dot(c, vec3(0.2126,0.7152,0.0722));
+            float peak = max(c.r,max(c.g,c.b));
+            float chroma = peak-min(c.r,min(c.g,c.b));
+            float blue = smoothstep(0.012,0.18,c.b-c.r)*smoothstep(-0.09,0.035,c.b-c.g);
+            float leaf = smoothstep(0.018,0.17,c.g-c.b)*smoothstep(-0.11,0.035,c.g-c.r);
+            float heat = smoothstep(0.025,0.23,c.r-c.b)*smoothstep(-0.05,0.09,c.r-c.g)
+                * (.28+.72*smoothstep(.22,.53,chroma));
+            float red = smoothstep(0.07,0.36,c.r-max(c.g,c.b));
+            float paper = smoothstep(0.78,1.0,y)*(1.0-smoothstep(0.04,0.23,chroma));
+            float t = mix(y,peak,0.29);
+            vec3 black = vec3(0.0);
+            vec3 dye;
+            if (profile == 156) {
+                // Lilac arcade: leave tail lights red against the violet architecture.
+                dye = printRamp(y, black, vec3(.51,.39,.78), vec3(1.,.86,.94));
+                dye = mix(dye,vec3(.11,.49,1.33)*t,blue);
+                dye = mix(dye,vec3(.10,1.13,1.06)*t,leaf);
+                dye = mix(dye,vec3(1.46,.08,.23)*t,red);
+            } else if (profile == 157) {
+                dye = printRamp(y,black,vec3(.83,.22,.50),vec3(.92,1.04,1.0));
+                dye = mix(dye,vec3(.56,.18,1.05)*t,blue);
+                float glass = max(leaf,smoothstep(.48,.88,y)*(1.0-heat));
+                dye = mix(dye,vec3(.73,1.14,1.07)*t,glass);
+                dye = mix(dye,vec3(1.65,.12,.33)*t,heat);
+            } else if (profile == 158) {
+                dye = printRamp(y,black,vec3(.43,.51,.24),vec3(1.05,.88,1.));
+                dye = mix(dye,vec3(.47,.56,.14)*t,leaf);
+                dye = mix(dye,printRamp(t,black,vec3(.81,.008,.035),vec3(1.17,.23,.16)),blue);
+            } else if (profile == 159) {
+                dye = printRamp(y,black,vec3(.73,.32,.21),vec3(1.,.90,.73));
+                dye = mix(dye,vec3(.02,.61,1.02)*t,blue);
+                dye = mix(dye,vec3(.75,.99,.94)*t,leaf);
+                dye = mix(dye,vec3(1.61,.12,.035)*t,heat);
+                dye = mix(dye,vec3(.48,1.23,.14)*t,leaf*smoothstep(.55,.88,c.g)*smoothstep(.20,.53,chroma));
+            } else if (profile == 160) {
+                dye = printRamp(y,black,vec3(.55,.35,.48),vec3(1.,.85,1.));
+                dye = mix(dye,printRamp(t,black,vec3(.39,.36,.78),vec3(.45,1.18,1.14)),blue);
+                dye = mix(dye,vec3(.57,.68,.29)*t,leaf);
+                dye = mix(dye,mix(vec3(1.55,1.04,.10),vec3(1.50,.08,.04),smoothstep(.22,.59,c.r-c.g))*t,heat);
+            } else if (profile == 161) {
+                dye = printRamp(y,black,vec3(.53,.32,.45),vec3(.90,1.,1.));
+                dye = mix(dye,vec3(.54,1.23,1.38)*t,blue);
+                dye = mix(dye,vec3(1.12,.025,.27)*t,leaf);
+            } else if (profile == 162) {
+                dye = printRamp(y,black,vec3(.68,.35,.19),vec3(1.08,.94,.71));
+                dye = mix(dye,vec3(1.41,.84,.30)*t,blue);
+                dye = mix(dye,vec3(.19,.28,1.39)*t,leaf);
+            } else if (profile == 163) {
+                dye = printRamp(y,black,vec3(.39,.32,.57),vec3(.76,1.,.94));
+                dye = mix(dye,vec3(.78,.16,.82)*t,blue);
+                dye = mix(dye,vec3(.20,1.26,.84)*t,leaf);
+            } else if (profile == 164) {
+                dye = printRamp(y,black,vec3(.17,.28,.66),vec3(.66,.93,1.));
+                dye = mix(dye,vec3(.11,.36,1.44)*t,blue);
+                dye = mix(dye,vec3(1.70,.045,.20)*t,heat);
+            } else if (profile == 165) {
+                dye = printRamp(y,black,vec3(.39,.55,.57),vec3(.97,.84,1.));
+                dye = mix(dye,vec3(.99,.48,1.39)*t,blue);
+                dye = mix(dye,vec3(.21,1.19,.99)*t,leaf);
+            } else if (profile == 166) {
+                dye = printRamp(y,black,vec3(.64,.31,.52),vec3(1.08,.83,.44));
+                dye = mix(dye,vec3(.68,.16,1.26)*t,blue);
+                dye = mix(dye,vec3(1.49,.62,.09)*t,heat);
+            } else if (profile == 167) {
+                dye = printRamp(y,black,vec3(.07,.59,.56),vec3(1.,.92,.81));
+                dye = mix(dye,vec3(1.53,.09,.79)*t,max(heat,red));
+            } else if (profile == 168) {
+                dye = printRamp(y,black,vec3(.12,.38,.65),vec3(.92,.97,.99));
+                dye = mix(dye,vec3(1.41,.63,.24)*t,heat);
+            } else if (profile == 169) {
+                dye = printRamp(y,black,vec3(.49,.54,.51),vec3(.93,1.,.91));
+                dye = mix(dye,vec3(1.54,.34,.25)*t,blue);
+                dye = mix(dye,vec3(.29,.83,.76)*t,leaf);
+            } else if (profile == 170) {
+                dye = printRamp(y,black,vec3(.59,.53,.61),vec3(1.06,.96,.89));
+                dye = mix(dye,vec3(.59,.93,1.24)*t,blue);
+                dye = mix(dye,vec3(1.52,.11,.14)*t,red);
+            } else if (profile == 171) {
+                dye = printRamp(y,black,vec3(.47,.24,.63),vec3(1.10,.85,.53));
+                dye = mix(dye,vec3(1.22,.84,.14)*t,leaf);
+                dye = mix(dye,vec3(.84,.15,1.37)*t,red);
+            } else {
+                dye = printRamp(y,black,vec3(.83,.39,.61),vec3(1.,.88,.96));
+                dye = mix(dye,vec3(.11,1.13,1.29)*t,max(blue,leaf));
+            }
+            // Retain a little local colour variation within each dye and protect white glints.
+            return mix(c,applySoftGamutProtection(dye),.86*(1.0-paper));
+        }
+
         // Separate dyes by input chroma and exposure. Neutral highlights return to paper white.
         vec3 nightDyes(vec3 c, int profile) {
             float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -3656,7 +3752,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 125 && uSpectralProfile <= 155) {
+            if (uSpectralProfile >= 156 && uSpectralProfile <= 172) {
+                graded = cityDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 125 && uSpectralProfile <= 155) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);

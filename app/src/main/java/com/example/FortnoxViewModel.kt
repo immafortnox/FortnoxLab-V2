@@ -1850,6 +1850,7 @@ enum class SpectrumSubTag(val label: String) {
     companion object {
         private val IR_IDS = setOf(
             "facade_eclipse",
+            "afterglow_dahlia", "afterglow_salt", "afterglow_lagoon",
             "kodak_aerochrome_ir", "lomochrome_turquoise", "lomochrome_purple", "redscale_xr_50",
             "infrared_gold_720nm", "ultraviolet_moon_ir", "thermal_neon_flame",
             "crimson_cyan_garden", "crimson_dusk_canopy", "chartreuse_sunset_stairs",
@@ -1858,6 +1859,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val Y2K_IDS = setOf(
             "facade_atrium",
+            "afterglow_disc", "afterglow_flash",
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
             "y2k_neon_editorial", "y2k_holo_cd_2001",
             "cyber_sakura_800", "tangerine_cyan_gel",
@@ -1869,6 +1871,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val DREAMCORE_IDS = setOf(
             "facade_marigold",
+            "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
             "dreamcore_ghost_veil", "dreamcore_liminal_portal", "dreamcore_domestic_prism",
             "dreamcore_retro_radar", "dreamcore_surreal_jungle",
             "dreamy_pastel_mirage",
@@ -1882,6 +1885,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val OPTICS_IDS = setOf(
             "facade_arcade",
+            "afterglow_laser",
             "frosted_amber_glass",
             "helios_dream_swirl",
             "amber_prism_editorial", "emerald_prism_edge", "chartreuse_fractal_echo",
@@ -1893,6 +1897,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val ART_IDS = setOf(
             "facade_oxide",
+            "afterglow_gum", "afterglow_atlas", "afterglow_corona",
             "sun_cyanotype_art", "editorial_gloss_98",
             "cross_process_e6", "nordic_pine_cabin", "cobalt_lime_nocturne",
             "aquamarine_marquee_800",

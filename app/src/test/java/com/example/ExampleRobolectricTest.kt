@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 184
+    private val catalogSize = 196
 
     private data class ReferencePreset(
         val profile: Int,
@@ -2580,9 +2580,17 @@ class ExampleRobolectricTest {
         assertEquals(7, VintageOpticMode.unifiedPrintModes.size)
         viewModel.presets.forEach { preset ->
             val p = preset.params
-            val expectedRisograph = if (preset.id == "indigo_peach_ink") 0.31f else 0.0f
+            val expectedRisograph = when (preset.id) {
+                "indigo_peach_ink" -> 0.31f
+                "pink_discharge", "fire_ink" -> 0.32f
+                "neon_saffron" -> 0.15f
+                "cobalt_stamp" -> 0.29f
+                "reagent_press" -> 0.49f
+                "afterglow_gum" -> 0.58f
+                else -> 0f
+            }
             assertEquals("Unexpected risograph amount on ${preset.id}", expectedRisograph, p.risographPrint, 1e-5f)
-            assertEquals("Preset ${preset.id} must have 0 sabattierSolarize", 0.0f, p.sabattierSolarize, 1e-5f)
+            assertEquals("Preset ${preset.id} solarization", if (preset.id == "afterglow_corona") 0.32f else 0f, p.sabattierSolarize, 1e-5f)
             assertEquals("Preset ${preset.id} must have 0 platinumPrint", 0.0f, p.platinumPrint, 1e-5f)
         }
 
@@ -3529,11 +3537,20 @@ class ExampleRobolectricTest {
         assertTrue(allPresets.size >= 114)
         allPresets.forEach { preset ->
             assertEquals("Preset ${preset.id} must keep zineCopyPrint=0", 0.0f, preset.params.zineCopyPrint, 1e-5f)
-            if (preset.id != "sun_cyanotype_art") {
-                assertEquals("Preset ${preset.id} must keep lithoPrint=0", 0.0f, preset.params.lithoPrint, 1e-5f)
+            val litho = when (preset.id) {
+                "sun_cyanotype_art" -> 0.34f
+                "afterglow_atlas" -> 0.62f
+                else -> 0f
+            }
+            assertEquals("Unexpected litho on ${preset.id}", litho, preset.params.lithoPrint, 1e-5f)
+            val scale = when (preset.id) {
+                "indigo_peach_ink" -> 0.40f
+                "reagent_press" -> 0.36f
+                "afterglow_gum" -> 0.42f
+                else -> 0.50f
             }
             val usesIndigoPrint = preset.id == "indigo_peach_ink"
-            assertEquals("Unexpected print scale on ${preset.id}", if (usesIndigoPrint) 0.40f else 0.50f, preset.params.printScale, 1e-5f)
+            assertEquals("Unexpected print scale on ${preset.id}", scale, preset.params.printScale, 1e-5f)
             assertEquals("Unexpected print contrast on ${preset.id}", if (usesIndigoPrint) 0.58f else 0.50f, preset.params.printShiftContrast, 1e-5f)
         }
         val editorialGloss = allPresets.first { it.id == "editorial_gloss_98" }
@@ -6175,7 +6192,7 @@ class ExampleRobolectricTest {
 
         assertEquals(catalogSize, viewModel.presets.size)
         val legacy183 = viewModel.presets.filterNot {
-            it.id in referencePresets || it.id in expected4.keys ||
+            it.id.startsWith("afterglow_") || it.id in referencePresets || it.id in expected4.keys ||
                 it.id == "garland_lilac_bedroom"
         }
         assertEquals(153, legacy183.size)
@@ -7482,6 +7499,38 @@ class ExampleRobolectricTest {
     @Test
     fun facadeSeriesScalesAndRestoresSpectralLayers() {
         checkSpectralSeries("Фасады", 5)
+    }
+
+    @Test
+    fun afterglowSeriesIsDistinctAndScalesSpectralLayers() {
+        val series = buildAfterglowPresets()
+        val catalog = FortnoxPresetCatalog.presets
+        for (preset in series) {
+            assertEquals(1, catalog.count { it.id == preset.id })
+            assertEquals(1, catalog.count { it.stockCode == preset.stockCode })
+            assertEquals(1, catalog.count { it.params == preset.params })
+        }
+        checkSpectralSeries("Послесвечение", 12)
+    }
+
+    @Test
+    fun cityColorsSurviveDirectSelectionAndModeChanges() {
+        val vm = FortnoxViewModel()
+        val series = buildFacadePresets() + buildAfterglowPresets()
+        assertEquals((156..172).toSet(), series.map { it.params.spectralProfile }.toSet())
+        vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+        for (preset in series) {
+            vm.applyFilterOrPreset(preset)
+            val color = vm.uiState.value.params
+            assertEquals(preset.params.spectralProfile, color.spectralProfile)
+            assertFalse(color.bypassFilmProfile)
+            assertEquals(0f, color.editorial.bandA.amount, 0f)
+            assertEquals(0f, color.grainAmount, 0f)
+            vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
+            assertEquals(color.spectralProfile, vm.uiState.value.params.spectralProfile)
+            vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+            assertEquals(color.spectralProfile, vm.uiState.value.params.spectralProfile)
+        }
     }
 
     private fun checkSpectralSeries(query: String, count: Int) {
