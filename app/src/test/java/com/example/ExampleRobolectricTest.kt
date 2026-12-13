@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -1899,14 +1900,14 @@ class ExampleRobolectricTest {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         assertEquals("Экспозиция", context.getString(R.string.param_light_exposure))
         assertEquals("Яркость", context.getString(R.string.param_light_brightness))
-        assertEquals("Блики", context.getString(R.string.param_light_highlights))
+        assertEquals("Света", context.getString(R.string.param_light_highlights))
         assertEquals("Резкость", context.getString(R.string.param_fx_sharpness))
-        assertEquals("Дымка", context.getString(R.string.param_light_dehaze))
-        assertEquals("Сила фильтра", context.getString(R.string.param_filter_intensity))
+        assertEquals("Удаление дымки", context.getString(R.string.param_light_dehaze))
+        assertEquals("Сила пресета", context.getString(R.string.param_filter_intensity))
         assertEquals("Защита бликов", context.getString(R.string.param_bloom_save_lights))
         assertEquals("В тенях", context.getString(R.string.param_grain_shadows))
         assertEquals("В полутонах", context.getString(R.string.param_grain_midtones))
-        assertEquals("В бликах", context.getString(R.string.param_grain_highlights))
+        assertEquals("В светах", context.getString(R.string.param_grain_highlights))
         assertEquals("Затемнение краёв", context.getString(R.string.param_vignette_exposure))
         assertEquals("Сила сдвига", context.getString(R.string.param_fx_cross_process))
         assertEquals("Разделение каналов", context.getString(R.string.param_fx_chem_separation))
@@ -7255,6 +7256,48 @@ class ExampleRobolectricTest {
 
     @Test
     @Config(qualifiers = "w320dp-h700dp-port-mdpi")
+    fun cropAndFrameTabsKeepIndependentResetsAndCancelTogether() {
+        val model = FortnoxViewModel()
+        model.setDecodedPlate(Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888), "FRAME.JPG")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(model) } }
+        fun tap(tag: String) = composeTestRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
+        tap("tab_geometry")
+        val panel = composeTestRule.onNodeWithTag("floating_editor_panel")
+        val bounds = panel.getUnclippedBoundsInRoot()
+        composeTestRule.runOnIdle { model.updateVerticalPerspective(0.01f) }
+        tap("reset_geometry_button")
+        assertEquals(0f, model.uiState.value.params.verticalPerspective, 0.0001f)
+        composeTestRule.onNodeWithTag("crop_aspect_square").performScrollTo().performClick()
+        tap("crop_section_subtab_1")
+        composeTestRule.onNodeWithTag("crop_perspective_overlay").assertDoesNotExist()
+        assertEquals(bounds, panel.getUnclippedBoundsInRoot())
+        tap("frame_color_white")
+        tap("reset_geometry_button")
+        assertFalse(model.uiState.value.params.hasGalleryFrame)
+        assertEquals(CropAspectPreset.SQUARE, model.uiState.value.params.cropAspectPreset)
+        tap("frame_color_white")
+        tap("crop_section_subtab_0")
+        composeTestRule.onNodeWithTag("crop_perspective_overlay").assertIsDisplayed()
+        tap("reset_geometry_button")
+        assertTrue(model.uiState.value.params.hasGalleryFrame)
+        assertEquals(CropAspectPreset.FREE, model.uiState.value.params.cropAspectPreset)
+        tap("cancel_crop_button")
+        composeTestRule.waitForIdle()
+        assertFalse(model.uiState.value.params.hasGeometryAdjustments)
+        assertFalse(model.uiState.value.canUndo)
+        tap("tab_geometry")
+        tap("crop_section_subtab_1")
+        tap("frame_color_white")
+        val output = model.uiState.value
+        tap("confirm_crop_button")
+        assertTrue(model.uiState.value.params.hasGalleryFrame)
+        assertTrue(model.uiState.value.statusBannerMessage.orEmpty().contains(
+            "${output.effectiveOutputWidth} × ${output.effectiveOutputHeight}"
+        ))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp-port-mdpi")
     fun quickFiltersKeepBothModesAndFullStrengthAccessibleWithLargeText() {
         val model = FortnoxViewModel()
         model.setDecodedPlate(Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888), "FILTER.JPG")
@@ -7264,8 +7307,8 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.onNodeWithTag("tab_filters").performClick()
-        val mode = composeTestRule.onNodeWithTag("filter_mode_color_only").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("filter_mode_with_effects").assertIsDisplayed()
+        val mode = composeTestRule.onNodeWithTag("filter_mode_color_only").assertIsDisplayed().assertTextEquals("Цвет")
+        composeTestRule.onNodeWithTag("filter_mode_with_effects").assertIsDisplayed().assertTextEquals("Пресет")
         val slider = composeTestRule.onNodeWithTag("slider_filter_intensity").assertIsDisplayed()
         val track = slider.getUnclippedBoundsInRoot()
         val segment = mode.getUnclippedBoundsInRoot()

@@ -865,7 +865,7 @@ private fun StudioTopBar(
             "${effectiveDims.first} × ${effectiveDims.second}$suffix"
         }
         uiState.isLoadingImage -> "Загрузка…"
-        else -> "Выберите снимок"
+        else -> "Выберите фото"
     }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -1757,7 +1757,7 @@ private fun ViewportStatusBannerPill(
     val message = when {
         uiState.isExporting -> stringResource(R.string.export_in_progress)
         uiState.isAnalyzingPerspective -> "Выравнивание…"
-        uiState.isLoadingImage -> "Загрузка снимка…"
+        uiState.isLoadingImage -> "Загрузка фото…"
         else -> uiState.statusBannerMessage
     }
     // Keep the outgoing content intact until the fade completes.
@@ -2083,7 +2083,7 @@ private fun StudioFloatingLiquidSheet(
                             }
                             LabControlTab.EFFECTS -> {
                                 LiquidGlassResetButton(
-                                    label = if (selectedEffect == null) "Сбросить все" else "Сброс",
+                                    label = if (selectedEffect == null) "Сбросить всё" else "Сброс",
                                     isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.hasActiveEffects),
                                     compact = selectedEffect != null || compactReset,
                                     testTag = when {
@@ -2104,15 +2104,19 @@ private fun StudioFloatingLiquidSheet(
                                 )
                             }
                             LabControlTab.GEOMETRY -> {
+                                val crop = uiState.params.isGeometryEditActive
+                                val canResetCrop = uiState.params.hasCropAdjustments ||
+                                    uiState.params.cropAspectPreset != CropAspectPreset.FREE ||
+                                    uiState.params.isCropAspectInverted
                                 LiquidGlassResetButton(
                                     label = "Сброс",
-                                    isActive = uiState.params.hasGeometryAdjustments,
+                                    isActive = if (crop) canResetCrop else uiState.params.hasGalleryFrame,
                                     compact = true,
                                     testTag = "reset_geometry_button",
-                                    contentDescription = "Сбросить геометрию",
+                                    contentDescription = if (crop) "Сбросить обрезку и геометрию" else "Сбросить рамку",
                                     onClick = {
                                         FortnoxHaptics.heavyReset(hostView)
-                                        viewModel.resetGeometry()
+                                        if (crop) viewModel.resetGeometry(keepFrame = true) else viewModel.resetGalleryFrame()
                                     }
                                 )
                             }
@@ -2125,14 +2129,14 @@ private fun StudioFloatingLiquidSheet(
                                 ) {
                                     LiquidGlassIconButton(
                                         icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = "Предыдущий фильтр",
+                                        contentDescription = "Предыдущий пресет",
                                         isActive = false,
                                         testTag = "quick_prev_preset_button",
                                         onClick = { viewModel.stepActivePreset(-1) }
                                     )
                                     LiquidGlassIconButton(
                                         icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Следующий фильтр",
+                                        contentDescription = "Следующий пресет",
                                         isActive = false,
                                         testTag = "quick_next_preset_button",
                                         onClick = { viewModel.stepActivePreset(1) }
@@ -2154,7 +2158,7 @@ private fun StudioFloatingLiquidSheet(
                                     isActive = hasActiveFilter,
                                     compact = true,
                                     testTag = "quick_reset_filter_button",
-                                    contentDescription = "Сбросить фильтр",
+                                    contentDescription = "Сбросить пресет",
                                     onClick = {
                                         FortnoxHaptics.heavyReset(hostView)
                                         presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
@@ -3086,7 +3090,7 @@ private fun SplitToningStudioEditor(
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
     ) {
         LiquidGlassSegmentedRow(
-            tabs = listOf("Тени", "Блики"),
+            tabs = listOf("Тени", "Света"),
             selectedIndex = selectedZone,
             tagPrefix = "split_tone_zone",
             hostView = hostView,
@@ -3698,8 +3702,7 @@ private fun GeometrySubToolbar(
     onRotate90: () -> Unit,
     onFlipHorizontal: () -> Unit,
     onFlipVertical: () -> Unit,
-    onToggleCropOrientation: () -> Unit,
-    onEnableCropEdit: () -> Unit
+    onToggleCropOrientation: () -> Unit
 ) {
     val isOrientationHighlighted = params.isCropAspectInverted
     val orientationIconRotation by animateFloatAsState(
@@ -3734,7 +3737,7 @@ private fun GeometrySubToolbar(
             ) {
                 LiquidGlassIconButton(
                     icon = Icons.Rounded.Rotate90DegreesCw,
-                    contentDescription = "Поворот 90°",
+                    contentDescription = "Повернуть на 90° по часовой стрелке",
                     isActive = params.quarterTurns != 0,
                     testTag = "rotate_90_button",
                     onClick = {
@@ -3774,13 +3777,6 @@ private fun GeometrySubToolbar(
                         onToggleCropOrientation()
                     }
                 )
-                if (!params.isGeometryEditActive) {
-                    LiquidGlassChip(
-                        label = stringResource(R.string.action_edit_crop),
-                        testTag = "edit_crop_button",
-                        onClick = onEnableCropEdit
-                    )
-                }
             }
         }
 
@@ -3796,12 +3792,12 @@ private fun GeometryControlSection(
     onDone: () -> Unit
 ) {
     val params = uiState.params
-    var section by rememberSaveable { mutableIntStateOf(0) }
+    val section = if (params.isGeometryEditActive) 0 else 1
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val sections = listOf("Обрезка и геометрия", "Рамки")
+        val sections = listOf("Обрезка", "Рамки")
         GlassSegments(sections, section) { index, slot ->
             val label = sections[index]
             LiquidGlassChip(
@@ -3810,7 +3806,12 @@ private fun GeometryControlSection(
                 segment = true,
                 modifier = slot,
                 testTag = "crop_section_subtab_$index",
-                onClick = { section = index }
+                onClick = {
+                    if (section != index) {
+                        FortnoxHaptics.apertureDetent(hostView)
+                        viewModel.setGeometryEditOverlay(index == 0)
+                    }
+                }
             )
         }
 
@@ -3847,11 +3848,10 @@ private fun GeometryControlSection(
                     onRotate90 = viewModel::rotate90Clockwise,
                     onFlipHorizontal = viewModel::toggleFlipHorizontal,
                     onFlipVertical = viewModel::toggleFlipVertical,
-                    onToggleCropOrientation = viewModel::toggleCropAspectOrientation,
-                    onEnableCropEdit = viewModel::enableGeometryCropEdit
+                    onToggleCropOrientation = viewModel::toggleCropAspectOrientation
                 )
                 Text(
-                    "Геометрия",
+                    "Выравнивание",
                     Modifier.padding(start = FortnoxGlassMetrics.ContentHorizontalPadding, top = 6.dp),
                     style = MaterialTheme.typography.titleSmall, color = TextSecondary
                 )
@@ -3999,7 +3999,7 @@ private fun GeometryControlSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             LiquidGlassChip(
-                label = "Отмена",
+                label = stringResource(R.string.action_cancel),
                 testTag = "cancel_crop_button",
                 onClick = onCancel
             )
@@ -4016,7 +4016,7 @@ private fun GeometryControlSection(
                 )
             }
             LiquidGlassChip(
-                label = "Готово",
+                label = stringResource(R.string.action_confirm_crop),
                 primaryAction = true,
                 enabled = !uiState.isAnalyzingPerspective,
                 testTag = "confirm_crop_button",

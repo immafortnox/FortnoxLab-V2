@@ -21,9 +21,9 @@ import kotlin.math.tan
 /**
  * Lightroom-inspired **Upright** auto-perspective correction modes for the «Кадр» tab:
  * - [AUTO] («Авто»): Levels tilt and both perspective axes when supported by reliable lines.
- * - [LEVEL] («Уровень»): Levels only the tilted horizon (roll / rotation), keeping vertical & horizontal keystone at 0.
- * - [VERTICAL] («По верт.»): Aligns only vertical architectural lines/walls while preserving the current horizon tilt.
- * - [FULL] («Макс.»): Full 3-axis correction of horizon tilt, vertical perspective, and horizontal perspective.
+ * - [LEVEL] («Горизонт»): Levels only the tilted horizon (roll / rotation), keeping vertical & horizontal keystone at 0.
+ * - [VERTICAL] («Вертикали»): Aligns only vertical architectural lines/walls while preserving the current horizon tilt.
+ * - [FULL] («Полное»): Full 3-axis correction of horizon tilt, vertical perspective, and horizontal perspective.
  */
 enum class UprightMode(
     val label: String,
@@ -31,9 +31,9 @@ enum class UprightMode(
     val testTag: String
 ) {
     AUTO("Авто", "Наклон и перспектива по опорным линиям", "upright_mode_auto"),
-    LEVEL("Уровень", "Только наклон горизонта", "upright_mode_level"),
-    VERTICAL("По верт.", "Только вертикальные линии", "upright_mode_vertical"),
-    FULL("Макс.", "Полная перспектива", "upright_mode_full")
+    LEVEL("Горизонт", "Только наклон горизонта", "upright_mode_level"),
+    VERTICAL("Вертикали", "Только вертикальные линии", "upright_mode_vertical"),
+    FULL("Полное", "Полная перспектива", "upright_mode_full")
 }
 
 /**

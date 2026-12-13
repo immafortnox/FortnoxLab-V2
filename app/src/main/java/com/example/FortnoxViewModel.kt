@@ -557,7 +557,7 @@ enum class VintageOpticMode(
 }
 
 /**
- * Categories for organizing chemical processes in «Эффекты → Кросс-цвет».
+ * Categories for organizing chemical processes in «Цвет → Кросс-процесс».
  */
 enum class CrossChemCategory(val label: String) {
     ALL("Все"),
@@ -1305,17 +1305,12 @@ data class FortnoxParams(
             abs(highlightTintB) > 0.001f
 
     val hasGeometryAdjustments: Boolean
-        get() = abs(straightenDegrees) > 0.05f ||
-            abs(verticalPerspective) > 0.01f ||
-            abs(horizontalPerspective) > 0.01f ||
-            quarterTurns != 0 ||
-            flipHorizontal ||
-            flipVertical ||
-            cropLeft > 0.005f ||
-            cropTop > 0.005f ||
-            cropRight < 0.995f ||
-            cropBottom < 0.995f ||
-            galleryFrame.isActive
+        get() = hasCropAdjustments || galleryFrame.isActive
+
+    val hasCropAdjustments: Boolean
+        get() = straightenDegrees != 0f || verticalPerspective != 0f || horizontalPerspective != 0f ||
+            quarterTurns != 0 || flipHorizontal || flipVertical ||
+            cropLeft != 0f || cropTop != 0f || cropRight != 1f || cropBottom != 1f
 
     val hasDeveloperAdjustments: Boolean
         get() = abs(devContrastBoost) > 0.01f ||
@@ -1913,8 +1908,8 @@ enum class SpectrumSubTag(val label: String) {
 }
 
 enum class FilterApplyMode(val label: String) {
-    WITH_EFFECTS("Фильтр"),
-    COLOR_ONLY("Только цвет")
+    WITH_EFFECTS("Пресет"),
+    COLOR_ONLY("Цвет")
 }
 
 enum class LightSubGroup(val label: String) {
@@ -1925,11 +1920,11 @@ enum class LightSubGroup(val label: String) {
 }
 
 enum class ColorSubGroup(val label: String) {
-    CHEMISTRY("Кросс-цвет"),
+    CHEMISTRY("Кросс-процесс"),
     BALANCE("Баланс"),
     HSL("Оттенки"),
     SPLIT_TONE("Тонирование"),
-    GEL_SPLIT("Гель-кросс"),
+    GEL_SPLIT("Дуотон"),
     LUT_3D("3D LUT")
 }
 
@@ -2341,7 +2336,7 @@ class FortnoxViewModel : ViewModel() {
             }
         }
         val allItems = presets + _uiState.value.userRecipes
-        val presetName = allItems.find { it.id == presetId }?.name ?: "Фильтр"
+        val presetName = allItems.find { it.id == presetId }?.name ?: "Пресет"
         postTransientBanner(
             if (added) "«$presetName» в избранном" else "«$presetName» убран из избранного",
             1400L
@@ -2482,9 +2477,9 @@ class FortnoxViewModel : ViewModel() {
         val hasEffects = params.hasOpticalEffects || params.hasGalleryFrame
         return when {
             hasEffects && !hasBaseFilmOrGrade -> "Эффекты и оптика" to "Свой набор эффектов"
-            hasEffects && hasBaseFilmOrGrade -> "Фильтр + эффекты" to "Фильтр и оптика"
-            hasBaseFilmOrGrade -> "Свет и цвет" to "Свой цветокор"
-            else -> "Свой пресет" to "Свой профиль"
+            hasEffects && hasBaseFilmOrGrade -> "Цвет и эффекты" to "Фильтр и оптика"
+            hasBaseFilmOrGrade -> "Свет и цвет" to "Цветокоррекция"
+            else -> "Свой пресет" to "Мои настройки"
         }
     }
 
@@ -3560,7 +3555,7 @@ class FortnoxViewModel : ViewModel() {
                 devColorSeparation = 0.0f
             )
         }
-        postTransientBanner("Кросс-цвет выключен", 1200L)
+        postTransientBanner("Кросс-процесс выключен", 1200L)
     }
 
     fun resetVintageOpticMode(mode: VintageOpticMode) {
@@ -5326,7 +5321,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        postTransientBanner("Настройки света и кривых сброшены", 1500L)
+        postTransientBanner("Настройки света сброшены", 1500L)
     }
 
     fun resetColorParameters() {
@@ -5389,7 +5384,7 @@ class FortnoxViewModel : ViewModel() {
                 }
                 postTransientBanner("LUT загружен: ${lut.title}", 2200L)
             }.onFailure { err ->
-                val reason = err.message?.takeIf { it.isNotBlank() } ?: "Неподдерживаемый .cube файл"
+                val reason = err.message?.takeIf { it.isNotBlank() } ?: "Формат файла .cube не поддерживается"
                 postTransientBanner("Не удалось загрузить LUT. $reason", 2600L)
             }
         }
@@ -7415,8 +7410,8 @@ class FortnoxViewModel : ViewModel() {
         ) return
         geometryEditSession = null
         lastContinuousEditKey = null
-        val w = stateNow.effectiveCroppedWidth
-        val h = stateNow.effectiveCroppedHeight
+        val w = stateNow.effectiveOutputWidth
+        val h = stateNow.effectiveOutputHeight
         _uiState.update { state ->
             state.copy(
                 params = state.params.copy(
@@ -7424,20 +7419,8 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        val msg = if (w > 0 && h > 0) "Кадр применён (${w}×${h})" else "Кадр применён"
+        val msg = if (w > 0 && h > 0) "Кадр применён · $w × $h" else "Кадр применён"
         postTransientBanner(msg, 1600L)
-    }
-
-    fun enableGeometryCropEdit() {
-        bannerDismissJob?.cancel()
-        _uiState.update { state ->
-            state.copy(
-                statusBannerMessage = null,
-                params = state.params.copy(
-                    isGeometryEditActive = true
-                )
-            )
-        }
     }
 
     fun setGeometryEditOverlay(visible: Boolean) {
@@ -7775,6 +7758,7 @@ class FortnoxViewModel : ViewModel() {
         }
         if (_uiState.value.isAnalyzingPerspective) return
 
+        val previousMode = _uiState.value.activeUprightMode
         val currentParams = _uiState.value.params
         val currentRoll = currentParams.straightenDegrees
         val quarterTurns = currentParams.quarterTurns
@@ -7808,7 +7792,7 @@ class FortnoxViewModel : ViewModel() {
 
                 val totalLines = result.detectedHorizontalLines + result.detectedVerticalLines
                 if (totalLines == 0 || result.confidence <= 0f) {
-                    postTransientBanner("${mode.label}: опорных линий не найдено", 1800L)
+                    postTransientBanner("Линии не найдены", 1800L)
                     return@launch
                 }
 
@@ -7818,33 +7802,11 @@ class FortnoxViewModel : ViewModel() {
                     horizontalPerspective = result.horizontalPerspective
                 )
                 if (correctedParams == currentParams) {
-                    postTransientBanner("${mode.label}: поправка не требуется", 1800L)
+                    postTransientBanner("Уже ровно", 1800L)
                     return@launch
                 }
                 recordUndoSnapshot()
 
-                val vPct = (result.verticalPerspective * 100).roundToInt()
-                val hPct = (result.horizontalPerspective * 100).roundToInt()
-                val linesSuffix = " • $totalLines лин."
-                val msg = when {
-                    abs(result.straightenDegrees) < 0.05f && vPct == 0 && hPct == 0 ->
-                        "${mode.label}: горизонт и перспектива ровные (0.0°)$linesSuffix"
-                    mode == UprightMode.LEVEL ->
-                        String.format(Locale.US, "Уровень: горизонт %+.1f°%s", result.straightenDegrees, linesSuffix)
-                    mode == UprightMode.VERTICAL ->
-                        String.format(Locale.US, "По верт.: вертикали %+d%% • наклон %+.1f°%s", vPct, result.straightenDegrees, linesSuffix)
-                    mode == UprightMode.AUTO ->
-                        String.format(Locale.US, "Авто: %+.1f° • верт. %+d%% • гориз. %+d%%%s", result.straightenDegrees, vPct, hPct, linesSuffix)
-                    else ->
-                        String.format(
-                            Locale.US,
-                            "Макс.: %+.1f° • верт. %+d%% • гориз. %+d%%%s",
-                            result.straightenDegrees,
-                            vPct,
-                            hPct,
-                            linesSuffix
-                        )
-                }
                 _uiState.update { state ->
                     state.copy(
                         isAnalyzingPerspective = false,
@@ -7854,15 +7816,22 @@ class FortnoxViewModel : ViewModel() {
                         params = correctedParams
                     )
                 }
-                postTransientBanner(msg, 1800L)
+                postTransientBanner("Выровнено", 1400L)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
-                postTransientBanner("Не удалось проанализировать перспективу", 1800L)
+                postTransientBanner("Не удалось выровнять", 1800L)
             } finally {
                 if (perspectiveAnalysisJob === coroutineContext[Job]) {
                     perspectiveAnalysisJob = null
-                    _uiState.update { state -> state.copy(isAnalyzingPerspective = false) }
+                    _uiState.update { state ->
+                        // A failed or superseded analysis must not mark a correction as applied.
+                        if (state.isAnalyzingPerspective && state.activeUprightMode == mode) {
+                            state.copy(isAnalyzingPerspective = false, activeUprightMode = previousMode)
+                        } else {
+                            state.copy(isAnalyzingPerspective = false)
+                        }
+                    }
                 }
             }
         }
@@ -7886,6 +7855,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun selectGalleryFrameColor(color: GalleryFrameColor) {
+        if (_uiState.value.params.frameColorMode == color) return
         recordUndoSnapshot()
         _uiState.update { state ->
             state.copy(
@@ -7897,16 +7867,11 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        val label = when (color) {
-            GalleryFrameColor.NONE -> "Рамка отключена"
-            GalleryFrameColor.WHITE -> "Белая рамка"
-            GalleryFrameColor.BLACK -> "Чёрная рамка"
-            GalleryFrameColor.WARM_PAPER -> "Бумага «Барит»"
-        }
-        postTransientBanner(label, 1400L)
     }
 
     fun selectGalleryFrameRatio(ratio: GalleryFrameRatio) {
+        val frame = _uiState.value.params.galleryFrame
+        if (frame.isActive && frame.canvasRatio == ratio) return
         recordUndoSnapshot()
         _uiState.update { state ->
             val currentFrame = state.params.galleryFrame
@@ -8030,7 +7995,7 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun resetGeometry() {
+    fun resetGeometry(keepFrame: Boolean = false) {
         recordUndoSnapshot()
         _uiState.update { state ->
             state.copy(
@@ -8050,12 +8015,12 @@ class FortnoxViewModel : ViewModel() {
                     cropBottom = 1f,
                     cropAspectPreset = CropAspectPreset.FREE,
                     isCropAspectInverted = false,
-                    galleryFrame = GalleryFrameParams(),
+                    galleryFrame = if (keepFrame) state.params.galleryFrame else GalleryFrameParams(),
                     isGeometryEditActive = state.activeTab == LabControlTab.GEOMETRY
                 )
             )
         }
-        postTransientBanner("Геометрия сброшена", 1500L)
+        postTransientBanner(if (keepFrame) "Кадрирование сброшено" else "Кадр сброшен", 1500L)
     }
 
     /**

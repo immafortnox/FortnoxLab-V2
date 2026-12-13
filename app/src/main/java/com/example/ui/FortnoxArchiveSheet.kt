@@ -815,7 +815,7 @@ internal fun PresetArchiveSheetDialog(
                                 } else if (filteredArchived.isEmpty()) {
                                     ArchiveEmptyState(
                                         title = "Ничего не найдено",
-                                        subtitle = "В архиве нет профилей по запросу «$trimmedQuery».",
+                                        subtitle = "В архиве нет пресетов по запросу «$trimmedQuery».",
                                         actionLabel = "Сбросить поиск",
                                         actionTag = "archive_empty_clear_search",
                                         onAction = { searchQuery = "" }
@@ -870,7 +870,7 @@ internal fun PresetArchiveSheetDialog(
 
                                 if (filteredManage.isEmpty()) {
                                     ArchiveEmptyState(
-                                        title = "Профили не найдены",
+                                        title = "Пресеты не найдены",
                                         subtitle = "Попробуйте другой запрос или выберите категорию «Все».",
                                         actionLabel = "Сбросить фильтр",
                                         actionTag = "archive_manage_reset_filter",

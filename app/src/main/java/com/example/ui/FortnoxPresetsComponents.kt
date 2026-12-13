@@ -311,17 +311,13 @@ internal fun FilterQuickControls(
     val measurer = rememberTextMeasurer()
     val style = controlLabelStyle()
     val density = LocalDensity.current
-    val modes = FilterApplyMode.entries
-    val full = modes.map { it.label }
-    val short = listOf("Фильтр", "Цвет")
-    // Reserve both segments and the widest percentage before sizing the track.
-    val (fullWidth, shortWidth) = remember(measurer, style, density) {
-        fun width(labels: List<String>) = with(density) {
-            labels.fold(6.dp) { total, label ->
-                total + maxOf(44.dp, measurer.measure(label, style, softWrap = false).size.width.toDp() + 16.dp)
+    // Keep both modes visible and reserve room for a three-digit percentage.
+    val modeWidth = remember(measurer, style, density) {
+        with(density) {
+            FilterApplyMode.entries.fold(6.dp) { total, mode ->
+                total + maxOf(44.dp, measurer.measure(mode.label, style, softWrap = false).size.width.toDp() + 16.dp)
             }
         }
-        width(full) to width(short)
     }
     val percentWidth = with(density) { 39.sp.toDp() }
     val gap = FortnoxGlassMetrics.ChipSpacing
@@ -330,8 +326,7 @@ internal fun FilterQuickControls(
         // Material Slider expands its semantics bounds by 10 dp on each side.
         val trackGap = FortnoxGlassMetrics.GroupGap
         val modeBudget = space - trackGap - percentWidth - 80.dp
-        val stacked = shortWidth > modeBudget
-        val useFull = fullWidth <= (if (stacked) space else modeBudget)
+        val stacked = modeWidth > modeBudget
         val strength: @Composable () -> Unit = {
             FilterStrength(uiState, viewModel, hostView, inlineValue = true, valueWidth = percentWidth)
         }
@@ -343,13 +338,12 @@ internal fun FilterQuickControls(
             ) {
                 FilterApplyModeBar(
                     uiState.filterApplyMode, hostView, viewModel::setFilterApplyMode,
-                    modifier = if (stacked) Modifier.weight(1f) else Modifier.width(if (useFull) fullWidth else shortWidth),
-                    labels = if (useFull) full else short
+                    modifier = if (stacked) Modifier.weight(1f) else Modifier.width(modeWidth)
                 )
                 if (!stacked) Box(Modifier.weight(1f).padding(start = trackGap - gap)) { strength() }
                 LiquidGlassIconButton(
                     icon = Icons.Rounded.Tune,
-                    contentDescription = "Настройки и действия фильтра",
+                    contentDescription = "Настройки пресета",
                     isActive = false,
                     testTag = "toggle_filter_settings",
                     onClick = {
@@ -368,12 +362,11 @@ private fun FilterApplyModeBar(
     applyMode: FilterApplyMode,
     hostView: View,
     onSelectMode: (FilterApplyMode) -> Unit,
-    modifier: Modifier = Modifier,
-    labels: List<String> = FilterApplyMode.entries.map { it.label }
+    modifier: Modifier = Modifier
 ) {
     val modes = FilterApplyMode.entries
     LiquidGlassSegmentedRow(
-        tabs = labels,
+        tabs = modes.map { it.label },
         selectedIndex = modes.indexOf(applyMode),
         tagPrefix = "filter_mode",
         itemTestTags = modes.map {
@@ -468,7 +461,7 @@ internal fun PresetList(
                     Text(
                         text = when {
                             searching -> "Ничего не найдено"
-                            uiState.selectedPresetCategory == PresetCategory.FAVORITES -> "Избранных профилей пока нет"
+                            uiState.selectedPresetCategory == PresetCategory.FAVORITES -> "В избранном пока пусто"
                             uiState.selectedPresetCategory == PresetCategory.RECIPES -> "Сохранённых пресетов пока нет"
                             else -> "В этой группе пока нет пресетов"
                         },
