@@ -1199,7 +1199,43 @@ object FortnoxShaders {
                 float paper = smoothstep(0.76,0.98,y)*(1.0-smoothstep(0.08,0.38,chroma));
                 return mix(c,applySoftGamutProtection(printColor),0.89*(1.0-paper));
             }
-            if (profile == 133) {
+            if (profile == 145) {
+                // A narrow density reversal between the pink midtones and silver flash.
+                float band = smoothstep(0.18,0.47,y)*(1.0-smoothstep(0.51,0.76,y));
+                vec3 silver = vec3(0.86,0.97,1.0)*y;
+                dye = mix(silver,vec3(0.97,0.045,0.44)*sqrt(peak),band*(1.0-0.70*cool));
+                dye += vec3(0.13,0.03,0.25)*cool + (c-y)*0.21;
+            } else if (profile == 146) {
+                // Invert the red/IR relationship without a geometric sky mask.
+                float plant = smoothstep(0.015,0.23,c.g-c.b)*(1.0-scarlet);
+                vec3 mint = vec3(0.55,1.0,0.83)*sqrt(y);
+                vec3 wine = vec3(0.95,0.095,0.32)*y + vec3(0.04,0.0,0.09);
+                dye = mix(vec3(0.42,0.60,0.64)*y,wine,cool);
+                dye = mix(dye,mint,plant*toe);
+                dye += vec3(0.28,0.12,0.05)*warm*y;
+            } else if (profile == 147) {
+                // Two absorptive inks. Overlap produces navy shadows and leaves the paper exposed.
+                float cobalt = 1.0-smoothstep(0.08,0.79,y+0.27*warm-0.19*cool);
+                float vermilion = smoothstep(0.05,0.48,warm+0.25*leaf)*(1.0-smoothstep(0.58,0.94,y));
+                dye = vec3(1.0,0.92,0.75)*mix(vec3(1.0),vec3(0.035,0.13,0.77),cobalt);
+                dye *= mix(vec3(1.0),vec3(1.0,0.095,0.035),vermilion);
+                dye *= 0.22+0.78*toe;
+            } else if (profile == 148) {
+                float silver = y*(0.65+0.35*smoothstep(0.1,0.64,y));
+                dye = vec3(0.91,0.97,1.0)*silver;
+                dye = mix(dye,vec3(peak,0.045+0.26*y*y,0.035),scarlet*toe);
+            } else if (profile == 149) {
+                float glow = smoothstep(0.1,0.76,peak)*(1.0-warm*0.86);
+                vec3 deep = vec3(0.19,0.025,0.61)*sqrt(y);
+                dye = mix(deep,vec3(0.01,0.94,1.0)*sqrt(y),glow);
+                dye += vec3(0.92,0.11,0.28)*warm*y + vec3(0.08,0.14,0.0)*leaf;
+            } else if (profile == 150) {
+                float soft = 0.065 + 0.89*y;
+                vec3 frost = vec3(0.74,0.96,1.0)*soft;
+                vec3 peach = vec3(1.0,0.74,0.55)*sqrt(soft);
+                dye = mix(frost,peach,smoothstep(0.16,0.77,y+0.36*warm-0.49*cool));
+                dye += (c-y)*0.32;
+            } else if (profile == 133) {
                 // Flash-lit silver, cyan phosphors and a violet toe. Keep warm skin separable.
                 vec3 violet = vec3(0.045,0.016,0.13) + y*vec3(0.78,0.42,1.16);
                 vec3 ice = vec3(0.14,0.86,0.99) * sqrt(y);
@@ -3473,7 +3509,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 125 && uSpectralProfile <= 144) {
+            if (uSpectralProfile >= 125 && uSpectralProfile <= 150) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);

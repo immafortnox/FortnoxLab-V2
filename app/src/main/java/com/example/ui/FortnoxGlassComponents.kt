@@ -207,7 +207,7 @@ internal object FortnoxGlassMetrics {
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
     val IconButtonSize: Dp @Composable get() = if (compactHeight) 32.dp else 34.dp
     val ChipHeight: Dp
-        @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 14.sp.toDp() } + 10.dp)
+        @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 15.sp.toDp() } + 10.dp)
     val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
     val OutlineWidth: Dp = 0.85.dp
     val ControlGap: Dp = 4.dp
@@ -219,7 +219,7 @@ internal object FortnoxGlassMetrics {
     val SectionSpacing: Dp = 8.dp
     val PanelCorner: Dp = 26.dp
     val DockCorner: Dp = 24.dp
-    val DockHeight: Dp @Composable get() = if (compactHeight) 50.dp else 56.dp
+    val DockHeight: Dp @Composable get() = maxOf(if (compactHeight) 50.dp else 56.dp, with(LocalDensity.current) { 13.sp.toDp() } + 33.dp)
     val TopBarHeight: Dp @Composable get() = if (compactHeight) 44.dp else 48.dp
     val OrbSize: Dp @Composable get() = if (compactHeight) 38.dp else 40.dp
     val ToolCardCorner: Dp = 16.dp

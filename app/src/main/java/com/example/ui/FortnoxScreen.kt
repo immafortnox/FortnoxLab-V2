@@ -893,13 +893,11 @@ private fun StudioTopBar(
                 listOf("JPG", "PNG", "2K").maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp()
             }
         }
-        val formatWidth = maxOf(buttonSize, formatTextWidth + 44.dp)
+        val formatWidth = maxOf(buttonSize, formatTextWidth + 46.dp)
         val clusterWidth = formatWidth + buttonSize
-        val symmetricPad = clusterWidth + barGap
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
             with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
         }
-        val canCenterSymmetrically = maxWidth - barInset * 2 - symmetricPad * 2 >= titleWidth
         val centerWidth = maxWidth - (barInset + barGap) * 2 - clusterWidth * 2
 
         val leftPickerButton: @Composable (Modifier) -> Unit = { btnMod ->
@@ -1004,44 +1002,33 @@ private fun StudioTopBar(
         }
 
         val topBarVerticalPad = if (FortnoxGlassMetrics.compactHeight) 0.dp else 4.dp
-        if (canCenterSymmetrically) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = FortnoxGlassMetrics.TopBarHeight)
-                    .padding(horizontal = barInset, vertical = topBarVerticalPad)
-            ) {
-                leftPickerButton(Modifier.align(Alignment.CenterStart))
-                centerIdentity(
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = symmetricPad)
-                )
-                rightExportCluster(Modifier.align(Alignment.CenterEnd))
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = FortnoxGlassMetrics.TopBarHeight)
-                    .padding(horizontal = barInset, vertical = topBarVerticalPad),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(barGap)
-            ) {
-                leftPickerButton(Modifier)
-                if (centerWidth >= titleWidth) {
-                    centerIdentity(Modifier.weight(1f))
-                } else {
-                    Box(Modifier.weight(1f).semantics { contentDescription = "$title, $subtitleText" },
-                        contentAlignment = Alignment.Center) {
-                        val compactTitle = if (effectiveDims == null) title else "${effectiveDims.first}×${effectiveDims.second}"
-                        if (textMeasurer.measure(compactTitle, subtitleStyle).size.width <= with(density) { centerWidth.roundToPx() }) {
-                            Text(compactTitle, style = subtitleStyle, color = TextSecondary, maxLines = 1)
-                        }
-                    }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = FortnoxGlassMetrics.TopBarHeight)
+                .padding(horizontal = barInset, vertical = topBarVerticalPad),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(barGap)
+        ) {
+            leftPickerButton(Modifier)
+            if (centerWidth >= titleWidth) {
+                centerIdentity(Modifier.weight(1f))
+            } else {
+                Box(Modifier.weight(1f).semantics { contentDescription = "$title, $subtitleText" },
+                    contentAlignment = Alignment.Center) {
+                    val compactTitle = if (effectiveDims == null) title else "${effectiveDims.first}×${effectiveDims.second}"
+                    val lines = if (effectiveDims == null) 1 else 2
+                    Text(
+                        compactTitle.replace("×", "× "),
+                        style = subtitleStyle,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        maxLines = lines,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                rightExportCluster(Modifier)
             }
+            rightExportCluster(Modifier)
         }
     }
 }
@@ -2116,7 +2103,7 @@ private fun StudioFloatingLiquidSheet(
                             LabControlTab.EFFECTS -> {
                                 LiquidGlassResetButton(
                                     label = if (selectedEffect == null) "Сбросить все" else "Сброс",
-                                    isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.activeEffectsCount > 0),
+                                    isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.hasActiveEffects),
                                     compact = selectedEffect != null || compactReset,
                                     testTag = when {
                                         selectedEffect == null -> "reset_active_tab_button"
@@ -2367,8 +2354,8 @@ private fun StudioLiquidDock(
             .liquidGlassSurface(shape = dockShape, isElevated = true)
             .padding(4.dp)
     ) {
-        val navGap = 3.dp
         val density = LocalDensity.current
+        val navGap = with(density) { 3.dp.roundToPx().toDp() }
         val textMeasurer = rememberTextMeasurer()
         val tabStyle = MaterialTheme.typography.labelSmall.copy(
             fontSize = 10.8.sp,
@@ -2376,26 +2363,53 @@ private fun StudioLiquidDock(
             fontWeight = FontWeight.Medium,
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
-        val labelWidth = remember(density, textMeasurer, tabStyle) {
+        val minimumWidths = remember(density, textMeasurer, tabStyle) {
             val selectedStyle = tabStyle.copy(fontWeight = FontWeight.SemiBold)
-            with(density) { tabs.maxOf { textMeasurer.measure(it.title, selectedStyle).size.width }.toDp() + 8.dp }
+            with(density) {
+                tabs.map { maxOf(44.dp, textMeasurer.measure(it.title, selectedStyle).size.width.toDp() + 8.dp) }
+            }
         }
         val selectedTabIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
-        val totalGap = navGap * (tabs.size - 1)
-        val uniformWidth = ((maxWidth - totalGap) / tabs.size).coerceAtLeast(maxOf(44.dp, labelWidth))
+        // Match Row's pixel rounding so the last label and selection stay aligned.
+        val gapPx = with(density) { navGap.roundToPx() }
+        val totalGap = with(density) { (gapPx * (tabs.size - 1)).toDp() }
+        val widths = remember(maxWidth, minimumWidths, density) {
+            with(density) {
+                val available = maxWidth.roundToPx() - gapPx * (tabs.size - 1)
+                val minima = minimumWidths.map { it.roundToPx() }
+                val equal = available / tabs.size >= minima.max()
+                val spare = (if (equal) available else available - minima.sum()).coerceAtLeast(0)
+                minima.mapIndexed { index, minimum ->
+                    val base = if (equal) 0 else minimum
+                    (base + spare / tabs.size + if (index < spare % tabs.size) 1 else 0).toDp()
+                }
+            }
+        }
         val navScroll = rememberScrollState()
-        val selectedStart = (uniformWidth + navGap) * selectedTabIndex
+        val selectedStart = widths.take(selectedTabIndex).fold(0.dp) { x, w -> x + w + navGap }
+        val viewport = maxWidth
+        LaunchedEffect(selectedTabIndex, widths, viewport, isPanelOpen) {
+            if (!isPanelOpen) return@LaunchedEffect
+            val start = with(density) { selectedStart.roundToPx() }
+            val end = start + with(density) { (widths[selectedTabIndex] - viewport).roundToPx() }
+            navScroll.animateScrollTo(navScroll.value.coerceIn(end.coerceAtMost(start), start))
+        }
 
         Box(
             modifier = Modifier
                 .horizontalScroll(navScroll)
-                .width(uniformWidth * tabs.size + totalGap)
+                .width(widths.reduce { a, b -> a + b } + totalGap)
                 .fillMaxHeight()
         ) {
             val pillOffset by animateDpAsState(
                 targetValue = selectedStart,
                 animationSpec = FortnoxMotion.pillSpring(),
                 label = "dock_pill_offset"
+            )
+            val pillWidth by animateDpAsState(
+                targetValue = widths[selectedTabIndex],
+                animationSpec = FortnoxMotion.pillSpring(),
+                label = "dock_pill_width"
             )
             val pillAlpha by animateFloatAsState(
                 targetValue = if (isPanelOpen) 1f else 0f,
@@ -2405,7 +2419,7 @@ private fun StudioLiquidDock(
             Box(
                 modifier = Modifier
                     .offset { androidx.compose.ui.unit.IntOffset(pillOffset.roundToPx(), 0) }
-                    .width(uniformWidth)
+                    .width(pillWidth)
                     .fillMaxHeight()
                     .graphicsLayer { alpha = pillAlpha }
                     .clip(tabShape)
@@ -2425,7 +2439,7 @@ private fun StudioLiquidDock(
                             abs(uiState.params.pushProcess) > 0.01f
                         LabControlTab.LIGHT -> uiState.params.hasPureLightTabAdjustments
                         LabControlTab.COLOR -> uiState.params.hasPureColorTabAdjustments
-                        LabControlTab.EFFECTS -> uiState.params.activeEffectsCount > 0
+                        LabControlTab.EFFECTS -> uiState.params.hasActiveEffects
                         LabControlTab.GEOMETRY -> uiState.params.hasGeometryAdjustments
                     }
                     val tabIcon = when (tab) {
@@ -2450,7 +2464,7 @@ private fun StudioLiquidDock(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .width(uniformWidth)
+                            .width(widths[tab.ordinal])
                             .tactileGlassPress(interactionSource = tabInteraction, pressedScale = 0.95f)
                             .fillMaxHeight()
                             .clip(tabShape)

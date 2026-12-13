@@ -1859,6 +1859,9 @@ data class FortnoxParams(
             abs(curveBlueWhite - 1.0f) > 0.005f
     }
 
+    val hasActiveEffects: Boolean
+        get() = EffectToolItem.entries.any { isEffectActive(it) }
+
     val activeEffectsCount: Int
         get() = EffectToolItem.entries.count { isEffectActive(it) }
 }
