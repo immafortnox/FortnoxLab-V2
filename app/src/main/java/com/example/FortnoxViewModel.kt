@@ -1,6 +1,10 @@
 package com.example
 
 import android.content.Context
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -5413,69 +5417,69 @@ class FortnoxViewModel : ViewModel() {
         postTransientBanner("LUT удалён", 1500L)
     }
 
-    fun suggestedCubeLutFileName(): String {
-        val state = _uiState.value
-        val activePresetName = (state.userRecipes + presets)
-            .firstOrNull { it.id == state.activePresetId }
-            ?.takeIf { it.id != "bypass_raw" }
-            ?.name
-            ?: state.customLut?.title
-            ?: "CustomGrade"
-        val sanitized = activePresetName
-            .replace(Regex("[^A-Za-zА-Яа-яЁё0-9._-]+"), "_")
-            .trim('_')
-            .ifBlank { "CustomGrade" }
-            .take(32)
-        return "FortnoxLab_${sanitized}_33.cube"
+    private fun cubeTitle(state: FortnoxUiState): String {
+        val id = state.activePresetId.takeUnless { it == "bypass_raw" } ?: state.activeFilterId
+        val name = if (id == "bypass_raw") state.customLut?.title else
+            state.userRecipes.firstOrNull { it.id == id }?.name ?: presets.firstOrNull { it.id == id }?.name
+        return name.orEmpty().trim().replace(Regex("(?i)\\.cube$"), "")
+            .map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
+            .joinToString("").take(60).trim(' ', '.', '_').ifBlank { "FortnoxLab" }
     }
 
-    fun exportCurrentLookAsCubeLut(context: Context, targetUri: Uri, lutSize: Int = 33) {
-        val currentState = _uiState.value
-        if (currentState.isExportingLut) return
+    fun suggestedCubeLutFileName() = cubeTitle(_uiState.value) + ".cube"
 
-        ShaderBinaryCache.init(context)
+    fun exportCurrentLookAsCubeLut(context: Context, targetUri: Uri? = null, lutSize: Int = 33) {
+        val state = _uiState.value
+        if (state.isExportingLut) return
+        val title = cubeTitle(state)
+        val size = lutSize.coerceIn(17, 65)
+        val app = context.applicationContext
         bannerDismissJob?.cancel()
         _uiState.update { it.copy(isExportingLut = true, statusBannerMessage = null) }
-
-        val exportParams = currentState.params.forRendering()
-        val exportCustomLut = currentState.customLut
-        val title = (currentState.userRecipes + presets)
-            .firstOrNull { it.id == currentState.activePresetId }
-            ?.takeIf { it.id != "bypass_raw" }
-            ?.name
-            ?: exportCustomLut?.title
-            ?: "FortnoxLab Grade"
-
         viewModelScope.launch {
-            val savedOk = withContext(Dispatchers.Default) {
-                val bakedTriplets = FortnoxGlRenderer.bakeCurrentLookToCubeLut(
-                    params = exportParams,
-                    customLut = exportCustomLut,
-                    lutSize = lutSize
-                ) ?: return@withContext false
-
+            try {
+                val data = withContext(Dispatchers.Default) {
+                    ShaderBinaryCache.init(app)
+                    checkNotNull(FortnoxGlRenderer.bakeCurrentLookToCubeLut(
+                        params = state.params.forRendering(), customLut = state.customLut, lutSize = size
+                    ))
+                }
                 withContext(Dispatchers.IO) {
-                    try {
-                        context.contentResolver.openOutputStream(targetUri)?.use { out ->
-                            Lut3dEngine.writeCubeFile(
-                                outputStream = out,
-                                title = "FortnoxLab - $title",
-                                lutSize = lutSize,
-                                rgbTriplets = bakedTriplets
-                            )
-                            true
-                        } ?: false
-                    } catch (_: Exception) {
-                        false
+                    val resolver = app.contentResolver
+                    fun write(uri: Uri) {
+                        checkNotNull(resolver.openOutputStream(uri, "wt")).use {
+                            Lut3dEngine.writeCubeFile(it, title, size, data)
+                        }
+                    }
+                    if (targetUri != null) {
+                        write(targetUri)
+                    } else {
+                        check(Build.VERSION.SDK_INT >= 29)
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, "$title.cube")
+                            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FortnoxLab")
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+                        try {
+                            write(uri)
+                            values.clear()
+                            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            check(resolver.update(uri, values, null, null) == 1)
+                        } catch (e: Exception) {
+                            resolver.delete(uri, null, null)
+                            throw e
+                        }
                     }
                 }
-            }
-
-            _uiState.update { it.copy(isExportingLut = false) }
-            if (savedOk) {
-                postTransientBanner("LUT сохранён", 2200L)
-            } else {
+                postTransientBanner(if (targetUri == null) "LUT в Загрузках · FortnoxLab" else "LUT сохранён", 2200L)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 postTransientBanner("Не удалось сохранить LUT", 2200L)
+            } finally {
+                _uiState.update { it.copy(isExportingLut = false) }
             }
         }
     }

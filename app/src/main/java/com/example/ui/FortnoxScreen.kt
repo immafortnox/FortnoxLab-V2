@@ -87,14 +87,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropRotate
@@ -337,7 +335,11 @@ fun FortnoxScreen(
 
     val launchExportCubeLut = {
         try {
-            exportCubeLutLauncher.launch(viewModel.suggestedCubeLutFileName())
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                viewModel.exportCurrentLookAsCubeLut(context)
+            } else {
+                exportCubeLutLauncher.launch(viewModel.suggestedCubeLutFileName())
+            }
         } catch (_: Exception) {
             viewModel.notifyUserMessage("На устройстве не найден файловый менеджер")
         }
@@ -355,7 +357,6 @@ fun FortnoxScreen(
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var archiveSheetInitialTab by rememberSaveable { mutableStateOf(ArchiveSheetTab.HIDDEN) }
     var isPanelOpen by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
-    var showFilterSettings by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
     var showAppliedEdits by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
     var appliedEffectSettings by remember(uiState.plateLoadSequence) { mutableStateOf<EffectToolItem?>(null) }
     var selectedEffect by remember(uiState.plateLoadSequence, uiState.activeTab, isPanelOpen, showAppliedEdits) {
@@ -368,7 +369,13 @@ fun FortnoxScreen(
         if ((map == 1 && inspector != EffectToolItem.HALATION) ||
             (map == 2 && inspector != EffectToolItem.BLOOM)) viewModel.cycleDiagnosticMode()
     }
-    val presetListState = key(uiState.selectedPresetCategory, uiState.presetSearchQuery.trim()) {
+    // Category changes and searches may temporarily replace the catalog. Keep their scroll positions separate.
+    val catalogStates = com.example.PresetCategory.entries.associateWith { category ->
+        key(category) { rememberLazyListState() }
+    }
+    val presetListState = if (uiState.presetSearchQuery.isBlank()) {
+        catalogStates.getValue(uiState.selectedPresetCategory)
+    } else key(uiState.selectedPresetCategory, uiState.presetSearchQuery.trim()) {
         rememberLazyListState()
     }
 
@@ -380,13 +387,11 @@ fun FortnoxScreen(
     }
     val closeEditorPanel: () -> Unit = {
         if (uiState.activeTab == LabControlTab.GEOMETRY) viewModel.cancelGeometrySession()
-        showFilterSettings = false
         showAppliedEdits = false
         appliedEffectSettings = null
         isPanelOpen = false
     }
     val selectEditorTab: (LabControlTab) -> Unit = { tab ->
-        showFilterSettings = false
         val wasShowingEdits = showAppliedEdits
         showAppliedEdits = false
         appliedEffectSettings = null
@@ -416,14 +421,14 @@ fun FortnoxScreen(
             selectedEffect != null -> selectedEffect = null
             showAppliedEdits && appliedEffectSettings != null -> appliedEffectSettings = null
             showAppliedEdits -> closeEditorPanel()
-            isPanelOpen && uiState.activeTab == LabControlTab.FILTERS && showFilterSettings -> showFilterSettings = false
             pendingExitAction != null -> pendingExitAction = null
-            isPanelOpen && uiState.activeTab == LabControlTab.GEOMETRY -> closeEditorPanel()
+            isPanelOpen && uiState.activeTab == LabControlTab.FILTERS && uiState.isPresetSearchVisible ->
+                viewModel.togglePresetSearch()
+            isPanelOpen -> closeEditorPanel()
             uiState.hasUnsavedChanges -> {
                 hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 pendingExitAction = PendingExitAction.EXIT_APP
             }
-            isPanelOpen -> isPanelOpen = false
         }
     }
 
@@ -466,6 +471,17 @@ fun FortnoxScreen(
                 archiveSheetInitialTab = ArchiveSheetTab.MANAGE
                 showArchiveSheet = true
             },
+            filterMenu = uiState.activeTab == LabControlTab.FILTERS,
+            onSavePreset = {
+                showStudioMenuSheet = false
+                viewModel.quickSaveCurrentAsUserPreset(context)
+            },
+            onResetPreset = if (uiState.activePresetId != "bypass_raw" || uiState.activeFilterId != "bypass_raw") {
+                {
+                    showStudioMenuSheet = false
+                    viewModel.applyFilterOrPreset(viewModel.presets.first())
+                }
+            } else null,
             activeLutTitle = uiState.customLut?.title,
             onImportCubeLut = {
                 showStudioMenuSheet = false
@@ -699,7 +715,7 @@ fun FortnoxScreen(
                         onCycleDiagnostic = cycleDiagnostic,
                         onOpenFiltersTab = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            if (uiState.activeTab != LabControlTab.FILTERS) {
+                            if (!isPanelOpen || showAppliedEdits || uiState.activeTab != LabControlTab.FILTERS) {
                                 selectEditorTab(LabControlTab.FILTERS)
                             }
                         },
@@ -724,31 +740,18 @@ fun FortnoxScreen(
                 presets = viewModel.presets,
                 hostView = hostView,
                 presetListState = presetListState,
-                showFilterSettings = showFilterSettings,
                 showAppliedEdits = showAppliedEdits,
                 selectedEffect = selectedEffect,
                 onSelectEffect = { selectedEffect = it },
                 appliedEffectSettings = appliedEffectSettings,
                 onSelectAppliedEffect = { appliedEffectSettings = it },
-                onOpenEditTab = { tab ->
-                    selectEditorTab(tab)
-                    if (tab == LabControlTab.FILTERS) showFilterSettings = true
-                },
-                onToggleFilterSettings = { showFilterSettings = !showFilterSettings },
+                onOpenEditTab = selectEditorTab,
                 onClose = closeEditorPanel,
                 onConfirmGeometry = {
                     viewModel.confirmGeometryCrop()
                     isPanelOpen = false
                 },
                 onOpenStudioMenu = openStudioMenu,
-                onOpenArchive = {
-                    archiveSheetInitialTab = ArchiveSheetTab.HIDDEN
-                    showArchiveSheet = true
-                },
-                onOpenManageCatalog = {
-                    archiveSheetInitialTab = ArchiveSheetTab.MANAGE
-                    showArchiveSheet = true
-                },
                 onImportCubeLut = launchImportCubeLut,
                 onExportCubeLut = launchExportCubeLut,
                 modifier = sheetModifier
@@ -1748,7 +1751,7 @@ private fun ViewportStatusBannerPill(
     allowArchiveUndo: Boolean = true,
     horizontalPadding: Dp = 16.dp
 ) {
-    val isBusy = uiState.isLoadingImage ||
+    val isBusy = uiState.isExportingLut || uiState.isLoadingImage ||
         uiState.isAnalyzingPerspective ||
         uiState.isExporting
     val showStatus = isBusy || uiState.statusBannerMessage != null
@@ -1756,6 +1759,7 @@ private fun ViewportStatusBannerPill(
 
     val message = when {
         uiState.isExporting -> stringResource(R.string.export_in_progress)
+        uiState.isExportingLut -> stringResource(R.string.lut3d_export_in_progress)
         uiState.isAnalyzingPerspective -> "Выравнивание…"
         uiState.isLoadingImage -> "Загрузка фото…"
         else -> uiState.statusBannerMessage
@@ -1829,19 +1833,15 @@ private fun StudioFloatingLiquidSheet(
     presets: List<FilmPreset>,
     hostView: View,
     presetListState: LazyListState,
-    showFilterSettings: Boolean,
     showAppliedEdits: Boolean,
     selectedEffect: EffectEntry?,
     onSelectEffect: (EffectEntry?) -> Unit,
     appliedEffectSettings: EffectToolItem?,
     onSelectAppliedEffect: (EffectToolItem?) -> Unit,
     onOpenEditTab: (LabControlTab) -> Unit,
-    onToggleFilterSettings: () -> Unit,
     onClose: () -> Unit,
     onConfirmGeometry: () -> Unit,
     onOpenStudioMenu: () -> Unit,
-    onOpenArchive: () -> Unit,
-    onOpenManageCatalog: () -> Unit,
     onImportCubeLut: () -> Unit,
     onExportCubeLut: () -> Unit,
     modifier: Modifier = Modifier
@@ -1961,12 +1961,10 @@ private fun StudioFloatingLiquidSheet(
 
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)) {
                 val filterHeader = !showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS
-                if (filterHeader && !showFilterSettings) {
-                    FilterQuickControls(uiState, viewModel, hostView, onToggleFilterSettings)
+                if (filterHeader) {
+                    FilterQuickControls(uiState, viewModel, hostView, onOpenStudioMenu)
                     return@BoxWithConstraints
                 }
-                val compactFilterSettings = filterHeader &&
-                    maxWidth < FortnoxGlassMetrics.IconButtonSize * 6 + 24.dp + with(LocalDensity.current) { 80.sp.toDp() }
                 val compactReset = maxWidth < with(LocalDensity.current) { 280.sp.toDp() }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1993,20 +1991,8 @@ private fun StudioFloatingLiquidSheet(
                                 onClick = { onSelectAppliedEffect(null) }
                             )
                         }
-                        if (filterHeader) {
-                            LiquidGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "К списку пресетов",
-                                isActive = true,
-                                testTag = "toggle_filter_settings",
-                                onClick = {
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    onToggleFilterSettings()
-                                }
-                            )
-                        }
-                        if (!compactFilterSettings) Text(
-                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else if (filterHeader) "Фильтры" else selectedEffect?.label ?: uiState.activeTab.title,
+                        Text(
+                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
                             style = (if (compactSheet) {
                                 MaterialTheme.typography.titleMedium
                             } else {
@@ -2120,51 +2106,7 @@ private fun StudioFloatingLiquidSheet(
                                     }
                                 )
                             }
-                            LabControlTab.FILTERS -> {
-                                val hasActiveFilter = uiState.activePresetId != "bypass_raw" ||
-                                    uiState.activeFilterId != "bypass_raw" ||
-                                    abs(uiState.params.pushProcess) > 0.01f
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LiquidGlassIconButton(
-                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = "Предыдущий пресет",
-                                        isActive = false,
-                                        testTag = "quick_prev_preset_button",
-                                        onClick = { viewModel.stepActivePreset(-1) }
-                                    )
-                                    LiquidGlassIconButton(
-                                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Следующий пресет",
-                                        isActive = false,
-                                        testTag = "quick_next_preset_button",
-                                        onClick = { viewModel.stepActivePreset(1) }
-                                    )
-                                }
-
-                                LiquidGlassIconButton(
-                                    icon = Icons.Rounded.BookmarkAdd,
-                                    contentDescription = stringResource(R.string.action_save_preset),
-                                    isActive = hasActiveFilter || !uiState.params.isIdentity,
-                                    testTag = "save_custom_preset_button",
-                                    onClick = {
-                                        FortnoxHaptics.shutterConfirm(hostView)
-                                        viewModel.quickSaveCurrentAsUserPreset(localContext)
-                                    }
-                                )
-                                LiquidGlassResetButton(
-                                    label = "Сброс",
-                                    isActive = hasActiveFilter,
-                                    compact = true,
-                                    testTag = "quick_reset_filter_button",
-                                    contentDescription = "Сбросить пресет",
-                                    onClick = {
-                                        FortnoxHaptics.heavyReset(hostView)
-                                        presets.firstOrNull()?.let(viewModel::applyFilterOrPreset)
-                                    }
-                                )
-                            }
+                            LabControlTab.FILTERS -> Unit
                         }
                         if (showAppliedEdits) {
                             LiquidGlassIconButton(
@@ -2215,46 +2157,37 @@ private fun StudioFloatingLiquidSheet(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (tab == LabControlTab.FILTERS) {
-                            if (showFilterSettings) {
-                                FilterSettings(uiState, viewModel, hostView, Modifier.fillMaxSize())
-                            } else {
-                                val visiblePresets = remember(
-                                    presets, uiState.userRecipes, uiState.selectedPresetCategory,
-                                    if (uiState.selectedPresetCategory == com.example.PresetCategory.FAVORITES) uiState.favoritePresetIds else null,
-                                    uiState.archivedPresetIds, uiState.presetSearchQuery
-                                ) {
-                                    viewModel.visiblePresetsFor(uiState)
-                                }
-                                PresetCategoryStrip(
-                                    selectedCategory = uiState.selectedPresetCategory,
-                                    isSearchVisible = uiState.isPresetSearchVisible,
-                                    searchQuery = uiState.presetSearchQuery,
-                                    searchResultsCount = visiblePresets.size,
-                                    hostView = hostView,
-                                    onSelectCategory = viewModel::selectPresetCategory,
-                                    onToggleSearch = viewModel::togglePresetSearch,
-                                    onSearchQueryChange = viewModel::updatePresetSearchQuery,
-                                    onOpenArchive = onOpenArchive
-                                )
-                                PresetList(
-                                    listState = presetListState,
-                                    visiblePresets = visiblePresets,
-                                    uiState = uiState,
-                                    hostView = hostView,
-                                    onSelectPreset = { preset ->
-                                        // Pin the current viewport for the selection remeasure, including a partial row.
-                                        val index = presetListState.firstVisibleItemIndex
-                                        val offset = presetListState.firstVisibleItemScrollOffset
-                                        viewModel.applyFilterOrPreset(preset)
-                                        presetListState.requestScrollToItem(index, offset)
-                                    },
-                                    onLongPressPreset = { contextMenuPreset = it },
-                                    onToggleFavorite = { viewModel.toggleFavoritePreset(it, localContext) },
-                                    onRenameRecipe = { recipeToRename = it },
-                                    onClearSearch = { viewModel.updatePresetSearchQuery("") },
-                                    modifier = Modifier.fillMaxWidth().weight(1f)
-                                )
+                            val visiblePresets = remember(
+                                presets, uiState.userRecipes, uiState.selectedPresetCategory,
+                                if (uiState.selectedPresetCategory == com.example.PresetCategory.FAVORITES) uiState.favoritePresetIds else null,
+                                uiState.archivedPresetIds, uiState.presetSearchQuery
+                            ) {
+                                viewModel.visiblePresetsFor(uiState)
                             }
+                            PresetCategoryStrip(
+                                selectedCategory = uiState.selectedPresetCategory,
+                                isSearchVisible = uiState.isPresetSearchVisible,
+                                searchQuery = uiState.presetSearchQuery,
+                                searchResultsCount = visiblePresets.size,
+                                hostView = hostView,
+                                onSelectCategory = viewModel::selectPresetCategory,
+                                onToggleSearch = viewModel::togglePresetSearch,
+                                onSearchQueryChange = viewModel::updatePresetSearchQuery,
+                                exportingLut = uiState.isExportingLut,
+                                onExportLut = onExportCubeLut
+                            )
+                            PresetList(
+                                listState = presetListState,
+                                visiblePresets = visiblePresets,
+                                uiState = uiState,
+                                hostView = hostView,
+                                onSelectPreset = viewModel::applyFilterOrPreset,
+                                onLongPressPreset = { contextMenuPreset = it },
+                                onToggleFavorite = { viewModel.toggleFavoritePreset(it, localContext) },
+                                onRenameRecipe = { recipeToRename = it },
+                                onClearSearch = { viewModel.updatePresetSearchQuery("") },
+                                modifier = Modifier.fillMaxWidth().weight(1f)
+                            )
                         } else {
                             when (tab) {
                                 LabControlTab.LIGHT -> LightQuickModeStrip(

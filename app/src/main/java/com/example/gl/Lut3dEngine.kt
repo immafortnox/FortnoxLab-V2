@@ -290,7 +290,10 @@ object Lut3dEngine {
         bloomIntensity = 0.0f,
         dreamMist = 0.0f,
         gelFloodIntensity = 0.0f,
-        editorial = EditorialEffectsParams(customLutIntensity = params.customLutIntensity),
+        editorial = EditorialEffectsParams(
+            customLutIntensity = params.customLutIntensity,
+            bandA = params.editorial.bandA, bandB = params.editorial.bandB
+        ),
         grainAmount = 0.0f,
         sharpness = 0.0f,
         clarity = 0.0f,
@@ -383,12 +386,14 @@ object Lut3dEngine {
         sb.append("DOMAIN_MAX 1.000000 1.000000 1.000000\n")
 
         val totalPoints = lutSize * lutSize * lutSize
+        val decimal = java.text.DecimalFormat("0.000000", java.text.DecimalFormatSymbols(Locale.US))
         var idx = 0
         for (i in 0 until totalPoints) {
             val r = rgbTriplets[idx++].coerceIn(0.0f, 1.0f)
             val g = rgbTriplets[idx++].coerceIn(0.0f, 1.0f)
             val b = rgbTriplets[idx++].coerceIn(0.0f, 1.0f)
-            sb.append(String.format(Locale.US, "%.6f %.6f %.6f\n", r, g, b))
+            sb.append(decimal.format(r)).append(' ').append(decimal.format(g)).append(' ')
+                .append(decimal.format(b)).append('\n')
         }
         outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.write(sb.toString())

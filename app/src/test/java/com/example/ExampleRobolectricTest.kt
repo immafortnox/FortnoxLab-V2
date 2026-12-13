@@ -926,7 +926,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("filter_mode_color_only").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Цвет + оптика").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Свои эффекты").assertCountEquals(0)
-        composeTestRule.onNodeWithTag("slider_filter_push_pull").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertDoesNotExist()
         composeTestRule.onNodeWithText("Пуш-проявка").assertIsDisplayed()
         assertEquals(FilterApplyMode.WITH_EFFECTS, viewModel.uiState.value.filterApplyMode)
 
@@ -1981,7 +1981,7 @@ class ExampleRobolectricTest {
 
         // Both compact filter sliders should be accessible side-by-side
         composeTestRule.onNodeWithTag("slider_filter_intensity").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("slider_filter_push_pull").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertDoesNotExist()
 
         // Toggle preset search bar and filter presets
         composeTestRule.onNodeWithTag("search_presets_toggle").performClick()
@@ -7198,7 +7198,7 @@ class ExampleRobolectricTest {
         composeTestRule.onAllNodesWithTag("quick_save_filter_button").assertCountEquals(0)
         composeTestRule.onNodeWithTag("save_custom_preset_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_filter_intensity").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertDoesNotExist()
         composeTestRule.onNodeWithTag("filter_apply_mode_toggle").assertIsDisplayed()
         composeTestRule.onNodeWithTag("toggle_catalog_header_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
@@ -7317,7 +7317,7 @@ class ExampleRobolectricTest {
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1.25f) }
         composeTestRule.onNodeWithText("125%").assertIsDisplayed()
         composeTestRule.onNodeWithTag("presets_vertical_list").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("toggle_filter_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_export_lut").assertIsDisplayed()
     }
 
     @Test
@@ -7329,11 +7329,14 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("tab_filters").performClick()
         val list = composeTestRule.onNodeWithTag("presets_vertical_list")
         fun position() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
-        list.performScrollToNode(hasTestTag("filter_kodak_portra_400"))
-        composeTestRule.onNodeWithTag("filter_kodak_portra_400").performClick()
-        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 32f) }
+        list.performScrollToIndex(22)
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 17f) }
         val before = position()
         assertTrue(before > 0f)
+        val preset = model.visiblePresetsFor()[23]
+        composeTestRule.onNodeWithTag("filter_${preset.id}").assertIsDisplayed().performClick()
+        assertEquals(before, position(), 0.001f)
+        assertEquals(preset.name + ".cube", model.suggestedCubeLutFileName())
         val slider = composeTestRule.onNodeWithTag("slider_filter_intensity")
         slider.assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(0.08f) }
         for (mode in listOf(FilterApplyMode.COLOR_ONLY, FilterApplyMode.WITH_EFFECTS)) {
@@ -7341,13 +7344,16 @@ class ExampleRobolectricTest {
             composeTestRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
             composeTestRule.waitForIdle()
             assertEquals(mode, model.uiState.value.filterApplyMode)
+            assertEquals(preset.name + ".cube", model.suggestedCubeLutFileName())
             assertEquals(0.08f, model.uiState.value.params.filterIntensity, 0.001f)
             assertEquals(before, position(), 0.001f)
         }
-        val settings = composeTestRule.onNodeWithTag("toggle_filter_settings")
-        settings.performClick()
-        composeTestRule.onNodeWithTag("slider_filter_push_pull").performScrollTo().assertIsDisplayed()
-        settings.performClick()
+        composeTestRule.onNodeWithTag("studio_menu_button").performClick()
+        composeTestRule.onNodeWithTag("save_custom_preset_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("slider_filter_push_pull").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("studio_menu_close_button").performClick()
+        composeTestRule.onNodeWithTag("category_favorites").performClick()
+        composeTestRule.onNodeWithTag("category_all").performClick()
         assertEquals(before, position(), 0.001f)
     }
 

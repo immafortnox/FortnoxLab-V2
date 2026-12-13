@@ -1451,7 +1451,6 @@ object FortnoxShaders {
             return smoothstep(floorDelta,floorDelta+0.15,signal-surround);
         }
 
-        // Frame-space dye precipitate and narrow intermittent developer runs.
         // Masks sample the same source hue, so changing A never moves the boundary of B.
         float spectralWeight(vec3 hsl, vec4 band) {
             float chroma = hsl.y * (1.0 - abs(2.0*hsl.z - 1.0));
@@ -1492,34 +1491,66 @@ object FortnoxShaders {
             return c+(1.0-c)*(1.0-exp(-emission));
         }
 
+        // Accumulate optical density, with a fine core and a lighter rim per grain.
+        float bathCrystal(vec2 grid, float footprint, float concentration) {
+            vec2 cell = floor(grid);
+            float seed = hash12(cell + 23.0);
+            vec2 center = 0.26 + 0.48 * vec2(hash12(cell), hash12(cell + 45.0));
+            vec2 d = fract(grid) - center;
+            d.x += (seed - 0.5) * d.y * 0.52;
+            float radius = mix(0.045, 0.174, seed * seed);
+            float r = length(d);
+            float aa = clamp(footprint * 0.54, 0.012, 0.16);
+            float core = 1.0 - smoothstep(radius-aa, radius+aa, r);
+            float rim = 1.0 - smoothstep(0.0, aa, abs(r - radius));
+            float coverage = min(1.0, radius / aa);
+            return (0.85*rim - 0.60*core) * coverage *
+                smoothstep(0.83, 1.09, seed + 0.31*concentration);
+        }
+
         vec3 chemicalBath(vec3 c, vec2 uv, vec2 resolution) {
-            vec2 p = uv*resolution/max(resolution.x,resolution.y);
-            vec2 q = p*mix(1.65,0.52,uBath.w);
+            float span = max(1.0, max(resolution.x,resolution.y));
+            float scale = mix(1.65,0.52,uBath.w);
+            vec2 p = uv * resolution * (scale/span);
             float y = dot(c,vec3(0.2126,0.7152,0.0722));
-            float guard = smoothstep(0.015,0.17,y)*(1.0-smoothstep(0.8,0.99,y));
+            float guard = smoothstep(0.01,0.14,y)*(1.0-smoothstep(0.79,0.995,y));
+            // A shared flow field bends the wash boundary, deposits and developer trails.
+            vec2 flow = vec2(organicGrainCluster(p*5.1,31.7),organicGrainCluster(p*6.3,19.4)) - 0.5;
+            vec2 q = p + flow*0.044;
+            float wet = organicGrainCluster(q*9.4,41.0);
+            float fine = organicGrainCluster(q*38.0,12.6);
+            float density = 0.74*wet + 0.26*fine;
+            vec3 pigment = mix(vec3(0.94,0.34,-0.49),vec3(-0.42,0.48,0.86),
+                               smoothstep(0.24,0.76,wet + flow.y*0.48));
+            vec3 change = vec3(0.0);
             if (uBath.z > 0.0) {
-                float stain = grainCellField(q*7.0,33.0,0.04)*0.68+grainCellField(q*25.0,14.0,0.12)*0.32;
-                float loss = smoothstep(0.39,0.79,stain)*guard*uBath.z;
-                c = mix(c,vec3(y)*vec3(1.0,0.83,0.66)+vec3(0.24,0.13,0.035),loss);
+                float wash = smoothstep(0.34,0.82,density);
+                float edge = 1.0-smoothstep(0.0,0.092,abs(density-0.51));
+                change += uBath.z * (wash*(0.44 + 0.38*pigment + 0.7*(y-c))
+                                    - edge*(0.13 + 0.16*pigment));
             }
             if (uBath.y > 0.0) {
-                float x = q.x*19.0 + 0.11*sin(9.0*q.y)+0.05*sin(q.y*31.0);
-                float seed = hash12(vec2(floor(x),7.6));
-                float dist = abs(fract(x)-0.18-0.64*seed);
-                float run = (1.0-smoothstep(0.0,0.022+0.09*seed,dist))*smoothstep(0.2,0.94,sin(q.y*8.0+seed*63.0));
-                c = mix(c,vec3(0.98,0.44,0.095),run*uBath.y*guard*0.59);
+                float lane = 17.0*p.x + flow.x*0.32 + 0.055*fine;
+                float id = floor(lane);
+                float seed = hash12(vec2(id,7.6));
+                float along = organicGrainCluster(vec2(id*3.4,p.y*6.8),57.0);
+                float d = abs(fract(lane) - (0.19+0.62*seed));
+                float width = 0.012 + 0.044*along*along + 0.011*fine;
+                float aa = max(0.004,9.0*scale/span);
+                float trail = 1.0-smoothstep(width-aa,width+aa,d);
+                float rim = 1.0-smoothstep(0.0,aa+0.009,abs(d-width));
+                change += uBath.y * smoothstep(0.27,0.79,along+0.22*(density-0.5))
+                    * (trail*(0.34 + 0.53*pigment) - 0.38*rim);
             }
             if (uBath.x > 0.0) {
-                vec2 grid = q*144.0;
-                vec2 cell = floor(grid);
-                float seed = hash12(cell+23.0);
-                vec2 d = abs(fract(grid)-0.21-0.58*vec2(hash12(cell),hash12(cell+45.0)));
-                float r = max(max(d.x,d.y),0.71*(d.x+d.y));
-                float speck = (1.0-smoothstep(0.04,0.19,r))*smoothstep(0.5,0.94,seed);
-                vec3 crystal = hslToRgb(vec3(hash12(cell+71.0),0.96,0.62));
-                c = mix(c,crystal,uBath.x*guard*speck);
+                vec2 grid = q*112.0;
+                float px = 112.0*scale/span;
+                float coarse = bathCrystal(grid,px,density);
+                float dust = bathCrystal(mat2(1.48,1.17,-1.17,1.48)*grid+41.6,px*1.89,density);
+                change += uBath.x * (coarse*(1.25+1.67*pigment) + dust*(0.89-1.22*pigment));
             }
-            return clamp(c,0.0,1.0);
+            // Bounded channel response leaves blacks, whites and local detail intact.
+            return c + guard*c*(1.0-c)*change/(1.0+abs(change));
         }
 
         vec3 wetEmulsion(vec3 c, vec2 uv, vec2 resolution, float amount) {

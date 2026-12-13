@@ -3,7 +3,7 @@ package com.example.ui
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -39,15 +39,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -64,6 +62,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -106,7 +105,8 @@ internal fun PresetCategoryStrip(
     onSelectCategory: (PresetCategory) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onOpenArchive: () -> Unit
+    exportingLut: Boolean,
+    onExportLut: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -183,12 +183,14 @@ internal fun PresetCategoryStrip(
                 testTag = "search_presets_toggle",
                 onClick = onToggleSearch
             )
-            LiquidGlassIconButton(
-                icon = Icons.Rounded.Inventory2,
-                contentDescription = stringResource(R.string.archive_title),
-                isActive = false,
-                testTag = "catalog_archive_button",
-                onClick = onOpenArchive
+            LiquidGlassChip(
+                label = "LUT",
+                icon = Icons.Rounded.Download,
+                enabled = !exportingLut,
+                testTag = "quick_export_lut",
+                horizontalPadding = 8.dp,
+                modifier = Modifier.semantics { contentDescription = "Сохранить LUT" },
+                onClick = onExportLut
             )
         }
 
@@ -342,14 +344,11 @@ internal fun FilterQuickControls(
                 )
                 if (!stacked) Box(Modifier.weight(1f).padding(start = trackGap - gap)) { strength() }
                 LiquidGlassIconButton(
-                    icon = Icons.Rounded.Tune,
-                    contentDescription = "Настройки пресета",
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = stringResource(R.string.cd_studio_menu),
                     isActive = false,
-                    testTag = "toggle_filter_settings",
-                    onClick = {
-                        FortnoxHaptics.apertureDetent(hostView)
-                        onSettings()
-                    }
+                    testTag = "studio_menu_button",
+                    onClick = onSettings
                 )
             }
             if (stacked) strength()
@@ -399,36 +398,6 @@ private fun FilterStrength(
         valueWidth = valueWidth,
         onValueChange = viewModel::updateFilterIntensity
     )
-}
-
-@Composable
-internal fun FilterSettings(
-    uiState: FortnoxUiState,
-    viewModel: FortnoxViewModel,
-    hostView: View,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ChipSpacing)
-    ) {
-        FilterApplyModeBar(uiState.filterApplyMode, hostView, viewModel::setFilterApplyMode)
-        FilterStrength(uiState, viewModel, hostView)
-        StudioParameterSlider(
-            label = stringResource(R.string.param_fx_push_process),
-            value = uiState.params.pushProcess,
-            defaultValue = 0.0f,
-            valueRange = -1.00f..2.00f,
-            formattedValue = String.format(Locale.US, "%+.1f ст.", uiState.params.pushProcess),
-            accentColor = StudioAccent,
-            testTag = "slider_filter_push_pull",
-            hostView = hostView,
-            valueWidth = 54.dp,
-            onValueChange = viewModel::updatePushProcess
-        )
-    }
 }
 
 @Composable

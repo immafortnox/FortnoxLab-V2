@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -109,6 +111,9 @@ internal fun StudioMenuSheetDialog(
     onDismiss: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenManageCatalog: () -> Unit,
+    filterMenu: Boolean = false,
+    onSavePreset: () -> Unit = {},
+    onResetPreset: (() -> Unit)? = null,
     activeLutTitle: String? = null,
     onImportCubeLut: () -> Unit = {},
     onExportCubeLut: () -> Unit = {}
@@ -133,7 +138,7 @@ internal fun StudioMenuSheetDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Студия",
+                    text = if (filterMenu) "Фильтры" else "Студия",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     modifier = Modifier.weight(1f)
@@ -151,6 +156,17 @@ internal fun StudioMenuSheetDialog(
                 )
             }
 
+            if (filterMenu) {
+                StudioMenuActionCard(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    title = stringResource(R.string.action_save_preset),
+                    accentColor = TextPrimary, testTag = "save_custom_preset_button", onClick = onSavePreset
+                )
+                if (onResetPreset != null) StudioMenuActionCard(
+                    icon = Icons.Rounded.Refresh, title = "Сбросить пресет",
+                    accentColor = TextPrimary, testTag = "quick_reset_filter_button", onClick = onResetPreset
+                )
+            }
             StudioMenuActionCard(
                 icon = Icons.Rounded.Inventory2,
                 title = stringResource(R.string.archive_title),
@@ -193,7 +209,7 @@ internal fun StudioMenuSheetDialog(
                 }
             )
 
-            StudioMenuActionCard(
+            if (!filterMenu) StudioMenuActionCard(
                 icon = Icons.Rounded.Download,
                 title = stringResource(R.string.lut3d_export_title),
                 accentColor = TextPrimary,
@@ -262,7 +278,7 @@ private fun StudioMenuActionCard(
                     fontSize = 13.5.sp
                 ),
                 color = TextPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle != null) {
@@ -400,7 +416,7 @@ internal fun PresetContextActionDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .tactileGlassPress(interactionSource = cancelInteraction, pressedScale = 0.97f)
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .clip(cancelShape)
                     .background(StudioTrough)
                     .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, cancelShape)
@@ -441,7 +457,7 @@ private fun PresetContextActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .tactileGlassPress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .clip(rowShape)
             .background(backgroundColor)
             .border(FortnoxGlassMetrics.OutlineWidth, borderColor, rowShape)
