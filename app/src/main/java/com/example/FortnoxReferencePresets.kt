@@ -239,36 +239,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "fuchsia_filigree",
-        name = "Шёлковая нить",
-        previousName = "Паутинный шёлк",
-        subtitle = "Фуксия и золотой край",
-        filterSubtitle = "Макро на чёрном фоне",
-        stockCode = "FCFL",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFF31389,
-        params = FortnoxParams(
-            spectralProfile = 101,
-            ccdFlashIntensity = 0.41f,
-            ccdFlashTone = -0.24f,
-            contrast = 0.10f,
-            shadows = -0.045f,
-            highlights = -0.08f,
-            clarity = 0.08f,
-            filmRollOff = 0.26f,
-            bloomGlowMode = BloomGlowMode.NATIVE_LIGHT,
-            bloomThreshold = 0.69f,
-            bloomIntensity = 0.14f,
-            bloomRadius = 2.7f,
-            halationColorMode = HalationColorMode.DREAM_VIOLET,
-            halationThreshold = 0.56f,
-            halationIntensity = 0.22f,
-            grainAmount = 0.29f,
-            grainSize = 0.20f,
-            editorial = EditorialEffectsParams(flashFalloff = 0.55f, grainChroma = 0.14f)
-        )
-    ),
-    FilmPreset(
         id = "amber_violet_city",
         name = "Городское сияние",
         previousName = "Город в ореоле",
@@ -426,33 +396,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "slate_water",
-        name = "Сланец",
-        previousName = "Сланцевая вода",
-        subtitle = "Розовый свет и мокрый сланец",
-        filterSubtitle = "Приглушённый синий и землистая охра",
-        stockCode = "SLTW",
-        category = PresetCategory.SLIDE_COLOR,
-        accentHex = 0xFF687F95,
-        params = FortnoxParams(
-            spectralProfile = 110,
-            exposure = -0.13f,
-            contrast = 0.06f,
-            highlights = -0.15f,
-            shadows = 0.035f,
-            filmRollOff = 0.28f,
-            curveMasterBlack = 0.012f,
-            curveMasterShadows = 0.222f,
-            curveMasterMidtones = 0.482f,
-            curveMasterHighlights = 0.761f,
-            grainAmount = 0.28f,
-            grainSize = 0.28f,
-            grainShadows = 0.24f,
-            grainHighlights = 0.32f,
-            grainRoughness = 0.46f
-        )
-    ),
-    FilmPreset(
         id = "ember_oxide",
         name = "Угли",
         previousName = "Угольный жар",
@@ -506,36 +449,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
             grainShadows = 0.24f,
             grainHighlights = 0.20f,
             editorial = EditorialEffectsParams(flashFalloff = 0.21f)
-        )
-    ),
-    FilmPreset(
-        id = "prism_sugar",
-        name = "Сахарная пудра",
-        previousName = "Сахарная дымка",
-        subtitle = "Цветное рассеяние и мягкие блики",
-        filterSubtitle = "Мята, циан и клубничный свет",
-        stockCode = "SGPR",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFB6D588,
-        params = FortnoxParams(
-            spectralProfile = 113,
-            exposure = 0.04f,
-            contrast = -0.03f,
-            highlights = -0.20f,
-            filmRollOff = 0.42f,
-            curveMasterShadows = 0.219f,
-            curveMasterMidtones = 0.525f,
-            curveMasterHighlights = 0.736f,
-            curveMasterWhite = 0.982f,
-            bloomThreshold = 0.58f,
-            bloomRadius = 5.5f,
-            softFocusDiffusion = 0.12f,
-            dreamcoreAuraIntensity = 0.63f,
-            dreamcoreAuraStyle = 2,
-            grainAmount = 0.25f,
-            grainSize = 0.22f,
-            grainShadows = 0.18f,
-            grainRoughness = 0.32f
         )
     ),
     FilmPreset(
@@ -824,37 +737,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "gold_filigree",
-        name = "Филигрань",
-        subtitle = "Ювелирный свет",
-        filterSubtitle = "Золотые лучи на бликах и сливочные белые",
-        stockCode = "FLGR",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFDAB270,
-        params = FortnoxParams(
-            spectralProfile = 124,
-            bloomGlowMode = BloomGlowMode.GOLD_HOUR,
-            bloomThreshold = 0.71f,
-            bloomIntensity = 0.28f,
-            contrast = 0.13f,
-            vignette = -0.14f,
-            filmRollOff = 0.18f,
-            highlights = -0.09f,
-            dreamMist = 0.21f,
-            starDiffIntensity = 0.84f,
-            starDiffLength = -0.08f,
-            starDiffAngle = 12.0f,
-            starDiffThreshold = 0.035f,
-            grainAmount = 0.20f,
-            editorial = EditorialEffectsParams(
-                mistScatter = 0.92f,
-                starDiffTone = 3,
-                starDiffDispersion = -0.60f,
-                pointIsolation = 0.90f
-            )
-        )
-    ),
-    FilmPreset(
         id = "silver_yucca",
         name = "Серебряная юкка",
         subtitle = "Матовый пустынный слайд",
@@ -1074,26 +956,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "mint_tube",
-        name = "Мятный экран",
-        subtitle = "Авторская печать",
-        filterSubtitle = "Мятный фосфор и малиновая вспышка",
-        stockCode = "NX137",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFF67DCC5,
-        params = FortnoxParams(
-            spectralProfile = 137,
-            filmRollOff = 0.22f,
-            highlights = -0.10f,
-            ccdFlashIntensity = 0.26f,
-            grainAmount = 0.12f,
-            editorial = EditorialEffectsParams(
-                y2kLcdIntensity = 0.26f,
-                y2kLcdStyle = 1
-            )
-        )
-    ),
-    FilmPreset(
         id = "fire_ink",
         name = "Огненные чернила",
         subtitle = "Авторская печать",
@@ -1276,28 +1138,6 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
         )
     ),
     FilmPreset(
-        id = "peach_film",
-        name = "Персиковый иней",
-        subtitle = "Пастельный негатив с тёплой засветкой",
-        filterSubtitle = "Пастельный негатив с тёплой засветкой",
-        stockCode = "PFRS",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFFFBC90,
-        params = FortnoxParams(
-            spectralProfile = 150,
-            filmRollOff = 0.18f,
-            highlights = -0.09f,
-            bloomGlowMode = BloomGlowMode.GOLD_HOUR,
-            bloomIntensity = 0.20f,
-            bloomRadius = 7.2f,
-            grainAmount = 0.26f,
-            grainSize = 0.38f,
-            editorial = EditorialEffectsParams(
-                grainChroma = 0.16f
-            )
-        )
-    ),
-    FilmPreset(
         id = "frost_canopy",
         name = "Синий иней",
         subtitle = "Ложный цвет",
@@ -1364,24 +1204,4 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
             grainAmount = 0.21f
         )
     ),
-    FilmPreset(
-        id = "evening_tide",
-        name = "Вечерний прилив",
-        subtitle = "Ложный цвет",
-        filterSubtitle = "Персиковые облака и мятные отражения",
-        stockCode = "IR155",
-        category = PresetCategory.EXPERIMENTAL,
-        accentHex = 0xFFEF9580,
-        params = FortnoxParams(
-            spectralProfile = 155,
-            bloomGlowMode = BloomGlowMode.NATIVE_LIGHT,
-            bloomIntensity = 0.16f,
-            bloomThreshold = 0.62f,
-            starburst = 0.21f,
-            starburstRays = 4,
-            starburstLength = 0.14f,
-            starburstThreshold = 0.89f,
-            grainAmount = 0.14f
-        )
-    )
 )

@@ -1849,13 +1849,15 @@ enum class SpectrumSubTag(val label: String) {
 
     companion object {
         private val IR_IDS = setOf(
+            "facade_eclipse",
             "kodak_aerochrome_ir", "lomochrome_turquoise", "lomochrome_purple", "redscale_xr_50",
             "infrared_gold_720nm", "ultraviolet_moon_ir", "thermal_neon_flame",
             "crimson_cyan_garden", "crimson_dusk_canopy", "chartreuse_sunset_stairs",
-            "solaris_copper_teal", "acid_cross_cyan", "opal_jade_alchemy", "crimson_ir_sakura",
+            "solaris_copper_teal", "acid_cross_cyan", "crimson_ir_sakura",
             "scarlet_garden_bicycle", "reference_vermilion_canopy", "ember_wings", "garnet_herbarium"
         )
         private val Y2K_IDS = setOf(
+            "facade_atrium",
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
             "y2k_neon_editorial", "y2k_holo_cd_2001",
             "cyber_sakura_800", "tangerine_cyan_gel",
@@ -1863,38 +1865,41 @@ enum class SpectrumSubTag(val label: String) {
             "digicam_subpixel_matrix"
         )
         private val VHS_IDS = setOf(
-            "vhs_cassette_1994", "vhs_night_broadcast", "cathode_broadcast_90s"
+            "vhs_cassette_1994", "vhs_night_broadcast"
         )
         private val DREAMCORE_IDS = setOf(
+            "facade_marigold",
             "dreamcore_ghost_veil", "dreamcore_liminal_portal", "dreamcore_domestic_prism",
             "dreamcore_retro_radar", "dreamcore_surreal_jungle",
-            "dreamy_silk_portrait_88", "dreamy_pastel_mirage",
+            "dreamy_pastel_mirage",
             "fairy_stained_glass", "stage_halo_dream",
-            "sapphire_coral_reef", "amethyst_gold_mirage", "violet_prism_dusk",
+            "amethyst_gold_mirage", "violet_prism_dusk",
             "velvet_sunset_haze",
-            "editorial_angelic_aura", "editorial_scarlet_veil", "editorial_rainbow_haze",
-            "mist_twilight_dream", "golden_orton_grove",
+            "editorial_angelic_aura", "editorial_scarlet_veil",
+            "golden_orton_grove",
             "pearl_lace_sky_portrait",
             "domestic_window_spectrum", "acid_lacquer_portrait"
         )
         private val OPTICS_IDS = setOf(
-            "rain_window_neon", "frosted_amber_glass",
+            "facade_arcade",
+            "frosted_amber_glass",
             "helios_dream_swirl",
             "amber_prism_editorial", "emerald_prism_edge", "chartreuse_fractal_echo",
             "copper_icm_dusk", "fjord_prismatic_chrome",
             "amber_cyber_chrome", "aurora_prism_refraction",
             "editorial_acid_chrome", "editorial_opal_sparkles",
-            "fluted_gallery_glass", "airy_corona_night",
-            "reference_cobalt_grove", "reference_neon_snow", "fuchsia_filigree", "glacial_fern"
+            "fluted_gallery_glass",
+            "reference_cobalt_grove", "reference_neon_snow", "glacial_fern"
         )
         private val ART_IDS = setOf(
-            "punk_zine_xerox", "sun_cyanotype_art", "editorial_gloss_98",
+            "facade_oxide",
+            "sun_cyanotype_art", "editorial_gloss_98",
             "cross_process_e6", "nordic_pine_cabin", "cobalt_lime_nocturne",
             "aquamarine_marquee_800",
             "harbor_neon_cross", "terracotta_night_1600",
             "iridescent_pearl_xr", "botanica_70s_greenpeak", "synthwave_horizon_84",
             "cobalt_copper_alchemist", "editorial_cobalt_ruby_gel",
-            "twilight_coral_neon", "riso_vermilion_cyan", "retro_bayer_console",
+            "twilight_coral_neon", "riso_vermilion_cyan",
             "indigo_peach_ink", "jade_carmine_stage"
         )
 

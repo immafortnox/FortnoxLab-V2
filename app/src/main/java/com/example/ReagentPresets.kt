@@ -2,18 +2,6 @@ package com.example
 
 // The base grade remains available in Color mode. Bands sample source hues in degrees.
 internal fun buildReagentPresets(): List<FilmPreset> = listOf(
-    reagent("signal", "Малиновый ток", "Фуксия и ночная бирюза", "RX01", 0xFFFA2872,
-        FortnoxParams(
-            exposure = -0.12f, contrast = 0.17f, highlights = -0.16f,
-            shadowTintG = 0.04f, shadowTintB = 0.09f, hslRedHue = -0.34f, hslBlueHue = -0.28f,
-            bloomGlowMode = BloomGlowMode.CYBER_NEON, bloomIntensity = 0.19f,
-            bloomThreshold = 0.72f, bloomSaveLights = 0.88f,
-            editorial = EditorialEffectsParams(
-                bandA = SpectralBand(213f, 177f, 55f, 0.76f),
-                bandB = SpectralBand(354f, 331f, 31f, 0.69f),
-                fluorescence = SpectralBand(354f, 337f, 27f, 0.49f)
-            )
-        )),
     reagent("salt", "Соляной сад", "Сиреневая листва и кремовый свет", "RX02", 0xFFBEA4EF,
         FortnoxParams(
             brightness = 0.06f, highlights = -0.19f, shadows = 0.15f, fade = 0.08f,
@@ -34,27 +22,6 @@ internal fun buildReagentPresets(): List<FilmPreset> = listOf(
             editorial = EditorialEffectsParams(
                 risoMisregistration = 0.26f, bandA = SpectralBand(85f, 13f, 60f, 0.68f),
                 chemicalBath = ChemicalBath(crystals = 0.15f, erosion = 0.36f, scale = 0.58f)
-            )
-        )),
-    reagent("xenon", "Ксеноновый лёд", "Холодная вспышка и голубые искры", "RX04", 0xFF69DAFF,
-        FortnoxParams(
-            warmthShift = -0.17f, highlights = -0.24f, saturation = 0.74f, contrast = 0.12f,
-            hslBlueSat = 0.26f, ccdFlashIntensity = 0.31f, ccdFlashTone = -0.56f,
-            starDiffIntensity = 0.28f, starDiffThreshold = 0.11f,
-            editorial = EditorialEffectsParams(
-                flashFalloff = 0.28f, pointIsolation = 0.88f,
-                fluorescence = SpectralBand(212f, 190f, 47f, 0.46f)
-            )
-        )),
-    reagent("amber", "Янтарный негатив", "Табачные тени и следы проявки", "RX05", 0xFFD78738,
-        FortnoxParams(
-            saturation = 0.49f, warmthShift = 0.14f, fade = 0.11f, contrast = 0.13f,
-            shadowTintR = 0.06f, highlightTintB = -0.10f, highlights = -0.15f,
-            grainAmount = 0.26f, grainRoughness = 0.53f, vignette = -0.16f,
-            halationColorMode = HalationColorMode.WARM_AMBER, halationIntensity = 0.18f,
-            editorial = EditorialEffectsParams(
-                grainChroma = 0.11f,
-                chemicalBath = ChemicalBath(crystals = 0.24f, runs = 0.57f, erosion = 0.32f, scale = 0.72f)
             )
         )),
     reagent("lichen", "Светящийся мох", "Фосфорная зелень и сливовые тени", "RX06", 0xFFBCEB45,
