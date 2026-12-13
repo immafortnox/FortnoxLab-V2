@@ -605,6 +605,7 @@ object FortnoxShaders {
         uniform float uGrainMidtones;
         uniform float uGrainHighlights;
         uniform float uGrainRoughness;
+        uniform vec4 uBandA, uBandB, uFluor, uBath;
         uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
         uniform vec2 uResolution;
@@ -1178,6 +1179,51 @@ object FortnoxShaders {
             float warm = smoothstep(0.015, 0.25, c.r - c.b);
             float scarlet = smoothstep(0.08, 0.38, c.r - max(c.g,c.b));
             vec3 dye;
+            if (profile >= 151 && profile <= 155) {
+                // Soft colour separations also follow reflections, independent of frame position.
+                float sky = smoothstep(0.01,0.125,c.b-c.r)*smoothstep(-0.06,0.035,c.b-c.g)*toe;
+                float foliage = smoothstep(0.01,0.115,c.g-c.b)*smoothstep(-0.12,0.018,c.g-c.r)*toe;
+                float neutral = 1.0-smoothstep(0.04,0.24,chroma);
+                float white = smoothstep(0.87,1.0,y)*neutral;
+                if (profile == 151) {
+                    // Blue frost: lift green detail while keeping warm wood dark.
+                    float density = y + foliage*0.33*(1.0-y);
+                    vec3 bark = vec3(0.37,0.13,0.19)*sqrt(y);
+                    vec3 ice = mix(vec3(0.075,0.31,0.85),vec3(0.88,1.0,1.0),density*density);
+                    dye = mix(bark,ice*sqrt(density),smoothstep(0.04,0.42,density+sky*0.12-warm*0.19));
+                    dye += vec3(0.04,0.10,0.08)*foliage;
+                } else if (profile == 152) {
+                    // Crossed solar print: dense blues print red, thin blues roll into cyan.
+                    float t = clamp(y-0.12*chroma,0.0,1.0);
+                    vec3 spectrum = mix(vec3(0.065,0.0,0.055),vec3(0.91,0.015,0.035),smoothstep(0.04,0.36,t));
+                    spectrum = mix(spectrum,vec3(1.0,0.71,0.04),smoothstep(0.32,0.56,t));
+                    spectrum = mix(spectrum,vec3(0.03,0.78,0.93),smoothstep(0.51,0.68,t));
+                    spectrum = mix(spectrum,vec3(0.05,0.23,0.82),smoothstep(0.69,0.91,t));
+                    vec3 rust = vec3(1.16*sqrt(y),0.82*y*y,0.085*y)*toe;
+                    dye = mix(rust,spectrum,sky);
+                } else if (profile == 153) {
+                    // Lavender foliage, ochre sky and muted stone.
+                    vec3 stone = vec3(1.0,0.73,0.79)*y + vec3(0.05,0.018,0.042)*toe;
+                    vec3 iris = vec3(0.83,0.68,1.08)*sqrt(y) + vec3(0.12,0.11,0.21)*toe;
+                    dye = mix(stone,iris,foliage);
+                    dye = mix(dye,vec3(1.0,0.90,0.39)*(0.48+0.58*y),sky);
+                } else if (profile == 154) {
+                    vec3 palms = vec3(0.48,0.49,1.0)*sqrt(y) + vec3(0.08,0.015,0.23)*toe;
+                    vec3 coral = vec3(0.96,0.025,0.065)+vec3(0.035,0.56,0.52)*y*y;
+                    vec3 pavement = vec3(1.13,0.37+0.38*y,0.83)*y;
+                    dye = mix(mix(pavement,palms,foliage),coral,sky);
+                    dye *= 0.22+0.78*toe;
+                } else {
+                    // Keep blue shadows separate from peach clouds and mint haze.
+                    vec3 dusk = vec3(0.52,0.53,0.92)*y + vec3(0.045,0.01,0.055)*toe;
+                    vec3 haze = mix(vec3(0.29,0.35,0.69),vec3(0.64,0.85,0.65),smoothstep(0.31,0.81,y));
+                    dye = mix(dusk,haze,sky*smoothstep(0.13,0.47,y));
+                    float clouds = smoothstep(0.34,0.76,y+warm*0.20)*(1.0-sky);
+                    dye = mix(dye,vec3(1.0,0.39+0.24*y,0.39+0.11*y)*sqrt(y),clouds);
+                    dye += vec3(0.0,0.22,0.03)*foliage*y;
+                }
+                return mix(c,applySoftGamutProtection(dye),0.94*(1.0-white));
+            }
             if (profile >= 135 && profile <= 144) {
                 vec3 shadow=vec3(0.0), middle=vec3(0.5), light=vec3(1.0), accent=vec3(1.0);
                 if (profile == 135) { shadow=vec3(0.010,0.050,0.130); middle=vec3(0.080,0.610,0.590); light=vec3(1.000,0.550,0.040); accent=vec3(0.900,0.040,0.200); }
@@ -1406,6 +1452,76 @@ object FortnoxShaders {
         }
 
         // Frame-space dye precipitate and narrow intermittent developer runs.
+        // Masks sample the same source hue, so changing A never moves the boundary of B.
+        float spectralWeight(vec3 hsl, vec4 band) {
+            float chroma = hsl.y * (1.0 - abs(2.0*hsl.z - 1.0));
+            return band.w * hueBellWeight(hsl.x, band.x, band.z) * smoothstep(0.012, 0.115, chroma);
+        }
+
+        vec3 spectralTint(vec3 c, vec3 source) {
+            vec3 hsl = rgbToHsl(source);
+            float a = spectralWeight(hsl, uBandA);
+            float b = spectralWeight(hsl, uBandB);
+            vec3 ca = hslToRgb(vec3(uBandA.y, 0.88, 0.5));
+            vec3 cb = hslToRgb(vec3(uBandB.y, 0.88, 0.5));
+            vec3 ink = (ca*a + cb*b) / max(a+b, 0.00001);
+            const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+            float y = dot(c,luma);
+            vec3 delta = ink - dot(ink,luma);
+            float lo = max(0.001,-min(delta.r,min(delta.g,delta.b)));
+            float hi = max(0.001,max(delta.r,max(delta.g,delta.b)));
+            vec3 tone = y + delta * min(1.0,min(y/lo,(1.0-y)/hi));
+            return mix(c,tone,clamp(a+b,0.0,1.0));
+        }
+
+        float excitation(vec3 c) {
+            return spectralWeight(rgbToHsl(c),uFluor) * smoothstep(0.04,0.65,max(c.r,max(c.g,c.b)));
+        }
+
+        vec3 fluoresce(vec3 c, vec3 source, vec2 uv, vec2 pitch) {
+            float core = excitation(source);
+            float halo = 0.0;
+            for (int i=0; i<8; ++i) {
+                float angle = float(i)*2.399963;
+                vec2 offset = vec2(cos(angle),sin(angle))*pitch*(1.2+float(i)*1.04);
+                halo += excitation(texture(uBaseTexture,uprightToSafeSourceUv(uv+offset)).rgb);
+                halo += excitation(texture(uBaseTexture,uprightToSafeSourceUv(uv-offset)).rgb);
+            }
+            vec3 light = hslToRgb(vec3(uFluor.y,1.0,0.545));
+            vec3 emission = light*(core*1.35+halo*(0.65/16.0));
+            return c+(1.0-c)*(1.0-exp(-emission));
+        }
+
+        vec3 chemicalBath(vec3 c, vec2 uv, vec2 resolution) {
+            vec2 p = uv*resolution/max(resolution.x,resolution.y);
+            vec2 q = p*mix(1.65,0.52,uBath.w);
+            float y = dot(c,vec3(0.2126,0.7152,0.0722));
+            float guard = smoothstep(0.015,0.17,y)*(1.0-smoothstep(0.8,0.99,y));
+            if (uBath.z > 0.0) {
+                float stain = grainCellField(q*7.0,33.0,0.04)*0.68+grainCellField(q*25.0,14.0,0.12)*0.32;
+                float loss = smoothstep(0.39,0.79,stain)*guard*uBath.z;
+                c = mix(c,vec3(y)*vec3(1.0,0.83,0.66)+vec3(0.24,0.13,0.035),loss);
+            }
+            if (uBath.y > 0.0) {
+                float x = q.x*19.0 + 0.11*sin(9.0*q.y)+0.05*sin(q.y*31.0);
+                float seed = hash12(vec2(floor(x),7.6));
+                float dist = abs(fract(x)-0.18-0.64*seed);
+                float run = (1.0-smoothstep(0.0,0.022+0.09*seed,dist))*smoothstep(0.2,0.94,sin(q.y*8.0+seed*63.0));
+                c = mix(c,vec3(0.98,0.44,0.095),run*uBath.y*guard*0.59);
+            }
+            if (uBath.x > 0.0) {
+                vec2 grid = q*144.0;
+                vec2 cell = floor(grid);
+                float seed = hash12(cell+23.0);
+                vec2 d = abs(fract(grid)-0.21-0.58*vec2(hash12(cell),hash12(cell+45.0)));
+                float r = max(max(d.x,d.y),0.71*(d.x+d.y));
+                float speck = (1.0-smoothstep(0.04,0.19,r))*smoothstep(0.5,0.94,seed);
+                vec3 crystal = hslToRgb(vec3(hash12(cell+71.0),0.96,0.62));
+                c = mix(c,crystal,uBath.x*guard*speck);
+            }
+            return clamp(c,0.0,1.0);
+        }
+
         vec3 wetEmulsion(vec3 c, vec2 uv, vec2 resolution, float amount) {
             vec2 p = uv * resolution / max(resolution.x,resolution.y);
             vec2 grid = p * 116.0;
@@ -2259,19 +2375,19 @@ object FortnoxShaders {
                 // Facet 1: primary close prism reflection (+5 deg, slight zoom-in, warm-gold dispersion)
                 float c1 = 0.9962; float s1 = 0.0872;
                 vec2 uvF1 = vec2(rel.x * c1 - rel.y * s1, rel.x * s1 + rel.y * c1) * 0.94 + vec2(0.5) + vec2(-0.105, -0.078) * spread;
-                float m1 = smoothstep(0.0, 0.06, uvF1.x) * smoothstep(1.0, 0.94, uvF1.x) * smoothstep(0.0, 0.06, uvF1.y) * smoothstep(1.0, 0.94, uvF1.y);
+                float m1 = smoothstep(0.0, 0.06, uvF1.x) * (1.0 - smoothstep(0.94, 1.0, uvF1.x)) * smoothstep(0.0, 0.06, uvF1.y) * (1.0 - smoothstep(0.94, 1.0, uvF1.y));
                 vec3 f1 = texture(uBaseTexture, uprightToSafeSourceUv(uvF1)).rgb * vec3(1.08, 1.04, 0.88) * m1;
 
                 // Facet 2: opposing glass facet (-6.5 deg, slight zoom-out, chartreuse-mint dispersion)
                 float c2 = 0.9936; float s2 = -0.1132;
                 vec2 uvF2 = vec2(rel.x * c2 - rel.y * s2, rel.x * s2 + rel.y * c2) * 1.05 + vec2(0.5) + vec2(0.092, 0.112) * spread;
-                float m2 = smoothstep(0.0, 0.06, uvF2.x) * smoothstep(1.0, 0.94, uvF2.x) * smoothstep(0.0, 0.06, uvF2.y) * smoothstep(1.0, 0.94, uvF2.y);
+                float m2 = smoothstep(0.0, 0.06, uvF2.x) * (1.0 - smoothstep(0.94, 1.0, uvF2.x)) * smoothstep(0.0, 0.06, uvF2.y) * (1.0 - smoothstep(0.94, 1.0, uvF2.y));
                 vec3 f2 = texture(uBaseTexture, uprightToSafeSourceUv(uvF2)).rgb * vec3(0.90, 1.12, 0.94) * m2;
 
                 // Facet 3: distant peripheral ghost facet (+10 deg, subtle cyan-rose chromatic refraction)
                 float c3 = 0.9848; float s3 = 0.1736;
                 vec2 uvF3 = vec2(rel.x * c3 - rel.y * s3, rel.x * s3 + rel.y * c3) * 0.89 + vec2(0.5) + vec2(-0.162, 0.068) * spread;
-                float m3 = smoothstep(0.0, 0.07, uvF3.x) * smoothstep(1.0, 0.93, uvF3.x) * smoothstep(0.0, 0.07, uvF3.y) * smoothstep(1.0, 0.93, uvF3.y);
+                float m3 = smoothstep(0.0, 0.07, uvF3.x) * (1.0 - smoothstep(0.93, 1.0, uvF3.x)) * smoothstep(0.0, 0.07, uvF3.y) * (1.0 - smoothstep(0.93, 1.0, uvF3.y));
                 vec3 f3 = texture(uBaseTexture, uprightToSafeSourceUv(uvF3)).rgb * vec3(1.06, 0.96, 1.10) * m3;
 
                 vec3 echoLayer = f1 * 0.50 + f2 * 0.34 + f3 * 0.22;
@@ -3509,7 +3625,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 125 && uSpectralProfile <= 150) {
+            if (uSpectralProfile >= 125 && uSpectralProfile <= 155) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 120 && uSpectralProfile <= 124) {
                 graded = lightPrint(clamp(graded, 0.0, 1.0), uSpectralProfile);
@@ -5611,7 +5727,8 @@ object FortnoxShaders {
                               wGreen * uHslGreen.z + wCyan * uHslCyan.z + wBlue * uHslBlue.z) * 0.36 * chromaGate;
 
                 hsl.x = fract(h + dHue);
-                hsl.y = clamp(s * (1.0 + dSat), 0.0, 0.96);
+                // Unselected colours must keep their original saturation, including pure primaries.
+                hsl.y = clamp(s * (1.0 + dSat), 0.0, max(s, 0.96));
                 hsl.z = clamp(l + dLum * (1.0 - abs(l - 0.5) * 0.85), 0.0, 1.0);
                 graded = hslToRgb(hsl);
             }
@@ -7012,8 +7129,8 @@ object FortnoxShaders {
                 else bVal = 5.0;
                 float bayerShift = ((bVal + 0.5) / 16.0) - 0.5;
 
-                float cellBevel = smoothstep(0.0, 0.16, cellFrac.x) * smoothstep(1.0, 0.84, cellFrac.x)
-                                * smoothstep(0.0, 0.16, cellFrac.y) * smoothstep(1.0, 0.84, cellFrac.y);
+                float cellBevel = smoothstep(0.0, 0.16, cellFrac.x) * (1.0 - smoothstep(0.84, 1.0, cellFrac.x))
+                                * smoothstep(0.0, 0.16, cellFrac.y) * (1.0 - smoothstep(0.84, 1.0, cellFrac.y));
                 float gridGap = mix(1.0, 0.84 + 0.16 * cellBevel, smoothstep(0.18, 0.85, rpScale));
 
                 vec3 retroOut = cellRgb;
@@ -7136,8 +7253,8 @@ object FortnoxShaders {
                     0.66 + 0.54 * smoothstep(1.05, 1.25, subX) * (1.0 - smoothstep(1.75, 1.98, subX)),
                     0.66 + 0.54 * smoothstep(2.05, 2.25, subX) * (1.0 - smoothstep(2.75, 2.98, subX))
                 );
-                float cellBorder = smoothstep(0.0, 0.14, lcdFrac.x) * smoothstep(1.0, 0.88, lcdFrac.x)
-                                 * smoothstep(0.0, 0.16, lcdFrac.y) * smoothstep(1.0, 0.86, lcdFrac.y);
+                float cellBorder = smoothstep(0.0, 0.14, lcdFrac.x) * (1.0 - smoothstep(0.88, 1.0, lcdFrac.x))
+                                 * smoothstep(0.0, 0.16, lcdFrac.y) * (1.0 - smoothstep(0.86, 1.0, lcdFrac.y));
                 float matrixMesh = mix(0.78, 1.04, cellBorder);
 
                 // CCFL cold backlight shadow lift & diagonal viewing-angle polarizer sheen
@@ -8406,6 +8523,16 @@ object FortnoxShaders {
                 combined = mix(combined, clamp(lutRgb, vec3(0.0), vec3(1.0)), clamp(uCustomLutIntensity, 0.0, 1.0));
             }
 
+            if (uBandA.w + uBandB.w > 0.0) {
+                combined = spectralTint(clamp(combined,0.0,1.0),clamp(baseColor,0.0,1.0));
+            }
+            if (uFluor.w > 0.0) {
+                combined = fluoresce(combined,texture(uBaseTexture,stage1Uv).rgb,stage1FrameUv,
+                    vec2(1.0)/max(effFrameRes,vec2(1.0)) * (max(effFrameRes.x,effFrameRes.y)/1800.0));
+            }
+            if (uBath.x + uBath.y + uBath.z > 0.0) {
+                combined = chemicalBath(combined,uprightUv,effFrameRes);
+            }
             if (uPrintOptics.x > 0.001) {
                 combined = wetEmulsion(combined, uprightUv, effFrameRes, uPrintOptics.x);
             }

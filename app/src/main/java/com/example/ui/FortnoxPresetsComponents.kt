@@ -97,7 +97,6 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PresetCategoryStrip(
     selectedCategory: PresetCategory,
-    archivedCount: Int,
     isSearchVisible: Boolean,
     searchQuery: String,
     searchResultsCount: Int,
@@ -147,7 +146,7 @@ internal fun PresetCategoryStrip(
                     )
                 }
             }
-            Row(Modifier.clip(FortnoxShapes.Pill).background(StudioTrough)) {
+            Row {
                 listOf(
                     PresetCategory.RECIPES to Icons.Rounded.Folder,
                     PresetCategory.FAVORITES to Icons.Rounded.Star
@@ -185,7 +184,7 @@ internal fun PresetCategoryStrip(
             LiquidGlassIconButton(
                 icon = Icons.Rounded.Inventory2,
                 contentDescription = stringResource(R.string.archive_title),
-                isActive = archivedCount > 0,
+                isActive = false,
                 testTag = "catalog_archive_button",
                 onClick = onOpenArchive
             )

@@ -773,8 +773,8 @@ internal fun LiquidGlassResetButton(
     val bgColor by animateColorAsState(
         targetValue = when {
             overPhoto -> HudScrim
+            quiet || compact -> Color.Transparent
             isActive -> ControlActive
-            quiet -> Color.Transparent
             else -> GlassChipDisabled
         },
         animationSpec = tween(durationMillis = 140),
@@ -783,7 +783,7 @@ internal fun LiquidGlassResetButton(
     val rimColor by animateColorAsState(
         targetValue = if (overPhoto) {
             if (isActive) HudScrimBorder else HudScrimDisabledBorder
-        } else if (quiet) {
+        } else if (quiet || compact) {
             Color.Transparent
         } else {
             if (isActive) HairlineMedium else HairlineDisabled
@@ -993,7 +993,6 @@ internal fun GlassSegments(
         modifier.fillMaxWidth().height(FortnoxGlassMetrics.StripHeight)
             .padding(horizontal = horizontalPadding)
             .clip(shape).background(StudioTrough)
-            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, shape)
             .padding(2.dp)
             .then(if (stripTestTag != null) Modifier.testTag(stripTestTag) else Modifier)
     ) {

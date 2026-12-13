@@ -879,6 +879,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uGrainShadows = GLES30.glGetUniformLocation(prog, "uGrainShadows")
         val uGrainMidtones = GLES30.glGetUniformLocation(prog, "uGrainMidtones")
         val uGrainHighlights = GLES30.glGetUniformLocation(prog, "uGrainHighlights")
+        val uBandA = GLES30.glGetUniformLocation(prog, "uBandA")
+        val uBandB = GLES30.glGetUniformLocation(prog, "uBandB")
+        val uFluor = GLES30.glGetUniformLocation(prog, "uFluor")
+        val uBath = GLES30.glGetUniformLocation(prog, "uBath")
         val uPrintOptics = GLES30.glGetUniformLocation(prog, "uPrintOptics")
         val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
         val uSeed = GLES30.glGetUniformLocation(prog, "uSeed")
@@ -2999,6 +3003,15 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             if (params.bypassGrain) 0f else params.emulsionTraces,
             params.gelOffset, params.mistScatter, params.pointIsolation
         )
+        fun uploadBand(location: Int, band: com.example.SpectralBand) {
+            GLES30.glUniform4f(location, band.source / 360f, band.target / 360f, band.width / 360f, band.amount)
+        }
+        uploadBand(compU.uBandA, params.editorial.bandA)
+        uploadBand(compU.uBandB, params.editorial.bandB)
+        uploadBand(compU.uFluor, params.editorial.fluorescence)
+        with(params.editorial.chemicalBath) {
+            GLES30.glUniform4f(compU.uBath, crystals, runs, erosion, scale)
+        }
         GLES30.glUniform1f(compU.uGrainRoughness, params.grainRoughness)
         GLES30.glUniform1f(compU.uSeed, params.grainSeed)
             if (!hasModuleFallbackOverride) {

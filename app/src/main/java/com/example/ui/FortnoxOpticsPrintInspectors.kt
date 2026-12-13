@@ -25,6 +25,8 @@ import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
 import com.example.LensOpticsGroup
 import com.example.R
+import com.example.RisographPalette
+import com.example.LithoToneMode
 import com.example.RetroPixelPalette
 import com.example.VintageOpticMode
 import com.example.Y2kLcdStyle
@@ -38,19 +40,21 @@ private val printEffectDefaults = EditorialEffectsParams()
 internal fun LazyListScope.vintageOpticsItems(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
-    hostView: View
+    hostView: View,
+    initialParams: FortnoxParams
 ) {
     LensOpticsGroup.entries.forEach { group ->
-        vintageOpticModeItems(VintageOpticMode.modesForLensGroup(group), uiState, viewModel, hostView)
+        vintageOpticModeItems(VintageOpticMode.modesForLensGroup(group).filter { initialParams.isVintageOpticActive(it) }, uiState, viewModel, hostView)
     }
 }
 
 internal fun LazyListScope.labPrintItems(
     uiState: FortnoxUiState,
     viewModel: FortnoxViewModel,
-    hostView: View
+    hostView: View,
+    initialParams: FortnoxParams
 ) {
-    vintageOpticModeItems(VintageOpticMode.unifiedPrintModes, uiState, viewModel, hostView)
+    vintageOpticModeItems(VintageOpticMode.labPrintModes.filter { initialParams.isVintageOpticActive(it) }, uiState, viewModel, hostView)
 }
 
 private fun LazyListScope.vintageOpticModeItems(
@@ -113,7 +117,64 @@ internal fun VintageOpticModeSlider(
         VintageOpticMode.CRT_MONITOR,
         VintageOpticMode.Y2K_LCD -> LabPrintProcessSliders(mode, params, viewModel, hostView)
 
-        else -> Unit
+        VintageOpticMode.FROSTED_GLASS -> Unit // Handled by GlassEffectInspector.
+        else -> ProcessSliders(mode, params, viewModel, hostView)
+    }
+}
+
+@Composable
+private fun ProcessSliders(
+    mode: VintageOpticMode,
+    params: FortnoxParams,
+    viewModel: FortnoxViewModel,
+    hostView: View
+) {
+    @Composable
+    fun slider(label: String, key: String, value: Float, default: Float = 0f, change: (Float) -> Unit) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)) {
+            StudioParameterSlider(label, value, default, 0f..1f, "${(value * 100).roundToInt()}%",
+                StudioAccent, "slider_$key", hostView, onValueChange = change)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)) {
+        when (mode) {
+            VintageOpticMode.RISOGRAPH -> slider("Интенсивность", "risographPrint", params.risographPrint, change = viewModel::updateRisographPrint)
+            VintageOpticMode.STEP_GHOST -> slider("Интенсивность", "stepPrintGhost", params.stepPrintGhost, change = viewModel::updateStepPrintGhost)
+            VintageOpticMode.GLASS_STREAK -> slider("Интенсивность", "verticalGlassStreak", params.verticalGlassStreak, change = viewModel::updateVerticalGlassStreak)
+            VintageOpticMode.CAUSTIC -> slider("Интенсивность", "causticGlint", params.causticGlint, change = viewModel::updateCausticGlint)
+            VintageOpticMode.PLUME -> slider("Интенсивность", "verticalPrismFlare", params.verticalPrismFlare, change = viewModel::updateVerticalPrismFlare)
+            VintageOpticMode.CONTACT_PRINT -> slider("Интенсивность", "lithoPrint", params.lithoPrint, change = viewModel::updateLithoPrint)
+            VintageOpticMode.BLEACH_BYPASS -> slider("Интенсивность", "bleachBypass", params.bleachBypass, change = viewModel::updateBleachBypass)
+            VintageOpticMode.SABATTIER -> slider("Интенсивность", "sabattierSolarize", params.sabattierSolarize, change = viewModel::updateSabattierSolarize)
+            VintageOpticMode.PLATINUM -> slider("Интенсивность", "platinumPrint", params.platinumPrint, change = viewModel::updatePlatinumPrint)
+            VintageOpticMode.AUTOCHROME -> slider("Интенсивность", "autochromeStarch", params.autochromeStarch, change = viewModel::updateAutochromeStarch)
+            VintageOpticMode.COLLODION -> slider("Интенсивность", "collodionPlate", params.collodionPlate, change = viewModel::updateCollodionPlate)
+            VintageOpticMode.DYE_TRANSFER -> slider("Интенсивность", "dyeTransfer", params.dyeTransfer, change = viewModel::updateDyeTransfer)
+            else -> return@Column
+        }
+        val riso = mode == VintageOpticMode.RISOGRAPH
+        if (riso || mode == VintageOpticMode.CONTACT_PRINT) {
+            HorizontalGlassStrip(stripTestTag = "ink_${mode.name}") {
+                if (riso) RisographPalette.entries.forEach { ink ->
+                    LiquidGlassSwatchChip(
+                        label = ink.label, swatchColor = Color(ink.swatchHex),
+                        swatchBrush = Brush.linearGradient(listOf(Color(ink.swatchHex), Color(ink.swatchHexB))),
+                        isSelected = params.risographPalette == ink, testTag = "ink_${ink.name}",
+                        onClick = { if (params.risographPalette != ink) viewModel.selectPrintInks(ink) }
+                    )
+                } else LithoToneMode.entries.forEach { tone ->
+                    LiquidGlassSwatchChip(
+                        label = tone.label, swatchColor = Color(tone.swatchHex),
+                        isSelected = params.lithoToneMode == tone, testTag = "paper_${tone.name}",
+                        onClick = { if (params.lithoToneMode != tone) viewModel.selectContactTone(tone) }
+                    )
+                }
+            }
+            slider("Фактура бумаги", "paper_scale", params.printScale, 0.5f, viewModel::updatePaperScale)
+            slider(if (riso) "Сдвиг красок" else "Глубина теней", "paper_contrast",
+                params.printShiftContrast, 0.5f, viewModel::updatePaperContrast)
+        }
     }
 }
 
@@ -667,7 +728,7 @@ private fun PrismOpticModeSliders(
                         label = style.label,
                         swatchColor = Color(style.swatchHex),
                         swatchBrush = styleBrush,
-                        isSelected = params.dreamcoreAuraIntensity > 0.01f && activeStyle == style,
+                        isSelected = params.dreamcoreAuraIntensity > 0.002f && activeStyle == style,
                         testTag = "dreamcore_aura_style_${style.name.lowercase(Locale.US)}",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)
@@ -745,7 +806,7 @@ private fun LabPrintPrimarySliders(
                 accentColor = StudioAccent,
                 testTag = "slider_analog_print_intensity",
                 hostView = hostView,
-                onValueChange = viewModel::updateAnalogPrintIntensity
+                onValueChange = { viewModel.updateAnalogPrintIntensity(it, mode) }
             )
             StudioParameterSlider(
                 label = stringResource(R.string.param_print_scale_halftone),
@@ -756,7 +817,7 @@ private fun LabPrintPrimarySliders(
                 accentColor = StudioAccent,
                 testTag = "slider_analog_print_scale",
                 hostView = hostView,
-                onValueChange = viewModel::updatePrintScale
+                onValueChange = { viewModel.updatePrintScale(it, mode) }
             )
             StudioParameterSlider(
                 label = stringResource(R.string.param_print_shift_halftone),
@@ -767,7 +828,7 @@ private fun LabPrintPrimarySliders(
                 accentColor = StudioAccent,
                 testTag = "slider_analog_print_shift",
                 hostView = hostView,
-                onValueChange = viewModel::updatePrintShiftContrast
+                onValueChange = { viewModel.updatePrintShiftContrast(it, mode) }
             )
             StudioParameterSlider(
                 label = stringResource(R.string.param_riso_misregistration),
@@ -799,7 +860,7 @@ private fun LabPrintPrimarySliders(
                         label = zineMode.label,
                         swatchColor = Color(zineMode.swatchHex),
                         swatchBrush = zineBrush,
-                        isSelected = params.zineCopyPrint > 0.01f && params.zineColorMode == zineMode,
+                        isSelected = params.zineCopyPrint > 0.002f && params.zineColorMode == zineMode,
                         testTag = "zine_color_mode_${zineMode.name.lowercase(Locale.US)}",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)
@@ -821,7 +882,7 @@ private fun LabPrintPrimarySliders(
                     accentColor = StudioAccent,
                     testTag = "slider_analog_print_intensity",
                     hostView = hostView,
-                    onValueChange = viewModel::updateAnalogPrintIntensity
+                    onValueChange = { viewModel.updateAnalogPrintIntensity(it, mode) }
                 )
                 StudioParameterSlider(
                     label = stringResource(R.string.param_print_scale_zine),
@@ -832,7 +893,7 @@ private fun LabPrintPrimarySliders(
                     accentColor = StudioAccent,
                     testTag = "slider_analog_print_scale",
                     hostView = hostView,
-                    onValueChange = viewModel::updatePrintScale
+                    onValueChange = { viewModel.updatePrintScale(it, mode) }
                 )
                 StudioParameterSlider(
                     label = stringResource(R.string.param_print_shift_zine),
@@ -843,7 +904,7 @@ private fun LabPrintPrimarySliders(
                     accentColor = StudioAccent,
                     testTag = "slider_analog_print_shift",
                     hostView = hostView,
-                    onValueChange = viewModel::updatePrintShiftContrast
+                    onValueChange = { viewModel.updatePrintShiftContrast(it, mode) }
                 )
             }
         }
@@ -868,7 +929,7 @@ private fun LabPrintPrimarySliders(
             ) {
                 HorizontalGlassStrip {
                     EdgeCoronaStyle.entries.forEach { style ->
-                        val isStyleSelected = params.edgeGlowIntensity > 0.01f && activeCoronaStyle == style &&
+                        val isStyleSelected = params.edgeGlowIntensity > 0.002f && activeCoronaStyle == style &&
                             (params.edgeGlowStyle != 0 || style == EdgeCoronaStyle.PHOSPHOR)
                         val coronaBrush = remember(style) {
                             Brush.linearGradient(
@@ -941,7 +1002,7 @@ private fun LabPrintProcessSliders(
                         label = pal.label,
                         swatchColor = Color(pal.swatchHex),
                         swatchBrush = palBrush,
-                        isSelected = params.retroPixelIntensity > 0.01f && activePalette == pal,
+                        isSelected = params.retroPixelIntensity > 0.002f && activePalette == pal,
                         testTag = "retro_pixel_palette_${pal.name.lowercase(Locale.US)}",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)
@@ -1008,7 +1069,7 @@ private fun LabPrintProcessSliders(
                         label = style.label,
                         swatchColor = Color(style.swatchHex),
                         swatchBrush = styleBrush,
-                        isSelected = params.crtIntensity > 0.01f && activeStyle == style,
+                        isSelected = params.crtIntensity > 0.002f && activeStyle == style,
                         testTag = "crt_monitor_style_${style.name.lowercase(Locale.US)}",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)
@@ -1075,7 +1136,7 @@ private fun LabPrintProcessSliders(
                         label = style.label,
                         swatchColor = Color(style.swatchHex),
                         swatchBrush = styleBrush,
-                        isSelected = params.y2kLcdIntensity > 0.01f && activeStyle == style,
+                        isSelected = params.y2kLcdIntensity > 0.002f && activeStyle == style,
                         testTag = "y2k_lcd_style_${style.name.lowercase(Locale.US)}",
                         onClick = {
                             FortnoxHaptics.apertureDetent(hostView)

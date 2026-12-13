@@ -1564,10 +1564,10 @@ class ExampleRobolectricTest {
 
         val viewModel = FortnoxViewModel()
         assertEquals("DualGelPalette should have 14 curated pairs (8 classic + 6 editorial 3-zone)", 14, DualGelPalette.entries.size)
-        assertEquals("EffectToolItem should have 11 optical/glass/print/analog tools", 11, EffectToolItem.entries.size)
-        assertEquals("VintageOpticMode should have 32 sub-modes (17 Lens + 1 Glass + 14 Lab Print entries, with 7 unified UI Print modes)", 32, VintageOpticMode.entries.size)
-        assertEquals(17, VintageOpticMode.lensModes.size)
-        assertEquals(14, VintageOpticMode.labPrintModes.size)
+        assertEquals("EffectToolItem should have 14 effect tools", 14, EffectToolItem.entries.size)
+        assertEquals("VintageOpticMode should have 37 sub-modes (20 Lens + 1 Glass + 16 Lab Print entries)", 37, VintageOpticMode.entries.size)
+        assertEquals(20, VintageOpticMode.lensModes.size)
+        assertEquals(16, VintageOpticMode.labPrintModes.size)
         assertEquals(7, VintageOpticMode.unifiedPrintModes.size)
         assertEquals("ChannelShiftMode should have 30 entries (OFF + 29 chemical processes)", 30, ChannelShiftMode.entries.size)
         assertFalse(EffectToolItem.entries.any { it.name == "CONTOUR_AURA" })
@@ -2587,7 +2587,7 @@ class ExampleRobolectricTest {
         assertEquals(0.0f, defaults.platinumPrint, 1e-5f)
         assertFalse(defaults.requiresCompositePipeline())
 
-        assertEquals(14, VintageOpticMode.labPrintModes.size)
+        assertEquals(16, VintageOpticMode.labPrintModes.size)
         assertEquals(7, VintageOpticMode.unifiedPrintModes.size)
         viewModel.presets.forEach { preset ->
             val p = preset.params
@@ -5663,7 +5663,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("effects_tools_strip").assertIsDisplayed()
 
-        // Walk through EVERY single EffectToolItem (all 11) and verify its inspector renders cleanly
+        // Walk through EVERY single EffectToolItem and verify its inspector renders cleanly
         EffectToolItem.entries.forEach { tool ->
             val tag = "effect_tool_${tool.name.lowercase(java.util.Locale.US)}"
             composeTestRule.onNodeWithTag(tag).performScrollTo().performClick()
@@ -7349,6 +7349,83 @@ class ExampleRobolectricTest {
             abs((ribbonBounds.left - revealedPill.left).value) <= 1f)
     }
 
+
+    @Test
+    fun lightColorLocalResetsAndTransparentMetering() {
+        val vm = FortnoxViewModel()
+        val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        image.setPixel(10, 10, Color.WHITE)
+        vm.setDecodedPlate(image, "LIGHT.PNG")
+        vm.autoBalanceLight()
+        assertTrue(vm.uiState.value.params.exposure < 0f)
+        vm.resetLightParameters()
+        vm.updateExposure(0.006f)
+        assertTrue(vm.uiState.value.params.hasPureLightTabAdjustments)
+        vm.updateHslBandHue(HslColorBand.RED, 0.4f)
+        vm.updateHslBandSat(HslColorBand.GREEN, 0.008f)
+        vm.resetHslBand(HslColorBand.RED)
+        vm.updateCurvePoint(CurveChannel.BLUE, 2, 0.8f)
+        vm.updateCurvePoint(CurveChannel.RED, 1, 0.4f)
+        vm.resetCurveChannel(CurveChannel.RED)
+        val p = vm.uiState.value.params
+        assertFalse(p.isHslBandActive(HslColorBand.RED))
+        assertTrue(p.isHslBandActive(HslColorBand.GREEN))
+        assertFalse(p.isCurveChannelActive(CurveChannel.RED))
+        assertTrue(p.isCurveChannelActive(CurveChannel.BLUE))
+        vm.updateShadowTintG(0.004f)
+        vm.updateSubtractiveDepth(0.5f)
+        vm.resetLightParameters()
+        assertTrue(vm.uiState.value.params.hasSplitToneAdjustments)
+        vm.resetColorParameters()
+        assertFalse(vm.uiState.value.params.hasPureColorTabAdjustments)
+    }
+
+    @Test
+    fun spectralLayersAreIndependentAndRoundTrip() {
+        val vm = FortnoxViewModel()
+        assertFalse(vm.uiState.value.params.requiresCompositePipeline())
+        vm.updateBand(BandSlot.A, "amount") { it.copy(amount = 0.6f, target = 338f) }
+        vm.updateBand(BandSlot.B, "amount") { it.copy(amount = 0.8f) }
+        vm.updateBand(BandSlot.UV, "amount") { it.copy(amount = 0.45f) }
+        vm.updateBath("runs") { it.copy(runs = 0.4f, crystals = 0.6f, erosion = 0.2f) }
+        val layers = vm.uiState.value.params.editorial
+        assertEquals(layers.bandA, SpectralBand.Sky.read(layers.bandA.json()))
+        assertEquals(layers.chemicalBath, ChemicalBath.read(layers.chemicalBath.json()))
+        assertEquals(SpectralBand.UV, SpectralBand.UV.read(null))
+        vm.toggleAppliedEffect(EffectToolItem.FLUORESCENCE)
+        val muted = vm.uiState.value.params.forRendering().editorial
+        assertEquals(layers.copy(fluorescence = SpectralBand.UV), muted)
+        vm.toggleAppliedEffect(EffectToolItem.FLUORESCENCE)
+        vm.saveCurrentAsUserRecipe("Spectral")
+        assertEquals(layers, vm.uiState.value.userRecipes.first().params.editorial)
+        vm.resetSingleEffect(EffectToolItem.SPECTRAL_MASKS)
+        assertEquals(layers.copy(bandA = SpectralBand.Sky, bandB = SpectralBand.Leaves),
+            vm.uiState.value.params.editorial)
+        vm.resetSingleEffect(EffectToolItem.FLUORESCENCE)
+        assertTrue(vm.uiState.value.params.requiresCompositePipeline())
+        vm.resetSingleEffect(EffectToolItem.CHEMICAL_BATH)
+        assertFalse(vm.uiState.value.params.requiresCompositePipeline())
+    }
+
+    @Test
+    fun effectCatalogTargetsVisiblePrintAndPreservesOtherLayers() {
+        val vm = FortnoxViewModel()
+        vm.updateAnalogPrintIntensity(0.42f, VintageOpticMode.ZINE_COPY)
+        vm.updatePrintScale(0.74f, VintageOpticMode.ZINE_COPY)
+        assertEquals(0.42f, vm.uiState.value.params.zineCopyPrint, 0.0001f)
+        assertEquals(0f, vm.uiState.value.params.offsetPrintScreen, 0.0001f)
+        vm.updateRisoMisregistration(0.4f)
+        vm.updateRisographPrint(0.6f)
+        vm.resetVintageOpticMode(VintageOpticMode.RISOGRAPH)
+        assertEquals(0.4f, vm.uiState.value.params.risoMisregistration, 0.0001f)
+        vm.updateCausticGlint(0.01f)
+        vm.toggleAppliedEffect(EffectToolItem.VINTAGE_OPTICS)
+        val muted = vm.uiState.value.params
+        assertTrue(muted.isVintageOpticActive(VintageOpticMode.CAUSTIC))
+        assertEquals(0f, muted.forRendering().causticGlint, 0.0001f)
+        vm.toggleAppliedEffect(EffectToolItem.VINTAGE_OPTICS)
+        assertEquals(0.01f, vm.uiState.value.params.forRendering().causticGlint, 0.0001f)
+    }
 
     @Test
     fun resetSelectedPrintEffectPreservesPresetAndNeighborThroughUndoRedo() {

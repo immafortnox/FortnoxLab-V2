@@ -61,9 +61,9 @@ internal fun GlassEffectInspector(
     hostView: View,
     activePresetId: String? = null
 ) {
-    val frostedActive = params.frostedGlass > 0.01f
-    val rainyActive = params.rainyGlassIntensity > 0.01f
-    val liquidActive = params.liquidChromeIntensity > 0.01f
+    val frostedActive = params.frostedGlass > 0.002f
+    val rainyActive = params.rainyGlassIntensity > 0.002f
+    val liquidActive = params.liquidChromeIntensity > 0.002f
     var glassSubTab by rememberSaveable {
         mutableIntStateOf(
             when {
@@ -207,7 +207,7 @@ private fun RainyGlassSubInspector(
             LiquidGlassSwatchChip(
                 label = tone.label,
                 swatchColor = Color(tone.swatchHex),
-                isSelected = params.rainyGlassIntensity > 0.01f && activeTone == tone,
+                isSelected = params.rainyGlassIntensity > 0.002f && activeTone == tone,
                 testTag = "rainy_glass_tone_${tone.tagSuffix}",
                 onClick = {
                     FortnoxHaptics.apertureDetent(hostView)
@@ -279,7 +279,7 @@ private fun LiquidChromeSubInspector(
                 label = style.label,
                 swatchColor = Color(style.swatchHexA),
                 swatchBrush = styleBrush,
-                isSelected = params.liquidChromeIntensity > 0.01f && activeStyle == style,
+                isSelected = params.liquidChromeIntensity > 0.002f && activeStyle == style,
                 testTag = "liquid_chrome_style_${style.tagSuffix}",
                 onClick = {
                     FortnoxHaptics.apertureDetent(hostView)
@@ -337,8 +337,8 @@ internal fun HalationEffectInspector(
     hostView: View,
     activePresetId: String? = null
 ) {
-    val halationActive = params.halationIntensity > 0.01f
-    val auraActive = params.auraHaloIntensity > 0.01f
+    val halationActive = params.halationIntensity > 0.002f
+    val auraActive = params.auraHaloIntensity > 0.002f
     var halationSubTab by rememberSaveable {
         mutableIntStateOf(
             if (!halationActive && auraActive) 1 else 0
@@ -478,7 +478,7 @@ private fun HalationEmulsionSubInspector(
                     LiquidGlassSwatchChip(
                         label = mode.label,
                         swatchColor = Color(mode.swatchHex),
-                        isSelected = params.halationIntensity > 0.01f && params.halationColorMode == mode,
+                        isSelected = params.halationIntensity > 0.002f && params.halationColorMode == mode,
                         testTag = "halation_color_${mode.name.lowercase(Locale.US)}",
                         onClick = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -565,7 +565,7 @@ private fun AuraHaloSubInspector(
                 label = palette.label,
                 swatchColor = Color(palette.swatchHexB),
                 swatchBrush = auraBrush,
-                isSelected = params.auraHaloIntensity > 0.01f && params.auraHaloPalette == palette.shaderCode,
+                isSelected = params.auraHaloIntensity > 0.002f && params.auraHaloPalette == palette.shaderCode,
                 testTag = "aura_halo_palette_${palette.tagSuffix}",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -583,9 +583,9 @@ internal fun BloomEffectInspector(
     hostView: View,
     activePresetId: String? = null
 ) {
-    val baseActive = params.bloomIntensity > 0.01f
-    val mistActive = params.dreamMist > 0.01f || params.ortonSpillIntensity > 0.01f
-    val gelActive = params.gelFloodIntensity > 0.01f
+    val baseActive = params.bloomIntensity > 0.002f
+    val mistActive = params.dreamMist > 0.002f || params.ortonSpillIntensity > 0.002f
+    val gelActive = params.gelFloodIntensity > 0.002f
     var bloomSubTab by rememberSaveable {
         mutableIntStateOf(
             when {
@@ -758,7 +758,7 @@ internal fun BloomEffectInspector(
                     LiquidGlassSwatchChip(
                         label = tone.label,
                         swatchColor = Color(tone.swatchHex),
-                        isSelected = activeOrtonTone == tone && params.ortonSpillIntensity > 0.01f,
+                        isSelected = activeOrtonTone == tone && params.ortonSpillIntensity > 0.002f,
                         testTag = "orton_spill_tone_${tone.name.lowercase(Locale.US)}",
                         onClick = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -800,7 +800,7 @@ internal fun BloomEffectInspector(
                             label = mode.label,
                             swatchColor = Color(mode.swatchHex),
                             swatchBrush = modeBrush,
-                            isSelected = params.bloomIntensity > 0.01f && params.bloomGlowMode == mode,
+                            isSelected = params.bloomIntensity > 0.002f && params.bloomGlowMode == mode,
                             testTag = "bloom_mode_${mode.name.lowercase(Locale.US)}",
                             onClick = {
                                 hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -901,7 +901,7 @@ private fun BloomGelSubInspector(
                 label = palette.label,
                 swatchColor = Color(palette.swatchHex),
                 swatchBrush = gelBrush,
-                isSelected = params.gelFloodIntensity > 0.01f && params.gelFloodPalette == palette,
+                isSelected = params.gelFloodIntensity > 0.002f && params.gelFloodPalette == palette,
                 testTag = "gel_palette_${palette.name.lowercase(Locale.US)}",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -919,8 +919,8 @@ internal fun PorcelainGlossEffectInspector(
     hostView: View,
     activePresetId: String? = null
 ) {
-    val porcelainActive = params.porcelainGloss > 0.01f
-    val hologramActive = params.hologramIntensity > 0.01f
+    val porcelainActive = params.porcelainGloss > 0.002f
+    val hologramActive = params.hologramIntensity > 0.002f
     var glossSubTab by rememberSaveable {
         mutableIntStateOf(
             if (!porcelainActive && hologramActive) 1 else 0
@@ -1003,7 +1003,7 @@ private fun PorcelainSubInspector(
             LiquidGlassSwatchChip(
                 label = label,
                 swatchColor = swatch,
-                isSelected = params.porcelainGloss > 0.01f && abs(tintPos - targetTint) < 0.09f,
+                isSelected = params.porcelainGloss > 0.002f && abs(tintPos - targetTint) < 0.09f,
                 testTag = "porcelain_tint_$tagSuffix",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1096,7 +1096,7 @@ private fun HologramSubInspector(
                 label = palette.label,
                 swatchColor = Color(palette.accentHex),
                 swatchBrush = paletteBrush,
-                isSelected = params.hologramIntensity > 0.01f && activePalette == palette,
+                isSelected = params.hologramIntensity > 0.002f && activePalette == palette,
                 testTag = "hologram_preset_${palette.tagSuffix}",
                 onClick = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1157,8 +1157,8 @@ internal fun StarburstEffectInspector(
     hostView: View,
     activePresetId: String? = null
 ) {
-    val classicActive = params.starburst > 0.01f
-    val diffActive = params.starDiffIntensity > 0.01f
+    val classicActive = params.starburst > 0.002f
+    val diffActive = params.starDiffIntensity > 0.002f
     var starburstSubTab by rememberSaveable {
         mutableIntStateOf(
             if (!classicActive && diffActive) 1 else 0
@@ -1216,7 +1216,7 @@ private fun StarburstClassicSubInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
-    val isStarburstOn = params.starburst > 0.01f
+    val isStarburstOn = params.starburst > 0.002f
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1341,7 +1341,7 @@ private fun StarburstDiffractionSubInspector(
         )
     }
 
-    val isDiffOn = params.starDiffIntensity > 0.01f
+    val isDiffOn = params.starDiffIntensity > 0.002f
     Column(
         modifier = Modifier
             .fillMaxWidth()

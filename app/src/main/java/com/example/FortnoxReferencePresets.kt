@@ -1296,5 +1296,92 @@ internal fun buildReferencePresets(): List<FilmPreset> = listOf(
                 grainChroma = 0.16f
             )
         )
+    ),
+    FilmPreset(
+        id = "frost_canopy",
+        name = "Синий иней",
+        subtitle = "Ложный цвет",
+        filterSubtitle = "Ледяные кроны и тени красного дерева",
+        stockCode = "IR151",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFF689DFA,
+        params = FortnoxParams(
+            spectralProfile = 151,
+            bloomGlowMode = BloomGlowMode.CRYSTAL_MIST,
+            bloomIntensity = 0.29f,
+            bloomRadius = 4.8f,
+            bloomThreshold = 0.48f,
+            grainAmount = 0.16f
+        )
+    ),
+    FilmPreset(
+        id = "solar_mirage",
+        name = "Солнечный мираж",
+        subtitle = "Ложный цвет",
+        filterSubtitle = "Спектральное небо и зернистая охра",
+        stockCode = "IR152",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFF55317,
+        params = FortnoxParams(
+            spectralProfile = 152,
+            grainAmount = 0.47f,
+            grainSize = 0.48f,
+            grainRoughness = 0.72f,
+            halationIntensity = 0.15f,
+            halationColorMode = HalationColorMode.WARM_AMBER
+        )
+    ),
+    FilmPreset(
+        id = "iris_oasis",
+        name = "Лиловый оазис",
+        subtitle = "Ложный цвет",
+        filterSubtitle = "Лавандовая листва и лимонный свет",
+        stockCode = "IR153",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFBD9AF6,
+        params = FortnoxParams(
+            spectralProfile = 153,
+            bloomGlowMode = BloomGlowMode.PEARL_OPAL,
+            bloomIntensity = 0.14f,
+            bloomRadius = 6.2f,
+            grainAmount = 0.12f
+        )
+    ),
+    FilmPreset(
+        id = "coral_trunks",
+        name = "Коралловые пальмы",
+        subtitle = "Ложный цвет",
+        filterSubtitle = "Коралловая засветка и синяя листва",
+        stockCode = "IR154",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFFF4E62,
+        params = FortnoxParams(
+            spectralProfile = 154,
+            halationIntensity = 0.27f,
+            halationColorMode = HalationColorMode.DREAM_VIOLET,
+            halationRadius = 3.4f,
+            dreamMist = 0.13f,
+            grainAmount = 0.21f
+        )
+    ),
+    FilmPreset(
+        id = "evening_tide",
+        name = "Вечерний прилив",
+        subtitle = "Ложный цвет",
+        filterSubtitle = "Персиковые облака и мятные отражения",
+        stockCode = "IR155",
+        category = PresetCategory.EXPERIMENTAL,
+        accentHex = 0xFFEF9580,
+        params = FortnoxParams(
+            spectralProfile = 155,
+            bloomGlowMode = BloomGlowMode.NATIVE_LIGHT,
+            bloomIntensity = 0.16f,
+            bloomThreshold = 0.62f,
+            starburst = 0.21f,
+            starburstRays = 4,
+            starburstLength = 0.14f,
+            starburstThreshold = 0.89f,
+            grainAmount = 0.14f
+        )
     )
 )

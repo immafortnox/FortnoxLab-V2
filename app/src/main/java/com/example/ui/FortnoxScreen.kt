@@ -361,11 +361,19 @@ fun FortnoxScreen(
     var selectedEffect by remember(uiState.plateLoadSequence, uiState.activeTab, isPanelOpen, showAppliedEdits) {
         mutableStateOf<EffectEntry?>(null)
     }
+    // A diagnostic mask belongs to its inspector, including when entered from Applied edits.
+    val inspector = if (showAppliedEdits) appliedEffectSettings else selectedEffect?.tool
+    LaunchedEffect(inspector, isPanelOpen) {
+        val map = uiState.params.diagnosticMode
+        if ((map == 1 && inspector != EffectToolItem.HALATION) ||
+            (map == 2 && inspector != EffectToolItem.BLOOM)) viewModel.cycleDiagnosticMode()
+    }
     val presetListState = key(uiState.selectedPresetCategory, uiState.presetSearchQuery.trim()) {
         rememberLazyListState()
     }
 
-    LaunchedEffect(isPanelOpen) {
+    LaunchedEffect(isPanelOpen, showAppliedEdits) {
+        if (!isPanelOpen || showAppliedEdits) viewModel.cancelSpotlightPlacement()
         if (!isPanelOpen && uiState.activeTab == LabControlTab.GEOMETRY) {
             viewModel.cancelGeometrySession()
         }
@@ -678,7 +686,7 @@ fun FortnoxScreen(
                 preview(Modifier.fillMaxSize())
                 if (isPanelOpen && (showAppliedEdits || uiState.activeTab != LabControlTab.GEOMETRY)) {
                     HistoryCapsule(
-                        uiState, undo, redo,
+                        uiState, undo, redo, resetAll,
                         Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp - panelGap)
                     )
                 }
@@ -695,7 +703,6 @@ fun FortnoxScreen(
                                 selectEditorTab(LabControlTab.FILTERS)
                             }
                         },
-                        onResetAll = resetAll,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1139,7 +1146,6 @@ private fun OpenGlViewportCanvas(
             )
         }
     )
-    val updatedImageRect by rememberUpdatedState(imageRectInCanvas)
 
     Box(
         modifier = Modifier
@@ -1291,8 +1297,8 @@ private fun OpenGlViewportCanvas(
                     detectTapGestures(
                         onTap = { tapOffset ->
                             if (hasBitmap) {
-                                val rect = updatedImageRect
-                                if (rect.width > 1f && rect.height > 1f) {
+                                val rect = comparisonBounds
+                                if (rect.contains(tapOffset) && rect.width > 1f && rect.height > 1f) {
                                     val relX = ((tapOffset.x - rect.left) / rect.width).coerceIn(0f, 1f)
                                     val relY = ((tapOffset.y - rect.top) / rect.height).coerceIn(0f, 1f)
                                     FortnoxHaptics.shutterConfirm(hostView)
@@ -1469,7 +1475,6 @@ private fun ViewportFloatingHud(
     onResetZoom: () -> Unit,
     onCycleDiagnostic: () -> Unit,
     onOpenFiltersTab: () -> Unit,
-    onResetAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val iconSize = FortnoxGlassMetrics.HudIconSize
@@ -1497,7 +1502,7 @@ private fun ViewportFloatingHud(
                 uiState.params.isSplitEnabled -> "Оригинал"
                 uiState.params.diagnosticMode == 1 -> "Карта ореола"
                 uiState.params.diagnosticMode == 2 -> "Карта свечения"
-                else -> activeLook?.name ?: "Свои настройки"
+                else -> activeLook?.name.orEmpty()
             }
             val passAccent = when {
                 uiState.params.isSplitEnabled -> StudioAccent
@@ -1507,10 +1512,7 @@ private fun ViewportFloatingHud(
             }
             val isDiagnosticOrSplit = uiState.params.diagnosticMode != 0 || uiState.params.isSplitEnabled
             val hasNamedLook = activeLook != null && activeLook.id != "bypass_raw"
-            val hasCustomEdits = uiState.params.hasAnyEffectOrEdit ||
-                uiState.params.hasLightAdjustments ||
-                abs(uiState.params.filterIntensity - 1.0f) > 0.01f
-            val showLeftHudPill = isDiagnosticOrSplit || hasNamedLook || hasCustomEdits
+            val showLeftHudPill = isDiagnosticOrSplit || (hasNamedLook && uiState.activeTab != LabControlTab.FILTERS)
             val isLeftPillClickable = uiState.params.diagnosticMode != 0 ||
                 (!uiState.params.isSplitEnabled && uiState.activeTab != LabControlTab.FILTERS && hasNamedLook)
             val diagInteraction = remember { MutableInteractionSource() }
@@ -1601,79 +1603,48 @@ private fun ViewportFloatingHud(
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            val hasPhotoLoaded = uiState.bitmap != null
-            if (uiState.canUndo || uiState.canRedo || hasCustomEdits || hasNamedLook ||
-                isDiagnosticOrSplit || uiState.params.zoom > 1.01f || hasPhotoLoaded) {
+            AnimatedVisibility(
+                visible = uiState.params.zoom > 1.01f,
+                enter = fadeIn(tween(150)) +
+                    scaleIn(initialScale = 0.85f, animationSpec = FortnoxMotion.pillSpring()) +
+                    expandHorizontally(animationSpec = FortnoxMotion.sizeSpring()),
+                exit = fadeOut(tween(110)) +
+                    scaleOut(targetScale = 0.85f) +
+                    shrinkHorizontally(animationSpec = FortnoxMotion.sizeSpring())
+            ) {
+                val zoomInteraction = remember { MutableInteractionSource() }
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clip(CircleShape).background(ControlIdle),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    AnimatedVisibility(
-                        visible = uiState.params.zoom > 1.01f,
-                        enter = fadeIn(tween(150)) +
-                            scaleIn(initialScale = 0.85f, animationSpec = FortnoxMotion.pillSpring()) +
-                            expandHorizontally(animationSpec = FortnoxMotion.sizeSpring()),
-                        exit = fadeOut(tween(110)) +
-                            scaleOut(targetScale = 0.85f) +
-                            shrinkHorizontally(animationSpec = FortnoxMotion.sizeSpring())
-                    ) {
-                        val zoomInteraction = remember { MutableInteractionSource() }
-                        Row(
-                            modifier = Modifier
-                                .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
-                                .height(FortnoxGlassMetrics.IconButtonSize)
-                                .clip(CircleShape)
-                                .testTag("reset_zoom_chip")
-                                .clickable(
-                                    interactionSource = zoomInteraction,
-                                    indication = LocalIndication.current,
-                                    onClick = onResetZoom
-                                )
-                                .padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ZoomOutMap,
-                                contentDescription = "Сбросить масштаб",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(iconSize)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = String.format(Locale.US, "%.1f×", uiState.params.zoom),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.5.sp,
-                                    fontFeatureSettings = "tnum",
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                color = TextPrimary
-                            )
-                        }
-                    }
-
-                    if (uiState.params.zoom > 1.01f) {
-                        Box(Modifier.width(1.dp).height(14.dp).background(HudScrimBorder))
-                    }
-                    val resetEnabled = canResetPreview(uiState)
-                    Box(
-                        modifier = Modifier
-                            .size(FortnoxGlassMetrics.IconButtonSize)
-                            .clip(CircleShape)
-                            .testTag("reset_parameters_button")
-                            .clickable(enabled = resetEnabled, onClick = onResetAll),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.RestartAlt,
-                            contentDescription = stringResource(R.string.cd_reset_params),
-                            tint = if (resetEnabled) TextPrimary else TextDisabled,
-                            modifier = Modifier.size(iconSize)
+                    modifier = Modifier
+                        .tactileGlassPress(interactionSource = zoomInteraction, pressedScale = 0.93f)
+                        .height(FortnoxGlassMetrics.IconButtonSize)
+                        .clip(CircleShape)
+                        .background(ControlIdle)
+                        .testTag("reset_zoom_chip")
+                        .clickable(
+                            interactionSource = zoomInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onResetZoom
                         )
-                    }
+                        .padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ZoomOutMap,
+                        contentDescription = "Сбросить масштаб",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(iconSize)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.1f×", uiState.params.zoom),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.5.sp,
+                            fontFeatureSettings = "tnum",
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = TextPrimary
+                    )
                 }
             }
         }
@@ -1719,14 +1690,7 @@ private fun CollapsedCanvasLiquidHudRow(
                 testTag = "diagnostic_mode_chip"
             )
         }
-        HistoryCapsule(uiState, onUndo, onRedo)
-        LiquidGlassOrbButton(
-            icon = Icons.Rounded.RestartAlt,
-            contentDescription = stringResource(R.string.cd_reset_params),
-            enabled = canResetPreview(uiState),
-            onClick = onResetAll,
-            testTag = "reset_parameters_button"
-        )
+        HistoryCapsule(uiState, onUndo, onRedo, onResetAll)
     }
 }
 
@@ -1735,8 +1699,11 @@ private fun HistoryCapsule(
     uiState: FortnoxUiState,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onResetAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val canReset = canResetPreview(uiState)
+    if (!uiState.canUndo && !uiState.canRedo && !canReset) return
     Row(
         modifier = modifier.height(FortnoxGlassMetrics.OrbSize).studioHudSurface(shape = CircleShape),
         verticalAlignment = Alignment.CenterVertically
@@ -1750,7 +1717,6 @@ private fun HistoryCapsule(
             onClick = onUndo,
             testTag = "undo_button"
         )
-        Box(Modifier.width(1.dp).height(14.dp).background(HudScrimBorder))
         LiquidGlassIconButton(
             icon = Icons.AutoMirrored.Filled.Redo,
             contentDescription = stringResource(R.string.cd_redo_step),
@@ -1759,6 +1725,16 @@ private fun HistoryCapsule(
             enabled = uiState.canRedo,
             onClick = onRedo,
             testTag = "redo_button"
+        )
+        Box(Modifier.width(1.dp).height(16.dp).background(HudScrimBorder))
+        LiquidGlassIconButton(
+            icon = Icons.Rounded.RestartAlt,
+            contentDescription = stringResource(R.string.cd_reset_params),
+            isActive = false,
+            modifier = Modifier.size(44.dp, FortnoxGlassMetrics.OrbSize),
+            enabled = canReset,
+            onClick = onResetAll,
+            testTag = "reset_parameters_button"
         )
     }
 }
@@ -1984,7 +1960,8 @@ private fun StudioFloatingLiquidSheet(
             }
 
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)) {
-                val narrowFilters = !showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS &&
+                val filterHeader = !showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS
+                val narrowFilters = filterHeader &&
                     maxWidth < FortnoxGlassMetrics.IconButtonSize * 6 + 24.dp + with(LocalDensity.current) { 80.sp.toDp() }
                 val compactReset = maxWidth < with(LocalDensity.current) { 280.sp.toDp() }
                 Row(
@@ -2012,19 +1989,7 @@ private fun StudioFloatingLiquidSheet(
                                 onClick = { onSelectAppliedEffect(null) }
                             )
                         }
-                        if (!narrowFilters) Text(
-                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
-                            style = (if (compactSheet) {
-                                MaterialTheme.typography.titleMedium
-                            } else {
-                                MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 20.sp)
-                            }),
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (!showAppliedEdits && uiState.activeTab == LabControlTab.FILTERS) {
+                        if (filterHeader) {
                             LiquidGlassIconButton(
                                 icon = if (showFilterSettings) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Rounded.Tune,
                                 contentDescription = if (showFilterSettings) "К списку пресетов" else "Настройки фильтра",
@@ -2036,6 +2001,18 @@ private fun StudioFloatingLiquidSheet(
                                 }
                             )
                         }
+                        if (!narrowFilters) Text(
+                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else if (filterHeader && showFilterSettings) "Настройки" else selectedEffect?.label ?: uiState.activeTab.title,
+                            style = (if (compactSheet) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 20.sp)
+                            }),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -2140,7 +2117,6 @@ private fun StudioFloatingLiquidSheet(
                                     uiState.activeFilterId != "bypass_raw" ||
                                     abs(uiState.params.pushProcess) > 0.01f
                                 Row(
-                                    Modifier.clip(FortnoxShapes.Pill).background(StudioTrough),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     LiquidGlassIconButton(
@@ -2193,8 +2169,7 @@ private fun StudioFloatingLiquidSheet(
                             LiquidGlassIconButton(
                                 icon = Icons.Rounded.MoreHoriz,
                                 contentDescription = stringResource(R.string.cd_studio_menu),
-                                isActive = uiState.archivedPresetIds.isNotEmpty(),
-                                accentColor = StudioAccent,
+                                isActive = false,
                                 testTag = "studio_menu_button",
                                 onClick = onOpenStudioMenu
                             )
@@ -2244,7 +2219,6 @@ private fun StudioFloatingLiquidSheet(
                                 }
                                 PresetCategoryStrip(
                                     selectedCategory = uiState.selectedPresetCategory,
-                                    archivedCount = uiState.archivedPresetIds.size,
                                     isSearchVisible = uiState.isPresetSearchVisible,
                                     searchQuery = uiState.presetSearchQuery,
                                     searchResultsCount = visiblePresets.size,
@@ -2559,16 +2533,18 @@ private fun LightQuickModeStrip(
     }
 }
 
+private val colorGroups = listOf(
+        ColorSubGroup.BALANCE, ColorSubGroup.SPLIT_TONE, ColorSubGroup.HSL,
+        ColorSubGroup.CHEMISTRY, ColorSubGroup.GEL_SPLIT, ColorSubGroup.LUT_3D
+    )
+
 @Composable
 private fun ColorQuickModeStrip(
     uiState: FortnoxUiState,
     hostView: View,
     onSelectSubGroup: (ColorSubGroup) -> Unit
 ) {
-    val groups = listOf(
-        ColorSubGroup.BALANCE, ColorSubGroup.SPLIT_TONE, ColorSubGroup.HSL,
-        ColorSubGroup.CHEMISTRY, ColorSubGroup.GEL_SPLIT, ColorSubGroup.LUT_3D
-    )
+    val groups = colorGroups
     val labels = groups.map { group ->
         when (group) {
             ColorSubGroup.BALANCE -> "Общие"
@@ -2613,7 +2589,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_exposure),
@@ -2692,7 +2668,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_sharpness),
@@ -2749,6 +2725,7 @@ private fun LightControlSection(
                 selectedChannel = uiState.selectedCurveChannel,
                 hostView = hostView,
                 onSelectChannel = viewModel::selectCurveChannel,
+                onResetCurveChannel = viewModel::resetCurveChannel,
                 onUpdatePoint = viewModel::updateCurvePoint,
                 onApplyCurvePreset = viewModel::applyCurvePreset
             )
@@ -2760,7 +2737,7 @@ private fun LightControlSection(
                     .fillMaxWidth()
                     .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
                     .testTag("spotlight_editor"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2776,6 +2753,12 @@ private fun LightControlSection(
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             viewModel.toggleSpotlightPlacement()
                         }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    LiquidGlassResetButton(
+                        label = "Сбросить акцент", compact = true,
+                        isActive = params.hasSpotlightAdjustments || uiState.isSpotlightPlacementActive,
+                        testTag = "reset_spotlight", onClick = viewModel::resetSpotlight
                     )
                 }
 
@@ -2819,7 +2802,7 @@ private fun ColorControlSection(
     val params = uiState.params
     DirectionalGlassSubpanelTransition(
         targetKey = uiState.selectedColorSubGroup,
-        ordinalOf = { it.ordinal }
+        ordinalOf = { colorGroups.indexOf(it) }
     ) { subGroup ->
         when (subGroup) {
             ColorSubGroup.CHEMISTRY -> {
@@ -2848,7 +2831,7 @@ private fun ColorControlSection(
                 valueRange = -1.00f..1.00f,
                 formattedValue = String.format(Locale.US, "%+d", (params.warmthShift * 100).roundToInt()),
                 accentColor = StudioAccent,
-                testTag = "slider_fx_warmth",
+                testTag = "slider_fx_warmth", temperatureTrack = true,
                 hostView = hostView,
                 onValueChange = viewModel::updateWarmthShift
             )
@@ -2868,6 +2851,7 @@ private fun ColorControlSection(
                 onValueChange = viewModel::updateTintShift
             )
 
+            Text("Насыщенность и плотность", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_saturation),
                 value = params.saturation,
@@ -2891,6 +2875,13 @@ private fun ColorControlSection(
                 hostView = hostView,
                 onValueChange = viewModel::updateColorDensity
             )
+            StudioParameterSlider(
+                label = "Глубина красителя",
+                value = params.subtractiveDepth, defaultValue = 0f, valueRange = 0f..1f,
+                formattedValue = "${(params.subtractiveDepth * 100).roundToInt()}%",
+                accentColor = StudioAccent, testTag = "slider_subtractive_depth", hostView = hostView,
+                onValueChange = viewModel::updateSubtractiveDepth
+            )
         }
 
         ColorSubGroup.HSL -> {
@@ -2899,6 +2890,7 @@ private fun ColorControlSection(
                 selectedBand = uiState.selectedHslBand,
                 hostView = hostView,
                 onSelectBand = viewModel::selectHslBand,
+                onResetHslBand = viewModel::resetHslBand,
                 onUpdateHue = viewModel::updateHslBandHue,
                 onUpdateSat = viewModel::updateHslBandSat,
                 onUpdateLum = viewModel::updateHslBandLum
@@ -2912,8 +2904,10 @@ private fun ColorControlSection(
                 onApplyShadowPalette = viewModel::applyShadowTonePalette,
                 onApplyHighlightPalette = viewModel::applyHighlightTonePalette,
                 onShadowTintR = viewModel::updateShadowTintR,
+                onShadowTintG = viewModel::updateShadowTintG,
                 onShadowTintB = viewModel::updateShadowTintB,
                 onHighlightTintR = viewModel::updateHighlightTintR,
+                onHighlightTintG = viewModel::updateHighlightTintG,
                 onHighlightTintB = viewModel::updateHighlightTintB
             )
         }
@@ -2949,6 +2943,7 @@ private fun HslMatrixStudioEditor(
     selectedBand: HslColorBand,
     hostView: View,
     onSelectBand: (HslColorBand) -> Unit,
+    onResetHslBand: (HslColorBand) -> Unit,
     onUpdateHue: (HslColorBand, Float) -> Unit,
     onUpdateSat: (HslColorBand, Float) -> Unit,
     onUpdateLum: (HslColorBand, Float) -> Unit
@@ -2984,26 +2979,39 @@ private fun HslMatrixStudioEditor(
             .testTag("hsl_matrix_editor"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        GlassSegments(
-            HslColorBand.entries.map { it.label }, selectedBand.ordinal,
-            leadingWidth = 12.dp + FortnoxGlassMetrics.ChipSpacing
-        ) { index, slot ->
-            val band = HslColorBand.entries[index]
-            val isSelected = selectedBand == band
-            val isBandActive = params.isHslBandActive(band)
-            val swatch = Color(band.swatchHex)
-            LiquidGlassSwatchChip(
-                label = band.label,
-                swatchColor = swatch,
-                isSelected = isSelected,
-                segment = true,
-                modifier = slot,
-                isActive = isBandActive,
-                testTag = "hsl_band_${band.name.lowercase(Locale.US)}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onSelectBand(band)
-                }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
+        ) {
+            GlassSegments(
+                HslColorBand.entries.map { it.label }, selectedBand.ordinal,
+                modifier = Modifier.weight(1f), horizontalPadding = 0.dp,
+                leadingWidth = 12.dp + FortnoxGlassMetrics.ChipSpacing
+            ) { index, slot ->
+                val band = HslColorBand.entries[index]
+                val isSelected = selectedBand == band
+                val isBandActive = params.isHslBandActive(band)
+                val swatch = Color(band.swatchHex)
+                LiquidGlassSwatchChip(
+                    label = band.label,
+                    swatchColor = swatch,
+                    isSelected = isSelected,
+                    segment = true,
+                    modifier = slot,
+                    isActive = isBandActive,
+                    testTag = "hsl_band_${band.name.lowercase(Locale.US)}",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectBand(band)
+                    }
+                )
+            }
+            LiquidGlassResetButton(
+                label = "Сбросить: ${selectedBand.label}", compact = true,
+                isActive = params.isHslBandActive(selectedBand),
+                testTag = "reset_band_only",
+                onClick = { onResetHslBand(selectedBand) }
             )
         }
 
@@ -3018,7 +3026,7 @@ private fun HslMatrixStudioEditor(
                 value = currentHue,
                 defaultValue = 0.0f,
                 valueRange = -1.00f..1.00f,
-                formattedValue = String.format(Locale.US, "%+d°", (currentHue.coerceIn(-1f, 1f) * 45).roundToInt()),
+                formattedValue = String.format(Locale.US, "%+d°", (currentHue.coerceIn(-1f, 1f) * 54).roundToInt()),
                 accentColor = StudioAccent,
                 testTag = "slider_hsl_hue",
                 hostView = hostView,
@@ -3059,8 +3067,10 @@ private fun SplitToningStudioEditor(
     onApplyShadowPalette: (SplitTonePalette) -> Unit,
     onApplyHighlightPalette: (SplitTonePalette) -> Unit,
     onShadowTintR: (Float) -> Unit,
+    onShadowTintG: (Float) -> Unit,
     onShadowTintB: (Float) -> Unit,
     onHighlightTintR: (Float) -> Unit,
+    onHighlightTintG: (Float) -> Unit,
     onHighlightTintB: (Float) -> Unit
 ) {
     var selectedZone by rememberSaveable { mutableIntStateOf(0) }
@@ -3089,104 +3099,43 @@ private fun SplitToningStudioEditor(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
             ) {
-                if (zone == 0) {
-                    HorizontalGlassStrip {
-                        SplitTonePalette.entries.forEach { swatch ->
-                            val isSelected = abs(params.shadowTintR - swatch.r) < 0.02f &&
-                                abs(params.shadowTintG - swatch.g) < 0.02f &&
-                                abs(params.shadowTintB - swatch.b) < 0.02f
-                            LiquidGlassSwatchChip(
-                                label = swatch.label,
-                                swatchColor = Color(swatch.swatchHex),
-                                isSelected = isSelected,
-                                testTag = "shadow_tone_${swatch.name.lowercase(Locale.US)}",
-                                onClick = {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onApplyShadowPalette(swatch)
+                val shadow = zone == 0
+                val prefix = if (shadow) "shadow" else "highlight"
+                val r = if (shadow) params.shadowTintR else params.highlightTintR
+                val g = if (shadow) params.shadowTintG else params.highlightTintG
+                val b = if (shadow) params.shadowTintB else params.highlightTintB
+                HorizontalGlassStrip {
+                    SplitTonePalette.entries.forEach { swatch ->
+                        val selected = abs(r - swatch.r) < 0.001f && abs(g - swatch.g) < 0.001f &&
+                            abs(b - swatch.b) < 0.001f
+                        LiquidGlassSwatchChip(
+                            label = swatch.label, swatchColor = Color(swatch.swatchHex),
+                            isSelected = selected,
+                            testTag = "${prefix}_tone_${swatch.name.lowercase(Locale.US)}",
+                            onClick = {
+                                if (!selected) {
+                                    FortnoxHaptics.apertureDetent(hostView)
+                                    if (shadow) onApplyShadowPalette(swatch) else onApplyHighlightPalette(swatch)
                                 }
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        StudioParameterSlider(
-                            label = "Тени: Циан ↔ Красный",
-                            value = params.shadowTintR,
-                            defaultValue = 0.0f,
-                            valueRange = -0.25f..0.25f,
-                            formattedValue = String.format(Locale.US, "%+d", (params.shadowTintR * 400).roundToInt()),
-                            accentColor = StudioAccent,
-                            testTag = "slider_shadow_tint_r",
-                            hostView = hostView,
-                            onValueChange = onShadowTintR
-                        )
-
-                        StudioParameterSlider(
-                            label = "Тени: Янтарь ↔ Синий",
-                            value = params.shadowTintB,
-                            defaultValue = 0.0f,
-                            valueRange = -0.25f..0.25f,
-                            formattedValue = String.format(Locale.US, "%+d", (params.shadowTintB * 400).roundToInt()),
-                            accentColor = StudioAccent,
-                            testTag = "slider_shadow_tint_b",
-                            hostView = hostView,
-                            onValueChange = onShadowTintB
+                            }
                         )
                     }
-                } else {
-                    HorizontalGlassStrip {
-                        SplitTonePalette.entries.forEach { swatch ->
-                            val isSelected = abs(params.highlightTintR - swatch.r) < 0.02f &&
-                                abs(params.highlightTintG - swatch.g) < 0.02f &&
-                                abs(params.highlightTintB - swatch.b) < 0.02f
-                            LiquidGlassSwatchChip(
-                                label = swatch.label,
-                                swatchColor = Color(swatch.swatchHex),
-                                isSelected = isSelected,
-                                testTag = "highlight_tone_${swatch.name.lowercase(Locale.US)}",
-                                onClick = {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onApplyHighlightPalette(swatch)
-                                }
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
+                }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    @Composable
+                    fun axis(label: String, channel: String, value: Float, change: (Float) -> Unit) {
                         StudioParameterSlider(
-                            label = "Света: Циан ↔ Красный",
-                            value = params.highlightTintR,
-                            defaultValue = 0.0f,
-                            valueRange = -0.25f..0.25f,
-                            formattedValue = String.format(Locale.US, "%+d", (params.highlightTintR * 400).roundToInt()),
-                            accentColor = StudioAccent,
-                            testTag = "slider_highlight_tint_r",
-                            hostView = hostView,
-                            onValueChange = onHighlightTintR
-                        )
-
-                        StudioParameterSlider(
-                            label = "Света: Янтарь ↔ Синий",
-                            value = params.highlightTintB,
-                            defaultValue = 0.0f,
-                            valueRange = -0.25f..0.25f,
-                            formattedValue = String.format(Locale.US, "%+d", (params.highlightTintB * 400).roundToInt()),
-                            accentColor = StudioAccent,
-                            testTag = "slider_highlight_tint_b",
-                            hostView = hostView,
-                            onValueChange = onHighlightTintB
+                            label, value, 0f, -0.25f..0.25f,
+                            String.format(Locale.US, "%+d", (value * 400).roundToInt()),
+                            StudioAccent, "slider_${prefix}_tint_$channel", hostView, onValueChange = change
                         )
                     }
+                    axis("Циан ↔ Красный", "r", r, if (shadow) onShadowTintR else onHighlightTintR)
+                    axis("Пурпурный ↔ Зелёный", "g", g, if (shadow) onShadowTintG else onHighlightTintG)
+                    axis("Жёлтый ↔ Синий", "b", b, if (shadow) onShadowTintB else onHighlightTintB)
                 }
             }
         }
@@ -3262,7 +3211,7 @@ private fun SpectralCrossStudioEditor(
                     abs(safeShHue - pair.shOffsetDeg),
                     360.0f - abs(safeShHue - pair.shOffsetDeg)
                 )
-                val isSelected = params.spectralCrossIntensity > 0.01f && hiDiff < 6.0f && shDiff < 6.0f
+                val isSelected = params.spectralCrossIntensity > 0.002f && hiDiff < 0.5f && shDiff < 0.5f
                 LiquidGlassSwatchChip(
                     label = pair.label,
                     swatchColor = pHiColor,
@@ -3303,6 +3252,7 @@ private fun SpectralCrossStudioEditor(
                 formattedValue = "${effectiveHiDeg.roundToInt()}°",
                 accentColor = StudioAccent,
                 testTag = "slider_spectral_cross_hi_hue",
+                hueTrack = true, hueOrigin = 336f,
                 hostView = hostView,
                 hapticStep = 15.0f,
                 onValueChange = onHiHueChange
@@ -3315,6 +3265,7 @@ private fun SpectralCrossStudioEditor(
                 formattedValue = "${effectiveShDeg.roundToInt()}°",
                 accentColor = StudioAccent,
                 testTag = "slider_spectral_cross_sh_hue",
+                hueTrack = true, hueOrigin = 208f,
                 hostView = hostView,
                 hapticStep = 15.0f,
                 onValueChange = onShHueChange
@@ -3377,6 +3328,7 @@ private fun CurvesInteractiveEditor(
     selectedChannel: CurveChannel,
     hostView: View,
     onSelectChannel: (CurveChannel) -> Unit,
+    onResetCurveChannel: (CurveChannel) -> Unit,
     onUpdatePoint: (CurveChannel, Int, Float) -> Unit,
     onApplyCurvePreset: (Int) -> Unit
 ) {
@@ -3450,33 +3402,45 @@ private fun CurvesInteractiveEditor(
         CurveChannel.BLUE -> bluePts
     }
 
-    val currentChannel by rememberUpdatedState(selectedChannel)
     val currentUpdatePoint by rememberUpdatedState(onUpdatePoint)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        GlassSegments(
-            CurveChannel.entries.map { it.label }, selectedChannel.ordinal,
-            leadingWidth = 12.dp + FortnoxGlassMetrics.ChipSpacing
-        ) { index, slot ->
-            val channel = CurveChannel.entries[index]
-            val isSelected = selectedChannel == channel
-            val isChannelActive = params.isCurveChannelActive(channel)
-            val chColor = Color(channel.colorHex)
-            LiquidGlassSwatchChip(
-                label = channel.label,
-                swatchColor = chColor,
-                isSelected = isSelected,
-                segment = true,
-                modifier = slot,
-                isActive = isChannelActive,
-                testTag = "curve_channel_${channel.name.lowercase()}",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onSelectChannel(channel)
-                }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
+        ) {
+            GlassSegments(
+                CurveChannel.entries.map { it.label }, selectedChannel.ordinal,
+                modifier = Modifier.weight(1f), horizontalPadding = 0.dp,
+                leadingWidth = 12.dp + FortnoxGlassMetrics.ChipSpacing
+            ) { index, slot ->
+                val channel = CurveChannel.entries[index]
+                val isSelected = selectedChannel == channel
+                val isChannelActive = params.isCurveChannelActive(channel)
+                val chColor = Color(channel.colorHex)
+                LiquidGlassSwatchChip(
+                    label = channel.label,
+                    swatchColor = chColor,
+                    isSelected = isSelected,
+                    segment = true,
+                    modifier = slot,
+                    isActive = isChannelActive,
+                    testTag = "curve_channel_${channel.name.lowercase()}",
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSelectChannel(channel)
+                    }
+                )
+            }
+            LiquidGlassResetButton(
+                label = "Сбросить: ${selectedChannel.label}", compact = true,
+                isActive = params.isCurveChannelActive(selectedChannel),
+                testTag = "reset_channel_only",
+                onClick = { onResetCurveChannel(selectedChannel) }
             )
         }
         HorizontalGlassStrip {
@@ -3504,7 +3468,7 @@ private fun CurvesInteractiveEditor(
         }
 
         // Interactive 5-Point Spline Curve Canvas
-        var activeDragNode by remember { mutableIntStateOf(-1) }
+        var activeDragNode by remember(selectedChannel) { mutableIntStateOf(-1) }
         var lastCurveHapticY by remember { mutableFloatStateOf(-1f) }
         var canvasW by remember { mutableIntStateOf(1) }
         var canvasH by remember { mutableIntStateOf(1) }
@@ -3527,7 +3491,7 @@ private fun CurvesInteractiveEditor(
                         canvasW = sz.width.coerceAtLeast(1)
                         canvasH = sz.height.coerceAtLeast(1)
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(selectedChannel) {
                         var lastTapUpTimeMs = 0L
                         var lastTapOffset = Offset.Zero
                         val slop = viewConfiguration.touchSlop
@@ -3572,7 +3536,7 @@ private fun CurvesInteractiveEditor(
                                         }
                                         rawY
                                     }
-                                    currentUpdatePoint(currentChannel, idx, newY)
+                                    currentUpdatePoint(selectedChannel, idx, newY)
                                 }
                             }
 
@@ -3586,13 +3550,13 @@ private fun CurvesInteractiveEditor(
                                     lastTapUpTimeMs = 0L
                                     val defaultY = idx * 0.25f
                                     FortnoxHaptics.zeroDetent(hostView)
-                                    currentUpdatePoint(currentChannel, idx, defaultY)
+                                    currentUpdatePoint(selectedChannel, idx, defaultY)
                                 } else {
                                     lastTapUpTimeMs = now
                                     lastTapOffset = lastPos
                                     val newY = (1f - (lastPos.y / canvasH.toFloat())).coerceIn(0f, 1f)
                                     FortnoxHaptics.apertureDetent(hostView)
-                                    currentUpdatePoint(currentChannel, idx, newY)
+                                    currentUpdatePoint(selectedChannel, idx, newY)
                                 }
                             }
                         }
@@ -4076,6 +4040,9 @@ internal fun StudioParameterSlider(
     valueWidth: Dp = 68.dp,
     hapticStep: Float? = null,
     tintTrack: Boolean = false,
+    temperatureTrack: Boolean = false,
+    hueOrigin: Float = 0f,
+    hueTrack: Boolean = false,
     enabled: Boolean = true,
     onValueChange: (Float) -> Unit
 ) {
@@ -4133,8 +4100,10 @@ internal fun StudioParameterSlider(
         formattedValue.replace(ZeroSliderValue, "0")
     }
 
-    val tintBrush = remember(tintTrack) {
-        if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)))
+    val tintBrush = remember(tintTrack, temperatureTrack, hueTrack, hueOrigin) {
+        if (hueTrack) Brush.horizontalGradient((0..12).map { Color.hsv((hueOrigin + it * 30f) % 360f, 0.72f, 0.92f) })
+        else if (temperatureTrack) Brush.horizontalGradient(listOf(Color(0xFF628ECE), HairlineStrong, Color(0xFFD4A25D)))
+        else if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)))
         else null
     }
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
@@ -4215,7 +4184,6 @@ internal fun StudioParameterSlider(
                 val trackSize = Size(trackW, trackStroke)
                 val trackCorner = CornerRadius(trackStroke * 0.5f)
                 if (tintBrush != null) {
-                    // Negative correction adds green. Positive correction adds red and blue.
                     drawRoundRect(
                         brush = tintBrush,
                         topLeft = trackStart,
@@ -4229,7 +4197,7 @@ internal fun StudioParameterSlider(
                 val fillStartX = if (isBipolar) defaultX else 0f
                 val fillLeft = minOf(fillStartX, thumbX)
                 val fillWidth = abs(thumbX - fillStartX)
-                if (!tintTrack && fillWidth > 0.5f) {
+                if (tintBrush == null && fillWidth > 0.5f) {
                     drawRoundRect(
                         color = if (enabled) accentColor.copy(alpha = 0.90f) else TextDisabled,
                         topLeft = Offset(fillLeft, centerY - trackStroke * 0.5f),
@@ -4255,7 +4223,7 @@ internal fun StudioParameterSlider(
                     center = Offset(thumbX, centerY + 1.dp.toPx())
                 )
                 drawCircle(if (enabled) TextPrimary else TextDisabled, thumbRadius.toPx(), center)
-                if (isBipolar && (!isModified || tintTrack && abs(thumbX - defaultX) < thumbRadius.toPx())) {
+                if (isBipolar && (!isModified || tintBrush != null && abs(thumbX - defaultX) < thumbRadius.toPx())) {
                     drawCircle(StudioTrough.copy(alpha = 1f), 2.dp.toPx(), center)
                 }
             }

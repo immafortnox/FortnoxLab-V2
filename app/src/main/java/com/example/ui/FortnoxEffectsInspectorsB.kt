@@ -44,7 +44,7 @@ internal fun LightLeakEffectInspector(
     }
     HorizontalGlassStrip {
         FilmLeakPalette.entries.forEach { palette ->
-            val isSelected = params.filmLeakPalette == palette && params.filmLeakIntensity > 0.01f
+            val isSelected = params.filmLeakPalette == palette && params.filmLeakIntensity > 0.002f
             val swatchBrush = remember(palette) {
                 if (palette == FilmLeakPalette.RAINBOW || palette == FilmLeakPalette.PRISM_BEAM) {
                     rainbowLeakBrush
@@ -309,15 +309,14 @@ internal fun VhsTapeEffectInspector(
             onValueChange = viewModel::updateVhsFloorTint
         )
     }
-    val signalActive = params.vhsChromaSmear > 0.01f || params.vhsLumaSharpen > 0.01f || params.vhsLineJitter > 0.01f
-    val tapeActive = params.vhsChromaNoise > 0.01f || params.vhsTapeFloor > 0.01f || abs(params.vhsFloorTint) > 0.02f
-    val vhsActive = signalActive || tapeActive
     HorizontalGlassStrip {
         VhsDeckPreset.entries.forEach { deck ->
-            val isSelected = vhsActive &&
-                abs(params.vhsChromaSmear - deck.chromaSmear) < 0.05f &&
-                abs(params.vhsLineJitter - deck.lineJitter) < 0.05f &&
-                abs(params.vhsTapeFloor - deck.tapeFloor) < 0.05f
+            val isSelected = abs(params.vhsChromaSmear - deck.chromaSmear) < 0.001f &&
+                abs(params.vhsLineJitter - deck.lineJitter) < 0.001f &&
+                abs(params.vhsLumaSharpen - deck.lumaSharpen) < 0.001f &&
+                abs(params.vhsChromaNoise - deck.chromaNoise) < 0.001f &&
+                abs(params.vhsFloorTint - deck.floorTint) < 0.001f &&
+                abs(params.vhsTapeFloor - deck.tapeFloor) < 0.001f
             LiquidGlassSwatchChip(
                 label = deck.label,
                 swatchColor = Color(deck.swatchHex),

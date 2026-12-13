@@ -200,7 +200,10 @@ enum class EffectToolItem(
     GRAIN("Зерно", "Серебряные гранулы 35 мм", 1),
     VIGNETTE("Виньетка", "Оптическое затемнение краёв", 1),
     VHS_TAPE("Видеолента", "Видеокассета и телеэфир", 2),
-    LAB_PRINT("Печать", "Растр, ксерокс и фотолаборатория", 2)
+    LAB_PRINT("Печать", "Растр, ксерокс и фотолаборатория", 2),
+    SPECTRAL_MASKS("Спектральные маски", "Два независимых цветовых диапазона", 0),
+    FLUORESCENCE("Флуоресценция", "Свечение выбранного оттенка", 0),
+    CHEMICAL_BATH("Химическая эмульсия", "Кристаллы, потёки и вымывание красителя", 1)
 }
 
 /**
@@ -520,7 +523,12 @@ enum class VintageOpticMode(
     PLATINUM("Платина", "Платинотипия и барит", isLabPrint = true),
     AUTOCHROME("Автохром", "Цветной растр Люмьера", isLabPrint = true),
     COLLODION("Коллодий", "Мокрая серебряная пластина", isLabPrint = true),
-    DYE_TRANSFER("Гидротип", "Матричная кинопечать", isLabPrint = true);
+    DYE_TRANSFER("Гидротип", "Матричная кинопечать", isLabPrint = true),
+    STEP_GHOST("Ступенчатый шлейф", "Повтор контуров при движении", lensGroup = LensOpticsGroup.MOTION),
+    GLASS_STREAK("Стеклянный блик", "Тонкий вертикальный след отражения", lensGroup = LensOpticsGroup.LENS),
+    CAUSTIC("Каустика", "Водяные переливы и хрустальные искры", lensGroup = LensOpticsGroup.LENS),
+    PLUME("Спектральный луч", "Вертикальная дифракция на бликах", isLabPrint = true),
+    CONTACT_PRINT("Контактная печать", "Цианотипия и тёплая литография", isLabPrint = true);
 
     companion object {
         val lensModes: List<VintageOpticMode> = entries.filter { !it.isLabPrint && it.lensGroup != null }
@@ -541,9 +549,9 @@ enum class VintageOpticMode(
         )
 
         fun modesForLensGroup(group: LensOpticsGroup): List<VintageOpticMode> = when (group) {
-            LensOpticsGroup.LENS -> listOf(ANAMORPHIC, FISHEYE, HELIOS_SWIRL, CHROMATIC, SPECTRAL_FRINGE, VASELINE_GLOW, SILK_NET, CCD_FLASH)
+            LensOpticsGroup.LENS -> listOf(ANAMORPHIC, FISHEYE, HELIOS_SWIRL, CHROMATIC, SPECTRAL_FRINGE, VASELINE_GLOW, SILK_NET, CCD_FLASH, GLASS_STREAK, CAUSTIC)
             LensOpticsGroup.PRISMS -> listOf(PRISM_EDGE, FRACTAL_ECHO, SPLIT_PRISM, HALO_PRISM, SPECTRAL_PRISM, DREAMCORE_PRISM)
-            LensOpticsGroup.MOTION -> listOf(ICM_SHUTTER, SHUTTER_TRAIL, RADIAL_ZOOM)
+            LensOpticsGroup.MOTION -> listOf(ICM_SHUTTER, SHUTTER_TRAIL, RADIAL_ZOOM, STEP_GHOST)
         }
     }
 }
@@ -752,6 +760,10 @@ data class EditorialEffectsParams(
     val spectralFringeSpread: Float = 0.45f,   // [0.00 .. 1.00] Spectral fringe band width & softness
     val vaselineVeil: Float = 0.0f,            // [0.00 .. 1.00] Editorial Vaseline highlight glow wrap veil (0.0 = Off)
     val grainChroma: Float = 0.0f,             // [0.00 .. 1.00] High-ISO 3200/6400 independent RGB film chroma grain (0.0 = Off)
+    val bandA: SpectralBand = SpectralBand.Sky,
+    val bandB: SpectralBand = SpectralBand.Leaves,
+    val fluorescence: SpectralBand = SpectralBand.UV,
+    val chemicalBath: ChemicalBath = ChemicalBath(),
     val emulsionTraces: Float = 0.0f,
     val ortonSpillIntensity: Float = 0.0f,     // [0.00 .. 1.00] Silhouette-preserving Chromatic Orton Spill bloom (0.0 = Off)
     val ortonSpillTone: Float = 0.0f,          // [0.00 .. 1.00] 0.0 = Gold Orton, 0.5 = Acid Lime, 1.0 = Neon Rose
@@ -869,6 +881,9 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
                 starDiffTone = 0
             )
         )
+        EffectToolItem.SPECTRAL_MASKS -> copy(editorial = editorial.copy(bandA = SpectralBand.Sky, bandB = SpectralBand.Leaves))
+        EffectToolItem.FLUORESCENCE -> copy(editorial = editorial.copy(fluorescence = SpectralBand.UV))
+        EffectToolItem.CHEMICAL_BATH -> copy(editorial = editorial.copy(chemicalBath = ChemicalBath()))
         EffectToolItem.LIGHT_LEAK -> copy(
             filmLeakIntensity = 0.0f,
             filmLeakPalette = FilmLeakPalette.AMBER,
@@ -1273,45 +1288,21 @@ data class FortnoxParams(
     val hasFisheyeActive: Boolean get() = fisheyeOptics.isActive
 
     val hasHslAdjustments: Boolean
-        get() = abs(hslRedHue) > 0.01f || abs(hslRedSat) > 0.01f || abs(hslRedLum) > 0.01f ||
-            abs(hslOrangeHue) > 0.01f || abs(hslOrangeSat) > 0.01f || abs(hslOrangeLum) > 0.01f ||
-            abs(hslYellowHue) > 0.01f || abs(hslYellowSat) > 0.01f || abs(hslYellowLum) > 0.01f ||
-            abs(hslGreenHue) > 0.01f || abs(hslGreenSat) > 0.01f || abs(hslGreenLum) > 0.01f ||
-            abs(hslCyanHue) > 0.01f || abs(hslCyanSat) > 0.01f || abs(hslCyanLum) > 0.01f ||
-            abs(hslBlueHue) > 0.01f || abs(hslBlueSat) > 0.01f || abs(hslBlueLum) > 0.01f
+        get() = HslColorBand.entries.any { isHslBandActive(it) }
 
     val hasSpotlightAdjustments: Boolean
-        get() = abs(spotlightIntensity) > 0.01f
+        get() = abs(spotlightIntensity) > 0.005f
 
     val hasCurveAdjustments: Boolean
-        get() = abs(curveMasterBlack - 0.0f) > 0.005f ||
-            abs(curveMasterShadows - 0.25f) > 0.005f ||
-            abs(curveMasterMidtones - 0.50f) > 0.005f ||
-            abs(curveMasterHighlights - 0.75f) > 0.005f ||
-            abs(curveMasterWhite - 1.0f) > 0.005f ||
-            abs(curveRedBlack - 0.0f) > 0.005f ||
-            abs(curveRedShadows - 0.25f) > 0.005f ||
-            abs(curveRedMidtones - 0.50f) > 0.005f ||
-            abs(curveRedHighlights - 0.75f) > 0.005f ||
-            abs(curveRedWhite - 1.0f) > 0.005f ||
-            abs(curveGreenBlack - 0.0f) > 0.005f ||
-            abs(curveGreenShadows - 0.25f) > 0.005f ||
-            abs(curveGreenMidtones - 0.50f) > 0.005f ||
-            abs(curveGreenHighlights - 0.75f) > 0.005f ||
-            abs(curveGreenWhite - 1.0f) > 0.005f ||
-            abs(curveBlueBlack - 0.0f) > 0.005f ||
-            abs(curveBlueShadows - 0.25f) > 0.005f ||
-            abs(curveBlueMidtones - 0.50f) > 0.005f ||
-            abs(curveBlueHighlights - 0.75f) > 0.005f ||
-            abs(curveBlueWhite - 1.0f) > 0.005f
+        get() = CurveChannel.entries.any { isCurveChannelActive(it) }
 
     val hasSplitToneAdjustments: Boolean
-        get() = abs(shadowTintR) > 0.01f ||
-            abs(shadowTintG) > 0.01f ||
-            abs(shadowTintB) > 0.01f ||
-            abs(highlightTintR) > 0.01f ||
-            abs(highlightTintG) > 0.01f ||
-            abs(highlightTintB) > 0.01f
+        get() = abs(shadowTintR) > 0.001f ||
+            abs(shadowTintG) > 0.001f ||
+            abs(shadowTintB) > 0.001f ||
+            abs(highlightTintR) > 0.001f ||
+            abs(highlightTintG) > 0.001f ||
+            abs(highlightTintB) > 0.001f
 
     val hasGeometryAdjustments: Boolean
         get() = abs(straightenDegrees) > 0.05f ||
@@ -1346,33 +1337,10 @@ data class FortnoxParams(
             abs(colorHeadCyanRed) > 0.01f
 
     val hasLightAdjustments: Boolean
-        get() = abs(exposure) > 0.01f ||
-            abs(brightness) > 0.01f ||
-            abs(contrast) > 0.01f ||
-            abs(clarity) > 0.01f ||
-            abs(dehaze) > 0.01f ||
-            denoise > 0.01f ||
-            abs(highlights) > 0.01f ||
-            abs(shadows) > 0.01f ||
-            abs(warmthShift) > 0.01f ||
-            abs(tintShift) > 0.01f ||
-            abs(saturation - 1.0f) > 0.01f ||
-            abs(colorDensity) > 0.01f ||
-            subtractiveDepth > 0.01f ||
-            abs(fade) > 0.01f ||
-            abs(pushProcess) > 0.01f ||
-            hasDeveloperAdjustments ||
-            hasCompressionAdjustments ||
-            hasExpandAdjustments ||
-            hasPrintAdjustments ||
-            hasColorHeadAdjustments ||
-            hasSpotlightAdjustments ||
-            hasSplitToneAdjustments ||
-            hasHslAdjustments ||
-            filmChemistry > 0.01f ||
-            spectralProfile > 0 ||
-            hasCurveAdjustments ||
-            customLutIntensity > 0.005f
+        get() = hasPureLightTabAdjustments || hasPureColorTabAdjustments ||
+            abs(pushProcess) > 0.01f || hasDeveloperAdjustments || hasCompressionAdjustments ||
+            hasExpandAdjustments || hasPrintAdjustments || hasColorHeadAdjustments ||
+            filmChemistry > 0.01f || spectralProfile > 0
 
     val hasColorAdjustments: Boolean
         get() = ColorSubGroup.entries.any { isColorSubGroupActive(it) }
@@ -1423,8 +1391,11 @@ data class FortnoxParams(
     val hasBloomActive: Boolean
         get() = (bloomIntensity > 0.01f || dreamMist > 0.01f || gelFloodIntensity > 0.01f || ortonSpillIntensity > 0.01f) && !bypassBloom
 
+    private val hasSpectralLayers get() = editorial.bandA.amount > 0f || editorial.bandB.amount > 0f ||
+        editorial.fluorescence.amount > 0f || editorial.chemicalBath.strength > 0f
+
     val hasLensFxActive: Boolean
-        get() = ((grainAmount > 0.01f || emulsionTraces > 0.001f) && !bypassGrain) ||
+        get() = hasSpectralLayers || ((grainAmount > 0.01f || emulsionTraces > 0.001f) && !bypassGrain) ||
             sharpness > 0.01f ||
             chromaticAberration > 0.01f ||
             spectralFringeIntensity > 0.01f ||
@@ -1522,6 +1493,7 @@ data class FortnoxParams(
         if (diagnosticMode != 0) return true
         if (isSplitEnabled && splitPosition >= 0.995f) return false
 
+        if (hasSpectralLayers) return true
         if (denoise > 0.004f ||
             chromaticAberration > 0.001f ||
             heliosSwirl > 0.002f ||
@@ -1581,27 +1553,9 @@ data class FortnoxParams(
             return true
         }
 
-        if (abs(exposure) > 0.001f ||
-            abs(brightness) > 0.001f ||
-            abs(contrast) > 0.003f ||
-            abs(clarity) > 0.005f ||
-            abs(dehaze) > 0.005f ||
-            sharpness > 0.005f ||
-            abs(highlights) > 0.001f ||
-            abs(shadows) > 0.001f ||
-            abs(warmthShift) > 0.001f ||
-            abs(tintShift) > 0.001f ||
-            abs(saturation - 1.0f) > 0.001f ||
-            abs(colorDensity) > 0.005f ||
-            abs(subtractiveDepth) > 0.005f ||
-            fade > 0.002f ||
-            spotlightIntensity > 0.005f ||
-            hasSplitToneAdjustments ||
-            hasHslAdjustments ||
-            hasCurveAdjustments
-        ) {
-            return true
-        }
+        if (hasPureLightTabAdjustments || isColorSubGroupActive(ColorSubGroup.BALANCE) ||
+            hasSplitToneAdjustments || hasHslAdjustments
+        ) return true
 
         if (!bypassFilmProfile && (abs(pushProcess) > 0.005f || spectralProfile > 0 || (filmChemistry > 0.005f && channelShiftIntensity > 0.005f))) {
             return true
@@ -1640,41 +1594,46 @@ data class FortnoxParams(
     }
 
     fun isVintageOpticActive(mode: VintageOpticMode): Boolean = when (mode) {
-        VintageOpticMode.ANAMORPHIC -> anamorphicStreak > 0.01f
+        VintageOpticMode.ANAMORPHIC -> anamorphicStreak > 0.002f
         VintageOpticMode.FISHEYE -> fisheyeOptics.isActive
-        VintageOpticMode.CHROMATIC -> chromaticAberration > 0.01f
-        VintageOpticMode.SHUTTER_TRAIL -> shutterTrail > 0.01f
-        VintageOpticMode.FROSTED_GLASS -> frostedGlass > 0.01f
-        VintageOpticMode.SILK_NET -> silkNetIntensity > 0.01f || silkNetGrid > 0.01f
-        VintageOpticMode.CCD_FLASH -> ccdFlashIntensity > 0.01f || ccdVerticalSmear > 0.01f || flashFalloff > 0.01f
-        VintageOpticMode.SPECTRAL_FRINGE -> spectralFringeIntensity > 0.01f
-        VintageOpticMode.VASELINE_GLOW -> softFocusDiffusion > 0.01f || vaselineVeil > 0.01f
-        VintageOpticMode.PRISM_EDGE -> prismEdgeSmear > 0.01f
-        VintageOpticMode.FRACTAL_ECHO -> fractalEcho > 0.01f
-        VintageOpticMode.SPLIT_PRISM -> splitPrism > 0.01f
-        VintageOpticMode.HALO_PRISM -> haloPrism > 0.01f
-        VintageOpticMode.SPECTRAL_PRISM -> spectralPrism > 0.01f
-        VintageOpticMode.DREAMCORE_PRISM -> dreamcorePrismIntensity > 0.01f || dreamcoreAuraIntensity > 0.01f
-        VintageOpticMode.ICM_SHUTTER -> icmShutterBlur > 0.01f
-        VintageOpticMode.RADIAL_ZOOM -> lomoAstigmatism > 0.01f
-        VintageOpticMode.HELIOS_SWIRL -> heliosSwirl > 0.01f
-        VintageOpticMode.TELECINE_PRINT -> telecineTexture > 0.01f
-        VintageOpticMode.OFFSET_SCREEN -> offsetPrintScreen > 0.01f || risoMisregistration > 0.01f
-        VintageOpticMode.ZINE_COPY -> zineCopyPrint > 0.01f
-        VintageOpticMode.EDGE_CORONA -> edgeGlowIntensity > 0.01f
-        VintageOpticMode.RETRO_PIXEL -> retroPixelIntensity > 0.01f
-        VintageOpticMode.CRT_MONITOR -> crtIntensity > 0.01f
-        VintageOpticMode.Y2K_LCD -> y2kLcdIntensity > 0.01f
-        VintageOpticMode.RISOGRAPH -> risographPrint > 0.01f
-        VintageOpticMode.BLEACH_BYPASS -> bleachBypass > 0.01f
-        VintageOpticMode.SABATTIER -> sabattierSolarize > 0.01f
-        VintageOpticMode.PLATINUM -> platinumPrint > 0.01f
-        VintageOpticMode.AUTOCHROME -> autochromeStarch > 0.01f
-        VintageOpticMode.COLLODION -> collodionPlate > 0.01f
-        VintageOpticMode.DYE_TRANSFER -> dyeTransfer > 0.01f
+        VintageOpticMode.CHROMATIC -> chromaticAberration > 0.002f
+        VintageOpticMode.SHUTTER_TRAIL -> shutterTrail > 0.002f
+        VintageOpticMode.FROSTED_GLASS -> frostedGlass > 0.002f
+        VintageOpticMode.SILK_NET -> silkNetIntensity > 0.002f || silkNetGrid > 0.002f
+        VintageOpticMode.CCD_FLASH -> ccdFlashIntensity > 0.002f || ccdVerticalSmear > 0.002f || flashFalloff > 0.002f
+        VintageOpticMode.SPECTRAL_FRINGE -> spectralFringeIntensity > 0.002f
+        VintageOpticMode.VASELINE_GLOW -> softFocusDiffusion > 0.002f || vaselineVeil > 0.002f
+        VintageOpticMode.PRISM_EDGE -> prismEdgeSmear > 0.002f
+        VintageOpticMode.FRACTAL_ECHO -> fractalEcho > 0.002f
+        VintageOpticMode.SPLIT_PRISM -> splitPrism > 0.002f
+        VintageOpticMode.HALO_PRISM -> haloPrism > 0.002f
+        VintageOpticMode.SPECTRAL_PRISM -> spectralPrism > 0.002f
+        VintageOpticMode.DREAMCORE_PRISM -> dreamcorePrismIntensity > 0.002f || dreamcoreAuraIntensity > 0.002f
+        VintageOpticMode.ICM_SHUTTER -> icmShutterBlur > 0.002f
+        VintageOpticMode.RADIAL_ZOOM -> lomoAstigmatism > 0.002f
+        VintageOpticMode.HELIOS_SWIRL -> heliosSwirl > 0.002f
+        VintageOpticMode.TELECINE_PRINT -> telecineTexture > 0.002f
+        VintageOpticMode.OFFSET_SCREEN -> offsetPrintScreen > 0.002f || risoMisregistration > 0.002f
+        VintageOpticMode.ZINE_COPY -> zineCopyPrint > 0.002f
+        VintageOpticMode.EDGE_CORONA -> edgeGlowIntensity > 0.002f
+        VintageOpticMode.RETRO_PIXEL -> retroPixelIntensity > 0.002f
+        VintageOpticMode.CRT_MONITOR -> crtIntensity > 0.002f
+        VintageOpticMode.Y2K_LCD -> y2kLcdIntensity > 0.002f
+        VintageOpticMode.RISOGRAPH -> risographPrint > 0.002f
+        VintageOpticMode.BLEACH_BYPASS -> bleachBypass > 0.002f
+        VintageOpticMode.SABATTIER -> sabattierSolarize > 0.002f
+        VintageOpticMode.PLATINUM -> platinumPrint > 0.002f
+        VintageOpticMode.AUTOCHROME -> autochromeStarch > 0.002f
+        VintageOpticMode.COLLODION -> collodionPlate > 0.002f
+        VintageOpticMode.DYE_TRANSFER -> dyeTransfer > 0.002f
+        VintageOpticMode.STEP_GHOST -> stepPrintGhost > 0.002f
+        VintageOpticMode.GLASS_STREAK -> verticalGlassStreak > 0.002f
+        VintageOpticMode.CAUSTIC -> causticGlint > 0.002f
+        VintageOpticMode.PLUME -> verticalPrismFlare > 0.002f
+        VintageOpticMode.CONTACT_PRINT -> lithoPrint > 0.002f
     }
 
-    private fun vintageOpticBadgeText(mode: VintageOpticMode): String {
+    internal fun vintageOpticBadgeText(mode: VintageOpticMode): String {
         if (!isVintageOpticActive(mode)) return "0%"
         return when (mode) {
             VintageOpticMode.ANAMORPHIC -> "${(anamorphicStreak * 100).roundToInt()}%"
@@ -1709,12 +1668,17 @@ data class FortnoxParams(
             VintageOpticMode.AUTOCHROME -> "${(autochromeStarch * 100).roundToInt()}%"
             VintageOpticMode.COLLODION -> "${(collodionPlate * 100).roundToInt()}%"
             VintageOpticMode.DYE_TRANSFER -> "${(dyeTransfer * 100).roundToInt()}%"
+            VintageOpticMode.STEP_GHOST -> "${(stepPrintGhost * 100).roundToInt()}%"
+            VintageOpticMode.GLASS_STREAK -> "${(verticalGlassStreak * 100).roundToInt()}%"
+            VintageOpticMode.CAUSTIC -> "${(causticGlint * 100).roundToInt()}%"
+            VintageOpticMode.PLUME -> "${(verticalPrismFlare * 100).roundToInt()}%"
+            VintageOpticMode.CONTACT_PRINT -> "${(lithoPrint * 100).roundToInt()}%"
         }
     }
 
     val isChemistryActive: Boolean
-        get() = ((filmChemistry > 0.01f && channelShiftIntensity > 0.01f && !bypassFilmProfile) ||
-            ((abs(devContrastBoost) > 0.01f || abs(devColorSeparation) > 0.01f) && !bypassDeveloper))
+        get() = ((filmChemistry > 0.005f && channelShiftIntensity > 0.005f && !bypassFilmProfile) ||
+            ((abs(devContrastBoost) > 0.005f || abs(devColorSeparation) > 0.005f) && !bypassDeveloper))
 
     val activeAnalogPrintStyle: AnalogPrintStyle?
         get() = when {
@@ -1744,19 +1708,21 @@ data class FortnoxParams(
             .copy(disabledEffects = emptySet())
 
     fun isEffectActive(tool: EffectToolItem): Boolean = when (tool) {
-        EffectToolItem.GLASS -> frostedGlass > 0.01f || rainyGlassIntensity > 0.01f || liquidChromeIntensity > 0.01f
-        EffectToolItem.HALATION -> (halationIntensity > 0.01f || auraHaloIntensity > 0.01f) && !bypassHalation
-        EffectToolItem.BLOOM -> (bloomIntensity > 0.01f || dreamMist > 0.01f || gelFloodIntensity > 0.01f || ortonSpillIntensity > 0.01f) && !bypassBloom
-        EffectToolItem.PORCELAIN_GLOSS -> porcelainGloss > 0.01f || hologramIntensity > 0.01f
-        EffectToolItem.STARBURST -> starburst > 0.01f || starDiffIntensity > 0.01f
-        EffectToolItem.LIGHT_LEAK -> filmLeakIntensity > 0.01f
-        EffectToolItem.GRAIN -> (grainAmount > 0.01f || emulsionTraces > 0.001f) && !bypassGrain
+        EffectToolItem.GLASS -> frostedGlass > 0.002f || rainyGlassIntensity > 0.002f || liquidChromeIntensity > 0.002f
+        EffectToolItem.HALATION -> (halationIntensity > 0.002f || auraHaloIntensity > 0.002f) && !bypassHalation
+        EffectToolItem.BLOOM -> (bloomIntensity > 0.002f || dreamMist > 0.002f || gelFloodIntensity > 0.002f || ortonSpillIntensity > 0.002f) && !bypassBloom
+        EffectToolItem.PORCELAIN_GLOSS -> porcelainGloss > 0.002f || hologramIntensity > 0.002f
+        EffectToolItem.STARBURST -> starburst > 0.002f || starDiffIntensity > 0.002f
+        EffectToolItem.SPECTRAL_MASKS -> maxOf(editorial.bandA.amount, editorial.bandB.amount) > 0f
+        EffectToolItem.FLUORESCENCE -> editorial.fluorescence.amount > 0f
+        EffectToolItem.CHEMICAL_BATH -> editorial.chemicalBath.strength > 0f
+        EffectToolItem.LIGHT_LEAK -> filmLeakIntensity > 0.002f
+        EffectToolItem.GRAIN -> (grainAmount > 0.002f || emulsionTraces > 0.001f) && !bypassGrain
         EffectToolItem.VINTAGE_OPTICS -> VintageOpticMode.lensModes.any { isVintageOpticActive(it) }
-        EffectToolItem.VHS_TAPE -> vhsChromaSmear > 0.01f || vhsLumaSharpen > 0.01f ||
-            vhsChromaNoise > 0.01f || vhsLineJitter > 0.01f || vhsTapeFloor > 0.01f
-        EffectToolItem.LAB_PRINT -> VintageOpticMode.labPrintModes.any { isVintageOpticActive(it) } ||
-            zineCopyPrint > 0.01f || lithoPrint > 0.01f
-        EffectToolItem.VIGNETTE -> abs(vignette) > 0.01f && !bypassVignette
+        EffectToolItem.VHS_TAPE -> vhsChromaSmear > 0.002f || vhsLumaSharpen > 0.002f ||
+            vhsChromaNoise > 0.002f || vhsLineJitter > 0.002f || vhsTapeFloor > 0.002f
+        EffectToolItem.LAB_PRINT -> VintageOpticMode.labPrintModes.any { isVintageOpticActive(it) }
+        EffectToolItem.VIGNETTE -> abs(vignette) > 0.002f && !bypassVignette
     }
 
     fun effectBadgeText(tool: EffectToolItem): String {
@@ -1776,6 +1742,9 @@ data class FortnoxParams(
                 starDiffIntensity > 0.01f && starburst <= 0.01f -> StarDiffShape.fromParams(starDiffShape, starDiffRays).badge
                 else -> "${starburstRays}X"
             }
+            EffectToolItem.SPECTRAL_MASKS -> "${(maxOf(editorial.bandA.amount, editorial.bandB.amount) * 100).roundToInt()}%"
+            EffectToolItem.FLUORESCENCE -> "${(editorial.fluorescence.amount * 100).roundToInt()}%"
+            EffectToolItem.CHEMICAL_BATH -> "${(editorial.chemicalBath.strength * 100).roundToInt()}%"
             EffectToolItem.LIGHT_LEAK -> "${(filmLeakIntensity * 100).roundToInt()}%"
             EffectToolItem.GRAIN -> "${(maxOf(grainAmount, emulsionTraces) * 100).roundToInt()}%"
             EffectToolItem.VINTAGE_OPTICS -> {
@@ -1787,38 +1756,31 @@ data class FortnoxParams(
                 "${(mainVhs * 100).roundToInt()}%"
             }
             EffectToolItem.LAB_PRINT -> {
-                val activeModes = VintageOpticMode.unifiedPrintModes.filter { isVintageOpticActive(it) }
-                val hasLitho = lithoPrint > 0.01f
-                val totalCount = activeModes.size + if (hasLitho) 1 else 0
-                when {
-                    totalCount > 1 -> "$totalCount"
-                    activeModes.isNotEmpty() -> vintageOpticBadgeText(activeModes.first())
-                    hasLitho -> "${(lithoPrint * 100).roundToInt()}%"
-                    else -> ""
-                }
+                val modes = VintageOpticMode.labPrintModes.filter { isVintageOpticActive(it) }
+                modes.singleOrNull()?.let { vintageOpticBadgeText(it) } ?: modes.size.toString()
             }
             EffectToolItem.VIGNETTE -> String.format(Locale.US, "%+d%%", (vignette * 100).roundToInt())
         }
     }
 
     fun isLightSubGroupActive(group: LightSubGroup): Boolean = when (group) {
-        LightSubGroup.TONE -> abs(exposure) > 0.01f || abs(brightness) > 0.01f ||
-            abs(contrast) > 0.01f || abs(highlights) > 0.01f || abs(shadows) > 0.01f ||
-            abs(fade) > 0.01f
-        LightSubGroup.DETAILS -> sharpness > 0.01f || abs(clarity) > 0.01f ||
-            abs(dehaze) > 0.01f || denoise > 0.01f
+        LightSubGroup.TONE -> abs(exposure) > 0.001f || abs(brightness) > 0.001f ||
+            abs(contrast) > 0.003f || abs(highlights) > 0.001f || abs(shadows) > 0.001f ||
+            fade > 0.002f
+        LightSubGroup.DETAILS -> sharpness > 0.005f || abs(clarity) > 0.005f ||
+            abs(dehaze) > 0.005f || denoise > 0.004f
         LightSubGroup.CURVES -> hasCurveAdjustments
         LightSubGroup.SPOTLIGHT -> hasSpotlightAdjustments
     }
 
     fun isColorSubGroupActive(group: ColorSubGroup): Boolean = when (group) {
         ColorSubGroup.CHEMISTRY -> isChemistryActive
-        ColorSubGroup.BALANCE -> abs(warmthShift) > 0.01f || abs(tintShift) > 0.01f ||
-            abs(saturation - 1.0f) > 0.01f || abs(colorDensity) > 0.01f || subtractiveDepth > 0.01f
+        ColorSubGroup.BALANCE -> abs(warmthShift) > 0.001f || abs(tintShift) > 0.001f ||
+            abs(saturation - 1f) > 0.001f || abs(colorDensity) > 0.005f || subtractiveDepth > 0.005f
         ColorSubGroup.HSL -> hasHslAdjustments
         ColorSubGroup.SPLIT_TONE -> hasSplitToneAdjustments
-        ColorSubGroup.GEL_SPLIT -> spectralCrossIntensity > 0.01f
-        ColorSubGroup.LUT_3D -> customLutIntensity > 0.005f
+        ColorSubGroup.GEL_SPLIT -> spectralCrossIntensity > 0.002f
+        ColorSubGroup.LUT_3D -> customLutIntensity > 0.001f
     }
 
     val hasPureLightTabAdjustments: Boolean
@@ -1828,12 +1790,12 @@ data class FortnoxParams(
         get() = ColorSubGroup.entries.any { isColorSubGroupActive(it) }
 
     fun isHslBandActive(band: HslColorBand): Boolean = when (band) {
-        HslColorBand.RED -> abs(hslRedHue) > 0.01f || abs(hslRedSat) > 0.01f || abs(hslRedLum) > 0.01f
-        HslColorBand.ORANGE -> abs(hslOrangeHue) > 0.01f || abs(hslOrangeSat) > 0.01f || abs(hslOrangeLum) > 0.01f
-        HslColorBand.YELLOW -> abs(hslYellowHue) > 0.01f || abs(hslYellowSat) > 0.01f || abs(hslYellowLum) > 0.01f
-        HslColorBand.GREEN -> abs(hslGreenHue) > 0.01f || abs(hslGreenSat) > 0.01f || abs(hslGreenLum) > 0.01f
-        HslColorBand.CYAN -> abs(hslCyanHue) > 0.01f || abs(hslCyanSat) > 0.01f || abs(hslCyanLum) > 0.01f
-        HslColorBand.BLUE -> abs(hslBlueHue) > 0.01f || abs(hslBlueSat) > 0.01f || abs(hslBlueLum) > 0.01f
+        HslColorBand.RED -> abs(hslRedHue) > 0.001f || abs(hslRedSat) > 0.001f || abs(hslRedLum) > 0.001f
+        HslColorBand.ORANGE -> abs(hslOrangeHue) > 0.001f || abs(hslOrangeSat) > 0.001f || abs(hslOrangeLum) > 0.001f
+        HslColorBand.YELLOW -> abs(hslYellowHue) > 0.001f || abs(hslYellowSat) > 0.001f || abs(hslYellowLum) > 0.001f
+        HslColorBand.GREEN -> abs(hslGreenHue) > 0.001f || abs(hslGreenSat) > 0.001f || abs(hslGreenLum) > 0.001f
+        HslColorBand.CYAN -> abs(hslCyanHue) > 0.001f || abs(hslCyanSat) > 0.001f || abs(hslCyanLum) > 0.001f
+        HslColorBand.BLUE -> abs(hslBlueHue) > 0.001f || abs(hslBlueSat) > 0.001f || abs(hslBlueLum) > 0.001f
     }
 
     fun isCurveChannelActive(channel: CurveChannel): Boolean = when (channel) {
@@ -1860,7 +1822,7 @@ data class FortnoxParams(
     }
 
     val hasActiveEffects: Boolean
-        get() = EffectToolItem.entries.any { isEffectActive(it) }
+        get() = disabledEffects.isNotEmpty() || EffectToolItem.entries.any { isEffectActive(it) }
 
     val activeEffectsCount: Int
         get() = EffectToolItem.entries.count { isEffectActive(it) }
@@ -2738,6 +2700,10 @@ class FortnoxViewModel : ViewModel() {
                     put("spectralFringeSpread", p.spectralFringeSpread.toDouble())
                     put("vaselineVeil", p.vaselineVeil.toDouble())
                     put("grainChroma", p.grainChroma.toDouble())
+                    put("bandA", p.editorial.bandA.json())
+                    put("bandB", p.editorial.bandB.json())
+                    put("fluorescence", p.editorial.fluorescence.json())
+                    put("chemicalBath", p.editorial.chemicalBath.json())
                     put("emulsionTraces", p.emulsionTraces.toDouble())
                     put("ortonSpillIntensity", p.ortonSpillIntensity.toDouble())
                     put("ortonSpillTone", p.ortonSpillTone.toDouble())
@@ -3023,6 +2989,10 @@ class FortnoxViewModel : ViewModel() {
                         spectralFringeSpread = o.optDouble("spectralFringeSpread", 0.45).toFloat(),
                         vaselineVeil = o.optDouble("vaselineVeil", 0.0).toFloat(),
                         grainChroma = o.optDouble("grainChroma", 0.0).toFloat(),
+                        bandA = SpectralBand.Sky.read(o.optJSONObject("bandA")),
+                        bandB = SpectralBand.Leaves.read(o.optJSONObject("bandB")),
+                        fluorescence = SpectralBand.UV.read(o.optJSONObject("fluorescence")),
+                        chemicalBath = ChemicalBath.read(o.optJSONObject("chemicalBath")),
                         emulsionTraces = o.optDouble("emulsionTraces", 0.0).toFloat(),
                         ortonSpillIntensity = o.optDouble("ortonSpillIntensity", 0.0).toFloat(),
                         ortonSpillTone = o.optDouble("ortonSpillTone", 0.0).toFloat(),
@@ -3620,13 +3590,18 @@ class FortnoxViewModel : ViewModel() {
             VintageOpticMode.RETRO_PIXEL -> arrayOf("retroPixelIntensity", "retroPixelScale", "retroPixelDither", "retroPixelPalette")
             VintageOpticMode.CRT_MONITOR -> arrayOf("crtIntensity", "crtPitch", "crtGlow", "crtStyle")
             VintageOpticMode.Y2K_LCD -> arrayOf("y2kLcdIntensity", "y2kLcdScale", "y2kLcdGlare", "y2kLcdStyle")
-            VintageOpticMode.RISOGRAPH -> arrayOf("risographPrint", "risoMisregistration")
+            VintageOpticMode.RISOGRAPH -> arrayOf("risographPrint", "risographPalette")
             VintageOpticMode.BLEACH_BYPASS -> arrayOf("bleachBypass")
             VintageOpticMode.SABATTIER -> arrayOf("sabattierSolarize")
             VintageOpticMode.PLATINUM -> arrayOf("platinumPrint")
             VintageOpticMode.AUTOCHROME -> arrayOf("autochromeStarch")
             VintageOpticMode.COLLODION -> arrayOf("collodionPlate")
             VintageOpticMode.DYE_TRANSFER -> arrayOf("dyeTransfer")
+            VintageOpticMode.STEP_GHOST -> arrayOf("stepPrintGhost")
+            VintageOpticMode.GLASS_STREAK -> arrayOf("verticalGlassStreak")
+            VintageOpticMode.CAUSTIC -> arrayOf("causticGlint")
+            VintageOpticMode.PLUME -> arrayOf("verticalPrismFlare")
+            VintageOpticMode.CONTACT_PRINT -> arrayOf("lithoPrint", "lithoToneMode")
         }
         updateOpticalParams(continuousKey = null, *overrideKeys) {
             when (mode) {
@@ -3710,7 +3685,7 @@ class FortnoxViewModel : ViewModel() {
                 )
                 VintageOpticMode.RISOGRAPH -> copy(
                     risographPrint = 0.0f,
-                    editorial = editorial.copy(risoMisregistration = 0.0f)
+                    risographPalette = RisographPalette.PINK_TEAL
                 )
                 VintageOpticMode.BLEACH_BYPASS -> copy(bleachBypass = 0.0f)
                 VintageOpticMode.SABATTIER -> copy(sabattierSolarize = 0.0f)
@@ -3718,6 +3693,11 @@ class FortnoxViewModel : ViewModel() {
                 VintageOpticMode.AUTOCHROME -> copy(autochromeStarch = 0.0f)
                 VintageOpticMode.COLLODION -> copy(collodionPlate = 0.0f)
                 VintageOpticMode.DYE_TRANSFER -> copy(dyeTransfer = 0.0f)
+                VintageOpticMode.STEP_GHOST -> copy(stepPrintGhost = 0f)
+                VintageOpticMode.GLASS_STREAK -> copy(verticalGlassStreak = 0f)
+                VintageOpticMode.CAUSTIC -> copy(causticGlint = 0f)
+                VintageOpticMode.PLUME -> copy(verticalPrismFlare = 0f)
+                VintageOpticMode.CONTACT_PRINT -> copy(lithoPrint = 0f, lithoToneMode = LithoToneMode.CYANOTYPE)
             }
         }
         postTransientBanner("${mode.label} выключен", 1100L)
@@ -3774,6 +3754,9 @@ class FortnoxViewModel : ViewModel() {
                 "starDiffIntensity", "starDiffRays", "starDiffLength", "starDiffAngle", "starDiffThreshold",
                 "starDiffShape", "starDiffDispersion", "starDiffSoftness", "pointIsolation", "starDiffTone"
             )
+            EffectToolItem.SPECTRAL_MASKS -> arrayOf("bandA", "bandB")
+            EffectToolItem.FLUORESCENCE -> arrayOf("fluorescence")
+            EffectToolItem.CHEMICAL_BATH -> arrayOf("chemicalBath")
             EffectToolItem.LIGHT_LEAK -> arrayOf(
                 "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness"
             )
@@ -3813,7 +3796,15 @@ class FortnoxViewModel : ViewModel() {
             )
         }
         updateOpticalParams(continuousKey = null, *keys) {
-            withoutEffect(tool).copy(disabledEffects = disabledEffects - tool)
+            withoutEffect(tool).copy(
+                disabledEffects = disabledEffects - tool,
+                bypassHalation = bypassHalation && tool != EffectToolItem.HALATION,
+                bypassBloom = bypassBloom && tool != EffectToolItem.BLOOM,
+                bypassGrain = bypassGrain && tool != EffectToolItem.GRAIN,
+                bypassVignette = bypassVignette && tool != EffectToolItem.VIGNETTE,
+                diagnosticMode = if ((tool == EffectToolItem.HALATION && diagnosticMode == 1) ||
+                    (tool == EffectToolItem.BLOOM && diagnosticMode == 2)) 0 else diagnosticMode
+            )
         }
         postTransientBanner("${tool.label} выключен", 1100L)
     }
@@ -3903,6 +3894,30 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
+    fun resetCurveChannel(channel: CurveChannel) {
+        if (!_uiState.value.params.isCurveChannelActive(channel)) return
+        updateOpticalParams {
+            when (channel) {
+                CurveChannel.MASTER -> copy(
+                    curveMasterBlack = 0f, curveMasterShadows = 0.25f, curveMasterMidtones = 0.5f,
+                    curveMasterHighlights = 0.75f, curveMasterWhite = 1f
+                )
+                CurveChannel.RED -> copy(
+                    curveRedBlack = 0f, curveRedShadows = 0.25f, curveRedMidtones = 0.5f,
+                    curveRedHighlights = 0.75f, curveRedWhite = 1f
+                )
+                CurveChannel.GREEN -> copy(
+                    curveGreenBlack = 0f, curveGreenShadows = 0.25f, curveGreenMidtones = 0.5f,
+                    curveGreenHighlights = 0.75f, curveGreenWhite = 1f
+                )
+                CurveChannel.BLUE -> copy(
+                    curveBlueBlack = 0f, curveBlueShadows = 0.25f, curveBlueMidtones = 0.5f,
+                    curveBlueHighlights = 0.75f, curveBlueWhite = 1f
+                )
+            }
+        }
+    }
+
     fun resetCurves() {
         updateOpticalParams(continuousKey = null) {
             copy(
@@ -3973,6 +3988,20 @@ class FortnoxViewModel : ViewModel() {
                 HslColorBand.GREEN -> copy(hslGreenLum = v)
                 HslColorBand.CYAN -> copy(hslCyanLum = v)
                 HslColorBand.BLUE -> copy(hslBlueLum = v)
+            }
+        }
+    }
+
+    fun resetHslBand(band: HslColorBand) {
+        if (!_uiState.value.params.isHslBandActive(band)) return
+        updateOpticalParams {
+            when (band) {
+                HslColorBand.RED -> copy(hslRedHue = 0f, hslRedSat = 0f, hslRedLum = 0f)
+                HslColorBand.ORANGE -> copy(hslOrangeHue = 0f, hslOrangeSat = 0f, hslOrangeLum = 0f)
+                HslColorBand.YELLOW -> copy(hslYellowHue = 0f, hslYellowSat = 0f, hslYellowLum = 0f)
+                HslColorBand.GREEN -> copy(hslGreenHue = 0f, hslGreenSat = 0f, hslGreenLum = 0f)
+                HslColorBand.CYAN -> copy(hslCyanHue = 0f, hslCyanSat = 0f, hslCyanLum = 0f)
+                HslColorBand.BLUE -> copy(hslBlueHue = 0f, hslBlueSat = 0f, hslBlueLum = 0f)
             }
         }
     }
@@ -4115,6 +4144,10 @@ class FortnoxViewModel : ViewModel() {
                                 spectralFringeIntensity = nextSpectralFringe,
                                 vaselineVeil = nextVaselineVeil,
                                 grainChroma = nextGrainChroma,
+                                bandA = if ("bandA" !in currentState.overriddenParams && p.editorial.bandA.amount > 0f) SpectralBand.Sky else cur.editorial.bandA,
+                                bandB = if ("bandB" !in currentState.overriddenParams && p.editorial.bandB.amount > 0f) SpectralBand.Leaves else cur.editorial.bandB,
+                                fluorescence = if ("fluorescence" !in currentState.overriddenParams && p.editorial.fluorescence.amount > 0f) SpectralBand.UV else cur.editorial.fluorescence,
+                                chemicalBath = if ("chemicalBath" !in currentState.overriddenParams && p.editorial.chemicalBath.strength > 0f) ChemicalBath() else cur.editorial.chemicalBath,
                                 emulsionTraces = nextEmulsionTraces,
                                 mistScatter = if (nextMist <= 0.001f && "mistScatter" !in currentState.overriddenParams) 0f else cur.mistScatter,
                                 gelOffset = if (nextGelFlood <= 0.001f && "gelOffset" !in currentState.overriddenParams) 0f else cur.gelOffset,
@@ -4447,6 +4480,10 @@ class FortnoxViewModel : ViewModel() {
                         spectralFringeSpread = keepOrPreset("spectralFringeSpread", cur.spectralFringeSpread, p.spectralFringeSpread),
                         vaselineVeil = keepOrPreset("vaselineVeil", cur.vaselineVeil, (p.vaselineVeil * effectScale).coerceIn(0.0f, 1.00f)),
                         grainChroma = keepOrPreset("grainChroma", cur.grainChroma, (p.grainChroma * effectScale).coerceIn(0.0f, 1.00f)),
+                        bandA = keepOrPreset("bandA", cur.editorial.bandA, p.editorial.bandA.scaled(effectScale)),
+                        bandB = keepOrPreset("bandB", cur.editorial.bandB, p.editorial.bandB.scaled(effectScale)),
+                        fluorescence = keepOrPreset("fluorescence", cur.editorial.fluorescence, p.editorial.fluorescence.scaled(effectScale)),
+                        chemicalBath = keepOrPreset("chemicalBath", cur.editorial.chemicalBath, p.editorial.chemicalBath.scaled(effectScale)),
                         emulsionTraces = keepOrPreset("emulsionTraces", cur.emulsionTraces, (p.emulsionTraces * effectScale).coerceIn(0.0f, 1.00f)),
                         ortonSpillIntensity = keepOrPreset("ortonSpillIntensity", cur.ortonSpillIntensity, (p.ortonSpillIntensity * effectScale).coerceIn(0.0f, 1.00f)),
                         ortonSpillTone = keepOrPreset("ortonSpillTone", cur.ortonSpillTone, p.ortonSpillTone),
@@ -4739,6 +4776,10 @@ class FortnoxViewModel : ViewModel() {
                         spectralFringeSpread = if ("spectralFringeSpread" in overridden) cur.spectralFringeSpread else p.spectralFringeSpread,
                         vaselineVeil = if ("vaselineVeil" in overridden) cur.vaselineVeil else (p.vaselineVeil * effectScale).coerceIn(0.0f, 1.00f),
                         grainChroma = if ("grainChroma" in overridden) cur.grainChroma else (p.grainChroma * effectScale).coerceIn(0.0f, 1.00f),
+                        bandA = if ("bandA" in overridden) cur.editorial.bandA else p.editorial.bandA.scaled(effectScale),
+                        bandB = if ("bandB" in overridden) cur.editorial.bandB else p.editorial.bandB.scaled(effectScale),
+                        fluorescence = if ("fluorescence" in overridden) cur.editorial.fluorescence else p.editorial.fluorescence.scaled(effectScale),
+                        chemicalBath = if ("chemicalBath" in overridden) cur.editorial.chemicalBath else p.editorial.chemicalBath.scaled(effectScale),
                         emulsionTraces = if ("emulsionTraces" in overridden) cur.emulsionTraces else (p.emulsionTraces * effectScale).coerceIn(0.0f, 1.00f),
                         ortonSpillIntensity = if ("ortonSpillIntensity" in overridden) cur.ortonSpillIntensity else (p.ortonSpillIntensity * effectScale).coerceIn(0.0f, 1.00f),
                         ortonSpillTone = if ("ortonSpillTone" in overridden) cur.ortonSpillTone else p.ortonSpillTone,
@@ -5063,6 +5104,10 @@ class FortnoxViewModel : ViewModel() {
         )
     }
 
+    fun cancelSpotlightPlacement() {
+        _uiState.update { if (it.isSpotlightPlacementActive) it.copy(isSpotlightPlacementActive = false) else it }
+    }
+
     fun toggleSpotlightPlacement() {
         val state = _uiState.value
         if (state.bitmap == null) {
@@ -5186,7 +5231,6 @@ class FortnoxViewModel : ViewModel() {
             postTransientBanner("Сначала откройте фото", 1600L)
             return
         }
-        recordUndoSnapshot()
 
         val sampleSize = 64
         val scaled = if (bmp.width == sampleSize && bmp.height == sampleSize) {
@@ -5203,40 +5247,38 @@ class FortnoxViewModel : ViewModel() {
         }
 
         var lumaSum = 0.0
-        var shadowCount = 0
-        var highlightCount = 0
+        var shadowCount = 0.0
+        var highlightCount = 0.0
+        var coverage = 0.0
         for (pixel in pixels) {
+            val alpha = (pixel ushr 24) / 255.0
+            if (alpha == 0.0) continue
+            coverage += alpha
             val r = ((pixel shr 16) and 0xFF) / 255f
             val g = ((pixel shr 8) and 0xFF) / 255f
             val b = (pixel and 0xFF) / 255f
             val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
-            lumaSum += luma
-            if (luma < 0.25f) shadowCount++
-            if (luma > 0.75f) highlightCount++
+            lumaSum += luma * alpha
+            if (luma < 0.25f) shadowCount += alpha
+            if (luma > 0.75f) highlightCount += alpha
         }
 
-        val meanLuma = (lumaSum / totalPixels).toFloat().coerceIn(0f, 1f)
-        val shadowWeight = shadowCount.toFloat() / totalPixels.toFloat()
-        val highlightWeight = highlightCount.toFloat() / totalPixels.toFloat()
+        if (coverage == 0.0) return
+        val meanLuma = (lumaSum / coverage).toFloat().coerceIn(0f, 1f)
+        val shadowWeight = shadowCount.toFloat() / coverage.toFloat()
+        val highlightWeight = highlightCount.toFloat() / coverage.toFloat()
 
         val targetExposure = ((0.48f - meanLuma) * 0.55f).coerceIn(-0.30f, 0.30f)
         val autoShadows = if (shadowWeight > 0.35f) 0.14f else 0.08f
         val autoHighlights = if (highlightWeight > 0.25f) -0.12f else -0.04f
 
-        _uiState.update { state ->
-            state.copy(
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = redoStack.isNotEmpty(),
-                params = state.params.copy(
-                    exposure = targetExposure,
-                    brightness = 0.02f,
-                    contrast = 0.10f,
-                    clarity = 0.05f,
-                    highlights = autoHighlights,
-                    shadows = autoShadows
-                )
-            )
-        }
+        val current = _uiState.value.params
+        val balanced = current.copy(
+            exposure = targetExposure, brightness = 0.02f, contrast = 0.10f, clarity = 0.05f,
+            highlights = autoHighlights, shadows = autoShadows
+        )
+        if (balanced == current) return
+        updateOpticalParams { balanced }
         postTransientBanner("Свет настроен", 1600L)
     }
 
@@ -5298,7 +5340,6 @@ class FortnoxViewModel : ViewModel() {
             copy(
                 filmChemistry = 0.0f,
                 channelShiftIntensity = 0.0f,
-                spectralProfile = 0,
                 devContrastBoost = 0.0f,
                 devColorSeparation = 0.0f,
                 warmthShift = 0.0f,
@@ -5774,6 +5815,23 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
+    internal fun updateBand(slot: BandSlot, control: String, change: (SpectralBand) -> SpectralBand) {
+        updateOpticalParams("${slot.key}.$control", slot.key) {
+            val band = change(slot.current(editorial))
+            copy(editorial = when (slot) {
+                BandSlot.A -> editorial.copy(bandA = band)
+                BandSlot.B -> editorial.copy(bandB = band)
+                BandSlot.UV -> editorial.copy(fluorescence = band)
+            })
+        }
+    }
+
+    internal fun updateBath(control: String, change: (ChemicalBath) -> ChemicalBath) {
+        updateOpticalParams("chemicalBath.$control", "chemicalBath") {
+            copy(editorial = editorial.copy(chemicalBath = change(editorial.chemicalBath)))
+        }
+    }
+
     fun updateEmulsionTraces(value: Float) {
         updateOpticalParams("emulsionTraces", "emulsionTraces") {
             copy(editorial = editorial.copy(emulsionTraces = value.coerceIn(0f, 1f)), bypassGrain = false)
@@ -5971,10 +6029,10 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun updateAnalogPrintIntensity(value: Float) {
+    fun updateAnalogPrintIntensity(value: Float, mode: VintageOpticMode = _uiState.value.selectedLabPrintMode) {
         val v = value.coerceIn(0.0f, 1.0f)
         val state = _uiState.value
-        val targetStyle = when (state.selectedLabPrintMode) {
+        val targetStyle = when (mode) {
             VintageOpticMode.ZINE_COPY -> AnalogPrintStyle.ZINE_COPY
             VintageOpticMode.OFFSET_SCREEN -> AnalogPrintStyle.HALFTONE
             else -> state.params.activeAnalogPrintStyle ?: state.selectedAnalogPrintStyle
@@ -5989,10 +6047,10 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun updatePrintScale(value: Float) {
+    fun updatePrintScale(value: Float, mode: VintageOpticMode = _uiState.value.selectedLabPrintMode) {
         val v = value.coerceIn(0.0f, 1.0f)
         val state = _uiState.value
-        val focusedStyle = when (state.selectedLabPrintMode) {
+        val focusedStyle = when (mode) {
             VintageOpticMode.ZINE_COPY -> AnalogPrintStyle.ZINE_COPY
             VintageOpticMode.OFFSET_SCREEN -> AnalogPrintStyle.HALFTONE
             else -> state.selectedAnalogPrintStyle
@@ -6017,10 +6075,10 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun updatePrintShiftContrast(value: Float) {
+    fun updatePrintShiftContrast(value: Float, mode: VintageOpticMode = _uiState.value.selectedLabPrintMode) {
         val v = value.coerceIn(0.0f, 1.0f)
         val state = _uiState.value
-        val focusedStyle = when (state.selectedLabPrintMode) {
+        val focusedStyle = when (mode) {
             VintageOpticMode.ZINE_COPY -> AnalogPrintStyle.ZINE_COPY
             VintageOpticMode.OFFSET_SCREEN -> AnalogPrintStyle.HALFTONE
             else -> state.selectedAnalogPrintStyle
@@ -6043,6 +6101,55 @@ class FortnoxViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    fun selectPrintInks(palette: RisographPalette) = updateOpticalParams(null, "risographPalette") {
+        copy(risographPalette = palette)
+    }
+
+    fun selectContactTone(tone: LithoToneMode) = updateOpticalParams(null, "lithoToneMode") {
+        copy(lithoToneMode = tone)
+    }
+
+    // These two controls are shared by the physical print passes. Do not activate an offset screen.
+    fun updatePaperScale(value: Float) = updateOpticalParams("printScale", "printScale") {
+        copy(printScale = value.coerceIn(0f, 1f))
+    }
+
+    fun updatePaperContrast(value: Float) = updateOpticalParams("printShiftContrast", "printShiftContrast") {
+        copy(printShiftContrast = value.coerceIn(0f, 1f))
+    }
+
+    fun updateBleachBypass(value: Float) = updateOpticalParams("bleachBypass", "bleachBypass") {
+        copy(bleachBypass = value.coerceIn(0f, 1f))
+    }
+
+    fun updateAutochromeStarch(value: Float) = updateOpticalParams("autochromeStarch", "autochromeStarch") {
+        copy(autochromeStarch = value.coerceIn(0f, 1f))
+    }
+
+    fun updateCollodionPlate(value: Float) = updateOpticalParams("collodionPlate", "collodionPlate") {
+        copy(collodionPlate = value.coerceIn(0f, 1f))
+    }
+
+    fun updateDyeTransfer(value: Float) = updateOpticalParams("dyeTransfer", "dyeTransfer") {
+        copy(dyeTransfer = value.coerceIn(0f, 1f))
+    }
+
+    fun updateStepPrintGhost(value: Float) = updateOpticalParams("stepPrintGhost", "stepPrintGhost") {
+        copy(stepPrintGhost = value.coerceIn(0f, 1f))
+    }
+
+    fun updateVerticalGlassStreak(value: Float) = updateOpticalParams("verticalGlassStreak", "verticalGlassStreak") {
+        copy(verticalGlassStreak = value.coerceIn(0f, 1f))
+    }
+
+    fun updateCausticGlint(value: Float) = updateOpticalParams("causticGlint", "causticGlint") {
+        copy(causticGlint = value.coerceIn(0f, 1f))
+    }
+
+    fun updateVerticalPrismFlare(value: Float) = updateOpticalParams("verticalPrismFlare", "verticalPrismFlare") {
+        copy(verticalPrismFlare = value.coerceIn(0f, 1f))
     }
 
     fun updateLithoPrint(value: Float) = updateOpticalParams("lithoPrint", "lithoPrint") {
@@ -7972,6 +8079,7 @@ class FortnoxViewModel : ViewModel() {
                     "dreamMist", "bloomGlowMode", "gelFloodIntensity", "gelFloodAngle", "gelFloodPalette",
                     "gelFloodSoftness", "gelFloodBalance", "mistScatter", "gelOffset", "ortonSpillIntensity", "ortonSpillTone",
                     "grainAmount", "grainSize", "grainResolution",
+                    "bandA", "bandB", "fluorescence", "chemicalBath",
                     "grainShadows", "grainMidtones", "grainHighlights", "grainRoughness", "grainChroma", "emulsionTraces",
                     "chromaticAberration", "spectralFringeIntensity", "spectralFringeAngle", "spectralFringeSpread",
                     "anamorphicStreak",

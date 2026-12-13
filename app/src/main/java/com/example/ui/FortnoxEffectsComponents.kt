@@ -16,7 +16,7 @@ import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.FileCopy
@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
+import com.example.BandSlot
 import com.example.FortnoxParams
 import com.example.LensOpticsGroup
 import com.example.VintageOpticMode
@@ -114,12 +115,19 @@ private val effectCatalog = buildList {
     val (corona, media) = VintageOpticMode.unifiedPrintModes
         .map { EffectEntry(EffectToolItem.LAB_PRINT, it) }
         .partition { it.mode == VintageOpticMode.EDGE_CORONA }
+    val plume = EffectEntry(EffectToolItem.LAB_PRINT, VintageOpticMode.PLUME)
     add("Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
-        EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona)
-    add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
+        EffectToolItem.FLUORESCENCE, EffectToolItem.SPECTRAL_MASKS, EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona + plume)
+    add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.CHEMICAL_BATH, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
     add("Оптика" to optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION))
     add("Призмы" to optics(LensOpticsGroup.PRISMS))
-    add("Ретро" to tools(EffectToolItem.VHS_TAPE) + media)
+    val (screens, paper) = media.partition {
+        it.mode != VintageOpticMode.OFFSET_SCREEN && it.mode != VintageOpticMode.ZINE_COPY
+    }
+    add("Ретро" to tools(EffectToolItem.VHS_TAPE) + screens)
+    add("Печать" to paper + VintageOpticMode.labPrintModes
+        .filterNot { it in VintageOpticMode.unifiedPrintModes || it == plume.mode }
+        .map { EffectEntry(EffectToolItem.LAB_PRINT, it) })
 }
 
 @Composable
@@ -140,7 +148,7 @@ private fun CatalogSymbol(entry: EffectEntry, tint: Color) {
         VintageOpticMode.SPECTRAL_PRISM -> Icons.Rounded.FilterVintage
         VintageOpticMode.DREAMCORE_PRISM -> Icons.Rounded.AutoAwesome
         VintageOpticMode.RADIAL_ZOOM -> Icons.Rounded.ZoomIn
-        VintageOpticMode.SHUTTER_TRAIL -> Icons.Rounded.TrendingUp
+        VintageOpticMode.SHUTTER_TRAIL -> Icons.AutoMirrored.Rounded.TrendingUp
         VintageOpticMode.ICM_SHUTTER -> Icons.Rounded.Waves
         VintageOpticMode.OFFSET_SCREEN -> Icons.Rounded.ViewModule
         VintageOpticMode.ZINE_COPY -> Icons.Rounded.FileCopy
@@ -149,6 +157,18 @@ private fun CatalogSymbol(entry: EffectEntry, tint: Color) {
         VintageOpticMode.RETRO_PIXEL -> Icons.Rounded.Apps
         VintageOpticMode.CRT_MONITOR -> Icons.Rounded.Tv
         VintageOpticMode.Y2K_LCD -> Icons.Rounded.Grid4x4
+        VintageOpticMode.RISOGRAPH -> Icons.Rounded.ContentCopy
+        VintageOpticMode.STEP_GHOST -> Icons.Rounded.ContentCopy
+        VintageOpticMode.GLASS_STREAK -> Icons.Rounded.VerticalSplit
+        VintageOpticMode.CAUSTIC -> Icons.Rounded.Waves
+        VintageOpticMode.PLUME -> Icons.Rounded.Flare
+        VintageOpticMode.CONTACT_PRINT -> Icons.Rounded.FilterBAndW
+        VintageOpticMode.BLEACH_BYPASS -> Icons.Rounded.Tonality
+        VintageOpticMode.SABATTIER -> Icons.Rounded.Gradient
+        VintageOpticMode.PLATINUM -> Icons.Rounded.FilterVintage
+        VintageOpticMode.AUTOCHROME -> Icons.Rounded.BlurOn
+        VintageOpticMode.COLLODION -> Icons.Rounded.CameraAlt
+        VintageOpticMode.DYE_TRANSFER -> Icons.Rounded.VerticalSplit
         else -> null
     }
     if (icon == null) EffectSymbol(entry.tool, tint)
@@ -171,6 +191,7 @@ internal fun EffectsStudioSection(
             modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
+            DisabledEffectControl(selected.tool, uiState.params, viewModel)
             if (selected.mode != null) {
                 VintageOpticModeSlider(selected.mode, uiState.params, viewModel, hostView)
             } else {
@@ -231,10 +252,26 @@ internal fun EffectsStudioSection(
                         Text(entry.mode?.shortHint ?: entry.tool.shortHint,
                             style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
+                    if (active) {
+                        val amount = entry.mode?.let { uiState.params.vintageOpticBadgeText(it) }
+                            ?: uiState.params.effectBadgeText(entry.tool)
+                        Text(amount, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                    }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = TextMuted)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DisabledEffectControl(tool: EffectToolItem, params: FortnoxParams, viewModel: FortnoxViewModel) {
+    if (params.isEffectEnabled(tool)) return
+    HorizontalGlassStrip {
+        LiquidGlassChip(
+            label = "Включить: ${tool.label}",
+            onClick = { viewModel.toggleAppliedEffect(tool) }
+        )
     }
 }
 
@@ -287,6 +324,12 @@ private fun EffectInspectorSection(
             EffectToolItem.PORCELAIN_GLOSS -> PorcelainGlossEffectInspector(params, viewModel, hostView, uiState.activePresetId)
             EffectToolItem.STARBURST -> StarburstEffectInspector(params, viewModel, hostView, uiState.activePresetId)
             EffectToolItem.LIGHT_LEAK -> LightLeakEffectInspector(params, viewModel, hostView)
+            EffectToolItem.SPECTRAL_MASKS -> {
+                BandInspector(BandSlot.A, params.editorial, viewModel, hostView)
+                BandInspector(BandSlot.B, params.editorial, viewModel, hostView)
+            }
+            EffectToolItem.FLUORESCENCE -> BandInspector(BandSlot.UV, params.editorial, viewModel, hostView)
+            EffectToolItem.CHEMICAL_BATH -> ChemicalInspector(params.editorial.chemicalBath, viewModel, hostView)
             EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
             EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView)
             EffectToolItem.VIGNETTE -> VignetteEffectInspector(params, viewModel, hostView)
@@ -328,6 +371,9 @@ internal fun EffectSymbol(tool: EffectToolItem, tint: Color = TextPrimary) {
             val icon = when (tool) {
                 EffectToolItem.GLASS -> Icons.Rounded.WaterDrop
                 EffectToolItem.PORCELAIN_GLOSS -> Icons.Rounded.Lens
+                EffectToolItem.SPECTRAL_MASKS -> Icons.Rounded.Gradient
+                EffectToolItem.FLUORESCENCE -> Icons.Rounded.Flare
+                EffectToolItem.CHEMICAL_BATH -> Icons.Rounded.BlurOn
                 EffectToolItem.GRAIN -> Icons.Rounded.Grain
                 EffectToolItem.LAB_PRINT -> Icons.Rounded.Print
                 EffectToolItem.LIGHT_LEAK -> Icons.Rounded.WbSunny
@@ -414,14 +460,19 @@ internal fun AppliedEditsPanel(
     val params = uiState.params
     val listState = rememberLazyListState()
     if (selectedEffect != null) {
+        // Keep tools in place when their intensity crosses zero during a drag.
+        val initialParams = remember(selectedEffect) { params }
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.GroupGap)
         ) {
+            if (!params.isEffectEnabled(selectedEffect)) {
+                item("enable") { DisabledEffectControl(selectedEffect, params, viewModel) }
+            }
             when (selectedEffect) {
-                EffectToolItem.VINTAGE_OPTICS -> vintageOpticsItems(uiState, viewModel, hostView)
-                EffectToolItem.LAB_PRINT -> labPrintItems(uiState, viewModel, hostView)
+                EffectToolItem.VINTAGE_OPTICS -> vintageOpticsItems(uiState, viewModel, hostView, initialParams)
+                EffectToolItem.LAB_PRINT -> labPrintItems(uiState, viewModel, hostView, initialParams)
                 else -> item(selectedEffect.name) {
                     EffectInspectorSection(selectedEffect, uiState, viewModel, hostView)
                 }
