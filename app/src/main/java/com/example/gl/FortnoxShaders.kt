@@ -1825,6 +1825,105 @@ object FortnoxShaders {
         }
     """
 
+    private const val COMPOSITE_GRAIN_FRAG_PART_FABLES = """
+        // Separate cool reflections, foliage and warm light by source chroma. Use a
+        // continuous exposure coordinate so neighbouring leaves can print different inks.
+        vec3 fableDyes(vec3 c, int profile) {
+            float y = dot(c,vec3(.2126,.7152,.0722));
+            float peak = max(c.r,max(c.g,c.b));
+            float chroma = peak-min(c.r,min(c.g,c.b));
+            float t = mix(y,peak,.28);
+            float blue = smoothstep(.01,.18,c.b-c.r)*smoothstep(-.13,.04,c.b-c.g);
+            float vivid = smoothstep(.13,.47,chroma);
+            float leaf = smoothstep(.012,.16,c.g-c.b)*smoothstep(-.125,.045,c.g-c.r);
+            float gold = smoothstep(.018,.24,min(c.r,c.g)-c.b)*smoothstep(-.16,.05,c.r-c.g);
+            float red = smoothstep(.045,.34,c.r-max(c.g,c.b));
+            float ruby = red*smoothstep(.16,.47,c.r-c.g);
+            float warm = smoothstep(.01,.21,c.r-c.b)*smoothstep(-.09,.08,c.r-c.g);
+            float white = smoothstep(.81,1.,y)*(1.-smoothstep(.025,.21,chroma));
+            float toe = smoothstep(.0,.16,peak);
+            vec3 dye;
+            if (profile == 178) {
+                // Peach fog above cold charcoal. Keep a little moss in the lawn.
+                dye = printRamp(y,vec3(0.),vec3(.40,.35,.36),vec3(1.08,.80,.69));
+                dye = mix(dye,vec3(.51,.69,.37)*t,leaf);
+                vec3 fog = printRamp(t,vec3(0.),vec3(.86,.50,.39),vec3(1.10,.88,.76));
+                dye = mix(dye,fog,max(blue,warm*.67)*smoothstep(.08,.46,t));
+                dye = mix(dye,vec3(1.52,.43,.18)*t,ruby*.81);
+                dye += vec3(.0,.018,.042)*toe*(1.-smoothstep(.10,.42,y));
+            } else if (profile == 179) {
+                // Split the canopy at the yellow-green boundary as well as by exposure.
+                dye = printRamp(y,vec3(0.),vec3(.72,.56,.77),vec3(1.08,.96,.85));
+                float sun = smoothstep(.18,.69,t+.44*(c.r-c.g));
+                vec3 shade = vec3(.22,.56,1.46)*t;
+                vec3 petals = mix(vec3(1.22,.78,1.04),vec3(1.39,1.04,.64),gold);
+                dye = mix(dye,mix(shade,petals*sqrt(t),sun),max(leaf,gold));
+                dye = mix(dye,vec3(.69,1.03,1.39)*t,blue);
+                dye = mix(dye,vec3(1.23,.81,.92)*sqrt(t),warm*(1.-gold)*.76);
+                dye += vec3(.04,.065,.14)*toe*(1.-smoothstep(.13,.60,t));
+            } else if (profile == 180) {
+                // Rose glass, petrol palms and gilded metal.
+                dye = printRamp(y,vec3(0.),vec3(.76,.32,.59),vec3(1.06,.76,.81));
+                dye = mix(dye,vec3(.75,.35,.93)*t,blue);
+                vec3 palm = mix(vec3(.03,.56,.36),vec3(.00,1.06,1.28),smoothstep(.10,.55,t));
+                dye = mix(dye,palm*t,leaf);
+                dye = mix(dye,vec3(1.47,.83,.09)*t,max(gold,warm*.78)*(.20+.80*vivid));
+                dye = mix(dye,vec3(1.48,.14,.55)*t,ruby);
+            } else if (profile == 181) {
+                // Let blue sky and bright haze burn orange while retaining olive siding.
+                dye = printRamp(y,vec3(0.),vec3(.48,.31,.10),vec3(1.17,.58,.07));
+                dye = mix(dye,vec3(.61,.57,.13)*t,leaf);
+                dye = mix(dye,vec3(1.25,.25,.035)*t,warm);
+                vec3 fire = printRamp(t,vec3(0.),vec3(1.02,.31,.005),vec3(1.23,.75,.075));
+                dye = mix(dye,fire,max(blue,smoothstep(.50,.85,y))*(1.-leaf*.66));
+                dye = mix(dye,vec3(1.39,.065,.015)*t,red);
+            } else if (profile == 182) {
+                // Cool slate below the garnet midtones, crimson clouds and fuchsia lights.
+                dye = printRamp(y,vec3(0.),vec3(.69,.29,.42),vec3(1.04,.74,.76));
+                float slate = 1.-smoothstep(.15,.45,t);
+                dye = mix(dye,vec3(.64,.77,.86)*t,max(slate,leaf*.88));
+                vec3 wine = printRamp(t,vec3(0.),vec3(.49,.075,.18),vec3(1.03,.69,.46));
+                dye = mix(dye,wine,blue*(1.-slate));
+                dye = mix(dye,vec3(1.04,.67,.48)*t,warm*(1.-vivid)*.71);
+                dye = mix(dye,vec3(1.41,.045,.50)*t,max(ruby,warm*vivid*.60));
+            } else if (profile == 183) {
+                // Silver crests over deep blue water; muted peach remains in warm objects.
+                dye = printRamp(y,vec3(0.),vec3(.22,.61,.63),vec3(.97,1.06,1.08));
+                dye = mix(dye,vec3(.11,.42,.94)*t,blue);
+                dye = mix(dye,vec3(.23,1.18,.81)*t,leaf);
+                dye = mix(dye,vec3(1.15,.89,.80)*t,warm);
+                dye = mix(dye,vec3(.92,1.,1.05)*y,smoothstep(.55,.93,y));
+            } else if (profile == 184) {
+                // A silver print with a narrow red pass. Lift foliage, not every neutral.
+                dye = printRamp(y,vec3(0.),vec3(.46,.53,.60),vec3(1.,1.,1.06));
+                dye = mix(dye,vec3(.36,.63,.83)*t,blue);
+                dye = mix(dye,vec3(.99,1.08,1.12)*sqrt(t),leaf);
+                dye = mix(dye,vec3(1.66,.035,.11)*t,ruby);
+            } else if (profile == 185) {
+                dye = printRamp(y,vec3(0.),vec3(.59,.34,.79),vec3(.88,1.03,.94));
+                vec3 aurora = printRamp(t,vec3(0.),vec3(.075,.82,.57),vec3(.87,1.14,.71));
+                dye = mix(dye,aurora,blue);
+                dye = mix(dye,vec3(.57,.26,.92)*t,leaf);
+                dye = mix(dye,vec3(1.30,.38,.75)*t,warm*(.33+.67*vivid));
+            } else if (profile == 186) {
+                dye = printRamp(y,vec3(0.),vec3(.33,.19,.61),vec3(1.14,.87,.49));
+                dye = mix(dye,vec3(.19,.33,.87)*t,blue);
+                dye = mix(dye,vec3(.15,.56,.48)*t,leaf);
+                float lantern = max(gold,warm)*smoothstep(.14,.67,peak)*(.55+.45*vivid);
+                dye = mix(dye,vec3(1.54,.97,.13)*t,lantern);
+            } else {
+                // Broad coral and ink regions retain fine variations from the original.
+                dye = printRamp(y,vec3(0.),vec3(.97,.41,.33),vec3(1.07,.98,.78));
+                vec3 ink = printRamp(t,vec3(0.),vec3(.08,.28,.72),vec3(.46,.81,1.02));
+                dye = mix(dye,ink,max(leaf,blue));
+                dye = mix(dye,vec3(1.45,.24,.17)*t,red);
+                dye = mix(dye,vec3(1.11,1.01,.80)*y,smoothstep(.56,.96,y));
+            }
+            return mix(c,applySoftGamutProtection(dye),.88*(1.-white));
+        }
+
+    """
+
     private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
         void main() {
             vec2 frameUv = (uApplyCropViewport == 1)
@@ -3815,7 +3914,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 173 && uSpectralProfile <= 177) {
+            if (uSpectralProfile >= 178 && uSpectralProfile <= 187) {
+                graded = fableDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 173 && uSpectralProfile <= 177) {
                 graded = districtDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 156 && uSpectralProfile <= 172) {
                 graded = cityDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
@@ -8871,6 +8972,7 @@ object FortnoxShaders {
         COMPOSITE_GRAIN_FRAG_PART_1A,
         COMPOSITE_GRAIN_FRAG_PART_PRINT_DYES,
         COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE,
+        COMPOSITE_GRAIN_FRAG_PART_FABLES,
         COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,

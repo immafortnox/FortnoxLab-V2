@@ -1873,6 +1873,8 @@ enum class SpectrumSubTag(val label: String) {
             "facade_marigold",
             "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
             "district_courtyard", "district_towers",
+            "fable_attic", "fable_birch", "fable_hothouse", "fable_cinder", "fable_curtain",
+            "fable_tide", "fable_rowan", "fable_aurora", "fable_lantern", "fable_kite",
             "dreamcore_ghost_veil", "dreamcore_liminal_portal", "dreamcore_domestic_prism",
             "dreamcore_retro_radar", "dreamcore_surreal_jungle",
             "dreamy_pastel_mirage",
