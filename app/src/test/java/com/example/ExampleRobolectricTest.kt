@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 196
+    private val catalogSize = 201
 
     private data class ReferencePreset(
         val profile: Int,
@@ -7514,10 +7514,27 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun districtColorsAreSearchableAndSurviveLutExport() {
+        checkSpectralSeries("Кварталы", 5)
+        val vm = FortnoxViewModel()
+        vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+        for (preset in buildDistrictPresets()) {
+            vm.applyFilterOrPreset(preset)
+            val color = vm.uiState.value.params
+            val lut = com.example.gl.Lut3dEngine.stripSpatialParamsForLutBake(color)
+            assertEquals(preset.params.spectralProfile, lut.spectralProfile)
+            assertFalse(lut.bypassFilmProfile)
+            assertEquals(0f, color.bloomIntensity, 0f)
+            assertEquals(0f, color.halationIntensity, 0f)
+            assertEquals(0f, color.editorial.fluorescence.amount, 0f)
+        }
+    }
+
+    @Test
     fun cityColorsSurviveDirectSelectionAndModeChanges() {
         val vm = FortnoxViewModel()
-        val series = buildFacadePresets() + buildAfterglowPresets()
-        assertEquals((156..172).toSet(), series.map { it.params.spectralProfile }.toSet())
+        val series = buildFacadePresets() + buildAfterglowPresets() + buildDistrictPresets()
+        assertEquals((156..177).toSet(), series.map { it.params.spectralProfile }.toSet())
         vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
         for (preset in series) {
             vm.applyFilterOrPreset(preset)

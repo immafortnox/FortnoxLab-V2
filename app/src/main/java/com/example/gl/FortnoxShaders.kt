@@ -1264,6 +1264,69 @@ object FortnoxShaders {
             return mix(c,applySoftGamutProtection(dye),.86*(1.0-paper));
         }
 
+        // Use colour and density to separate reflected light from saturated paint.
+        // No spatial coordinates: the same response also works on the LUT lattice.
+        vec3 districtDyes(vec3 c, int profile) {
+            float y = dot(c, vec3(.2126,.7152,.0722));
+            float peak = max(c.r,max(c.g,c.b));
+            float chroma = peak-min(c.r,min(c.g,c.b));
+            float t = mix(y,peak,.32);
+            float cold = smoothstep(.008,.17,c.b-c.r)*smoothstep(-.10,.04,c.b-c.g);
+            float green = smoothstep(.01,.16,c.g-c.b)*smoothstep(-.09,.04,c.g-c.r);
+            float warm = smoothstep(.015,.19,c.r-c.b)*smoothstep(-.09,.05,c.r-c.g);
+            float red = smoothstep(.055,.38,c.r-max(c.g,c.b));
+            float aqua = smoothstep(.03,.24,min(c.g,c.b)-c.r)
+                         * smoothstep(-.20,-.025,c.g-c.b);
+            float white = smoothstep(.79,1.,y)*(1.-smoothstep(.05,.24,chroma));
+            vec3 dye;
+            if (profile == 173) {
+                // Burgundy shadows split into petrol blue, ruby and yellow-green window light.
+                dye = printRamp(y,vec3(0.),vec3(.46,.36,.47),vec3(.81,1.04,1.06));
+                vec3 petrol = printRamp(t,vec3(0.),vec3(.005,.25,.33),vec3(.56,1.,1.12));
+                dye = mix(dye,petrol,cold);
+                dye = mix(dye,vec3(.09,1.14,.98)*t,aqua);
+                dye = mix(dye,vec3(.87,1.05,.31)*t,green);
+                vec3 lamp = mix(vec3(1.30,.89,.23),vec3(1.52,.035,.18),red);
+                dye = mix(dye,t*lamp,warm*(.45+.55*smoothstep(.19,.51,chroma)));
+                dye += vec3(.085,.0,.015)*smoothstep(.0,.12,y)*(1.-smoothstep(.13,.38,y));
+            } else if (profile == 174) {
+                // Pastel paper between dense primary inks. Pale blues turn lilac before white.
+                dye = printRamp(y,vec3(0.),vec3(.66,.51,.76),vec3(.83,.91,1.06));
+                vec3 pool = mix(vec3(.07,.54,1.23),vec3(.06,.84,1.12),smoothstep(.20,.74,t))*t;
+                dye = mix(dye,pool,cold*mix(.34,1.,smoothstep(.14,.39,chroma)));
+                dye = mix(dye,vec3(.015,1.04,.74)*t,green);
+                dye = mix(dye,vec3(1.55,.38,.25)*t,warm*smoothstep(.13,.46,chroma));
+            } else if (profile == 175) {
+                // Dense blue goes violet. Thin washes and cyan lamps stay cool and luminous.
+                dye = printRamp(y,vec3(0.),vec3(.42,.39,.49),vec3(.82,.94,1.08));
+                vec3 dusk = mix(vec3(.58,.22,.92),vec3(.32,.69,1.35),smoothstep(.54,.88,t));
+                dye = mix(dye,dusk*t,cold);
+                dye = mix(dye,vec3(.23,1.18,.91)*t,max(aqua,green*smoothstep(.22,.73,t)));
+                vec3 brick = mix(vec3(.85,.55,.42),vec3(1.23,.96,.58),smoothstep(.33,.77,t));
+                dye = mix(dye,brick*t,warm*.78);
+                dye = mix(dye,vec3(1.25,.11,.21)*t,red*red*.82);
+                dye += vec3(.03,.012,.0)*(1.-smoothstep(.12,.36,y))*smoothstep(.0,.08,y);
+            } else if (profile == 176) {
+                // Bronze toe, cobalt concrete, then two separate responses for amber and red.
+                vec3 bronze = vec3(1.19,.55,.24)*y;
+                vec3 cobalt = printRamp(y,vec3(0.),vec3(.29,.43,.84),vec3(.93,.94,1.));
+                dye = mix(bronze,cobalt,smoothstep(.10,.45,y));
+                dye = mix(dye,vec3(.36,.72,1.24)*t,cold);
+                dye = mix(dye,vec3(.67,.42,.19)*t,green);
+                vec3 fire = mix(vec3(1.46,.94,.10),vec3(1.64,.075,.018),smoothstep(.15,.53,c.r-c.g));
+                dye = mix(dye,fire*t,max(warm,red));
+            } else {
+                // Lavender towers, cyan sky and yellow sunlit tips above dark evergreen foliage.
+                dye = printRamp(y,vec3(0.),vec3(.61,.48,.93),vec3(1.04,.88,1.08));
+                vec3 sky = mix(vec3(.45,.38,1.45),vec3(.18,.94,1.34),smoothstep(.43,.91,t));
+                dye = mix(dye,sky*t,cold);
+                float tips = smoothstep(.25,.69,t+.60*(c.r-c.g));
+                dye = mix(dye,t*mix(vec3(.04,.74,.53),vec3(1.34,1.25,.14),tips),green);
+                dye = mix(dye,vec3(1.23,1.08,.33)*t,warm*(1.-red)*smoothstep(.12,.39,chroma));
+            }
+            return mix(c,applySoftGamutProtection(dye),.84*(1.-white));
+        }
+
         // Separate dyes by input chroma and exposure. Neutral highlights return to paper white.
         vec3 nightDyes(vec3 c, int profile) {
             float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -3752,7 +3815,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 156 && uSpectralProfile <= 172) {
+            if (uSpectralProfile >= 173 && uSpectralProfile <= 177) {
+                graded = districtDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 156 && uSpectralProfile <= 172) {
                 graded = cityDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 125 && uSpectralProfile <= 155) {
                 graded = nightDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);

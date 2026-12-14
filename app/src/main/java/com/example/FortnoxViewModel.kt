@@ -1859,7 +1859,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val Y2K_IDS = setOf(
             "facade_atrium",
-            "afterglow_disc", "afterglow_flash",
+            "afterglow_disc", "afterglow_flash", "district_pool",
             "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
             "y2k_neon_editorial", "y2k_holo_cd_2001",
             "cyber_sakura_800", "tangerine_cyan_gel",
@@ -1872,6 +1872,7 @@ enum class SpectrumSubTag(val label: String) {
         private val DREAMCORE_IDS = setOf(
             "facade_marigold",
             "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
+            "district_courtyard", "district_towers",
             "dreamcore_ghost_veil", "dreamcore_liminal_portal", "dreamcore_domestic_prism",
             "dreamcore_retro_radar", "dreamcore_surreal_jungle",
             "dreamy_pastel_mirage",
@@ -1885,7 +1886,7 @@ enum class SpectrumSubTag(val label: String) {
         )
         private val OPTICS_IDS = setOf(
             "facade_arcade",
-            "afterglow_laser",
+            "afterglow_laser", "district_snow", "district_octane",
             "frosted_amber_glass",
             "helios_dream_swirl",
             "amber_prism_editorial", "emerald_prism_edge", "chartreuse_fractal_echo",
