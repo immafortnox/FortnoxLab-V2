@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 187
+    private val catalogSize = 195
 
     private data class ReferencePreset(
         val profile: Int,
@@ -7533,10 +7533,25 @@ class ExampleRobolectricTest {
 
     @Test
     fun fableColorsKeepTheirProfileWhenEffectsAreToggled() {
-        checkSpectralSeries("Сказки", 3)
+        checkDreamcoreProfiles("Сказки", setOf(178, 181, 187))
+    }
+
+    @Test
+    fun lookingGlassColorsKeepTheirProfileWhenEffectsAreToggled() {
+        checkDreamcoreProfiles("Зазеркалье", (188..195).toSet())
+        val catalog = FortnoxPresetCatalog.presets
+        for (preset in buildLookingGlassPresets()) {
+            assertEquals(1, catalog.count { it.id == preset.id })
+            assertEquals(1, catalog.count { it.stockCode == preset.stockCode })
+            assertEquals(1, catalog.count { it.params.spectralProfile == preset.params.spectralProfile })
+        }
+    }
+
+    private fun checkDreamcoreProfiles(title: String, profiles: Set<Int>) {
+        checkSpectralSeries(title, profiles.size)
         val vm = FortnoxViewModel()
-        val series = vm.presets.filter { it.subtitle == "Сказки" }
-        assertEquals(3, series.map { it.params.spectralProfile }.distinct().size)
+        val series = vm.presets.filter { it.subtitle == title }
+        assertEquals(profiles, series.map { it.params.spectralProfile }.toSet())
         vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
         for (preset in series) {
             vm.applyFilterOrPreset(preset)
@@ -7549,13 +7564,22 @@ class ExampleRobolectricTest {
             vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
             val full = vm.uiState.value.params
             assertEquals(color.spectralProfile, full.spectralProfile)
+            val fullLut = com.example.gl.Lut3dEngine.stripSpatialParamsForLutBake(full)
+            assertEquals(lut.spectralProfile, fullLut.spectralProfile)
+            assertEquals(lut.filmRollOff, fullLut.filmRollOff, 1e-5f)
+            assertEquals(lut.contrast, fullLut.contrast, 1e-5f)
+            assertEquals(lut.shadows, fullLut.shadows, 1e-5f)
+            assertEquals(lut.highlights, fullLut.highlights, 1e-5f)
+            assertEquals(preset.params.vignette, full.vignette, 1e-5f)
+            assertTrue(full.grainAmount + full.bloomIntensity + full.halationIntensity > 0f)
             assertEquals(preset.params.bloomIntensity, full.bloomIntensity, 1e-5f)
             assertEquals(preset.params.grainAmount, full.grainAmount, 1e-5f)
             assertEquals(preset.params.halationIntensity, full.halationIntensity, 1e-5f)
             vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
             val restored = vm.uiState.value.params
             assertEquals(color.spectralProfile, restored.spectralProfile)
-            for (p in listOf(color, restored)) {
+            for (p in listOf(color, restored, fullLut)) {
+                assertEquals(0f, p.vignette, 0f)
                 assertEquals(0f, p.bloomIntensity + p.halationIntensity + p.grainAmount +
                     p.risographPrint + p.starburst + p.dreamMist + p.causticGlint + p.silkNetIntensity, 0f)
             }

@@ -1924,6 +1924,119 @@ object FortnoxShaders {
 
     """
 
+    private const val COMPOSITE_GRAIN_FRAG_PART_LOOKING_GLASS = """
+        // RGB only: the same light in sky, water and glass should print the same way.
+        // Keep the masks broad enough to survive a 33^3 LUT and noisy low-light input.
+        vec3 lookingGlassDyes(vec3 c, int profile) {
+            float y = dot(c, vec3(.2126,.7152,.0722));
+            float peak = max(c.r,max(c.g,c.b));
+            float chroma = peak - min(c.r,min(c.g,c.b));
+            float t = mix(y,peak,.26);
+            // A single opposing axis for the blue/cloud boundary avoids multiplying
+            // two steep masks where highlights are already losing chroma.
+            float cool = c.b - dot(c.rg,vec2(.65,.35));
+            float blue = smoothstep(-.012,.195,cool) * smoothstep(-.16,.025,c.b-c.g);
+            float leaf = smoothstep(.014,.175,c.g-c.b) * smoothstep(-.115,.025,c.g-c.r);
+            float amber = smoothstep(.035,.27,c.r-c.b) * smoothstep(-.08,.12,c.r-c.g);
+            float ember = smoothstep(.32,.68,chroma) * smoothstep(.08,.38,c.r-c.g);
+            float sun = smoothstep(.18,.80,t + .54*(c.r-c.g));
+            float white = smoothstep(.79,1.,y) * (1.-smoothstep(.02,.23,chroma));
+            // Warm mid-chroma colours (including faces) get a continuous return to
+            // the source. Strong reds and sodium lamps can still take the full dye.
+            float portrait = amber * smoothstep(.0,.105,c.g-c.b) * (1.-smoothstep(.38,.62,chroma));
+            vec3 black = vec3(0.);
+            vec3 dye;
+            float amount = .91;
+            if (profile == 188) {
+                // Dark wine -> sour cherry -> apricot in the thin parts of a blue sky.
+                vec3 storm = printRamp(t,black,vec3(.62,.012,.19),vec3(1.19,.13,.06));
+                storm += vec3(.07,.49,.21)*smoothstep(.65,.94,t);
+                dye = printRamp(y,black,vec3(.34,.47,.47),vec3(1.04,.93,.79));
+                dye = mix(dye,mix(vec3(.025,.69,.61),vec3(.45,1.15,.70),sun)*t,leaf);
+                dye = mix(dye,storm,blue);
+                dye = mix(dye,vec3(1.48,.57,.30)*t,amber);
+                dye = mix(dye,vec3(1.64,.045,.19)*t,ember);
+            } else if (profile == 189) {
+                // Cross two reversals: blue density goes through peacock green to
+                // citron, while shadowed foliage prints scarlet and tips go gold.
+                float d = y - .17*chroma;
+                vec3 sky = mix(vec3(.15,.025,.40),vec3(.035,.19,.91),smoothstep(.07,.46,d));
+                sky = mix(sky,vec3(.0,.87,.70),smoothstep(.38,.69,d));
+                sky = mix(sky,vec3(.96,1.01,.22),smoothstep(.64,.89,d));
+                dye = printRamp(y,black,vec3(.47,.31,.60),vec3(.97,.84,1.04));
+                dye = mix(dye,sky*smoothstep(0.,.32,t),blue);
+                vec3 plume = mix(vec3(1.36,.018,.12),vec3(1.22,.84,.025),sun);
+                dye = mix(dye,plume*sqrt(t),leaf);
+                dye = mix(dye,vec3(1.42,.73,.30)*t,amber);
+                dye = mix(dye,vec3(1.66,.08,.54)*t,ember);
+            } else if (profile == 190) {
+                // A gold sky above deep blue stone. Separate olive from emerald
+                // by yellow content, even at the same brightness.
+                dye = printRamp(y,black,vec3(.30,.39,.74),vec3(.94,.89,1.09));
+                float yellow = smoothstep(-.21,.06,c.r-c.g);
+                vec3 enamel = mix(vec3(.055,.81,1.09),vec3(.35,.22,1.42),yellow);
+                dye = mix(dye,enamel*(.48*t+.52*sqrt(t)),leaf);
+                vec3 brass = printRamp(t,black,vec3(.96,.46,.015),vec3(1.12,1.,.20));
+                dye = mix(dye,brass,blue);
+                dye = mix(dye,vec3(1.32,.81,.65)*t,amber);
+                dye = mix(dye,vec3(1.56,.23,.033)*t,ember);
+            } else if (profile == 191) {
+                // Negative density only in cool colours. A bright blue sky darkens
+                // into ink, but clouds and neutral snow still approach paper white.
+                float d = t - .28*chroma;
+                vec3 rim = mix(vec3(.02,.91,1.),vec3(.92,.045,.70),smoothstep(.14,.46,d));
+                rim = mix(rim,vec3(.054,.028,.17),smoothstep(.39,.75,d));
+                dye = printRamp(y,black,vec3(.57,.40,.32),vec3(1.13,.91,.72));
+                // Open the shoulder before the sky meets the cloud highlights.
+                rim = mix(rim,vec3(.84,.59,.78),smoothstep(.70,1.02,t));
+                dye = mix(dye,rim*smoothstep(0.,.37,t),blue);
+                vec3 bone = mix(vec3(.44,.21,.56),vec3(1.16,1.03,.82),sun);
+                dye = mix(dye,bone*sqrt(t),leaf);
+                dye = mix(dye,vec3(1.53,.14,.075)*t,ember);
+            } else if (profile == 192) {
+                // Illuminate chlorophyll from within, preserving deep teal below.
+                dye = printRamp(y,black,vec3(.12,.45,.54),vec3(.72,1.05,.95));
+                vec3 deep = printRamp(t,black,vec3(.025,.12,.34),vec3(.01,.85,.85));
+                dye = mix(dye,deep,blue);
+                vec3 frond = mix(vec3(.61,.02,.47),vec3(1.37,.39,.66),smoothstep(.03,.44,t));
+                frond = mix(frond,vec3(1.16,.90,.63),smoothstep(.53,.91,t));
+                dye = mix(dye,frond*sqrt(t),leaf);
+                dye = mix(dye,vec3(1.35,.76,.53)*t,amber);
+                dye = mix(dye,vec3(1.52,.40,.045)*t,ember);
+            } else if (profile == 193) {
+                // Plum in the toe, sage in chlorophyll and champagne on the shoulder.
+                vec3 silk = printRamp(y,black,vec3(.58,.42,.56),vec3(1.09,.98,.85));
+                silk += vec3(.07,.0,.08)*smoothstep(.0,.19,y)*(1.-smoothstep(.19,.58,y));
+                dye = mix(silk,vec3(.69,.78,1.20)*t,blue);
+                dye = mix(dye,mix(vec3(.31,.83,.76),vec3(.98,1.04,.78),sun)*t,leaf);
+                dye = mix(dye,vec3(1.27,.83,.62)*t,amber);
+                dye = mix(dye,vec3(1.35,.12,.35)*t,ember);
+                amount = .72;
+            } else if (profile == 194) {
+                // Cool polished neutrals. Orange light gets a second, hotter red edge.
+                dye = printRamp(y,black,vec3(.34,.52,.67),vec3(.98,1.02,1.04));
+                vec3 ice = printRamp(t,black,vec3(.11,.34,.81),vec3(.66,1.10,1.18));
+                dye = mix(dye,ice,blue);
+                dye = mix(dye,mix(vec3(.06,.68,.60),vec3(.69,1.10,.62),sun)*t,leaf);
+                vec3 peel = mix(vec3(1.58,.40,.12),vec3(1.29,.94,.46),sun);
+                dye = mix(dye,peel*t,amber);
+                dye = mix(dye,vec3(1.55,.33,.06)*t,ember);
+                amount = .78;
+            } else {
+                // Rose on quiet blues; reserve dark jade and red lacquer for objects.
+                dye = printRamp(y,black,vec3(.60,.44,.36),vec3(1.07,.98,.89));
+                vec3 blush = printRamp(t,black,vec3(.69,.38,.54),vec3(1.16,.82,.77));
+                dye = mix(dye,blush,blue);
+                dye = mix(dye,mix(vec3(.05,.58,.52),vec3(.66,1.03,.79),sun)*t,leaf);
+                dye = mix(dye,vec3(1.34,.73,.69)*t,amber);
+                dye = mix(dye,vec3(1.39,.06,.24)*t,ember);
+                amount = .76;
+            }
+            return mix(c,applySoftGamutProtection(dye),amount*(1.-white)*(1.-.66*portrait));
+        }
+
+    """
+
     private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
         void main() {
             vec2 frameUv = (uApplyCropViewport == 1)
@@ -3914,7 +4027,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 178 && uSpectralProfile <= 187) {
+            if (uSpectralProfile >= 188 && uSpectralProfile <= 195) {
+                graded = lookingGlassDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 178 && uSpectralProfile <= 187) {
                 graded = fableDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 173 && uSpectralProfile <= 177) {
                 graded = districtDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
@@ -8973,6 +9088,7 @@ object FortnoxShaders {
         COMPOSITE_GRAIN_FRAG_PART_PRINT_DYES,
         COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE,
         COMPOSITE_GRAIN_FRAG_PART_FABLES,
+        COMPOSITE_GRAIN_FRAG_PART_LOOKING_GLASS,
         COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,
