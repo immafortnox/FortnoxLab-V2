@@ -1,11 +1,22 @@
 package com.example
 
 object FortnoxPresetCatalog {
-    val presets: List<FilmPreset> = (
+    private val allPresets: List<FilmPreset> = (
         buildPresetsPart1() + buildPresetsPart2() + buildPresetsPart3()
     ).map { calibratePhotochemicalBenchmark(it) } + buildReferencePresets() +
         buildReagentPresets() + buildFacadePresets() + buildAfterglowPresets() +
         buildDistrictPresets() + buildFablePresets()
+
+    private val retiredPresetIds = setOf(
+        "fable_lantern", "fable_aurora", "fable_rowan", "fable_tide",
+        "fable_curtain", "fable_hothouse", "fable_birch", "district_octane",
+        "district_snow", "afterglow_pool", "afterglow_iris", "afterglow_gum",
+        "afterglow_atlas", "afterglow_flash", "facade_oxide", "facade_arcade",
+        "reagent_press", "jellyfish", "rose_chrome", "silver_yucca",
+        "apricot_negative", "fluted_gallery_glass", "shibuya_cyber_rain", "nordic_pine_cabin",
+    )
+
+    val presets: List<FilmPreset> = allPresets.filterNot { it.id in retiredPresetIds }
 
     private fun buildPresetsPart1(): List<FilmPreset> = listOf(
         FilmPreset(

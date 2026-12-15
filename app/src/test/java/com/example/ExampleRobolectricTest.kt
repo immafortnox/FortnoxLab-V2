@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 211
+    private val catalogSize = 187
 
     private data class ReferencePreset(
         val profile: Int,
@@ -7471,7 +7471,7 @@ class ExampleRobolectricTest {
 
     @Test
     fun reagentSeriesScalesAndRestoresSpectralLayers() {
-        checkSpectralSeries("Реактив", 3)
+        checkSpectralSeries("Реактив", 2)
     }
 
     @Test
@@ -7499,24 +7499,24 @@ class ExampleRobolectricTest {
 
     @Test
     fun facadeSeriesScalesAndRestoresSpectralLayers() {
-        checkSpectralSeries("Фасады", 5)
+        checkSpectralSeries("Фасады", 3)
     }
 
     @Test
     fun afterglowSeriesIsDistinctAndScalesSpectralLayers() {
-        val series = buildAfterglowPresets()
+        val series = FortnoxPresetCatalog.presets.filter { it.id.startsWith("afterglow_") }
         val catalog = FortnoxPresetCatalog.presets
         for (preset in series) {
             assertEquals(1, catalog.count { it.id == preset.id })
             assertEquals(1, catalog.count { it.stockCode == preset.stockCode })
             assertEquals(1, catalog.count { it.params == preset.params })
         }
-        checkSpectralSeries("Послесвечение", 12)
+        checkSpectralSeries("Послесвечение", 7)
     }
 
     @Test
     fun districtColorsAreSearchableAndSurviveLutExport() {
-        checkSpectralSeries("Кварталы", 5)
+        checkSpectralSeries("Кварталы", 3)
         val vm = FortnoxViewModel()
         vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
         for (preset in buildDistrictPresets()) {
@@ -7533,10 +7533,10 @@ class ExampleRobolectricTest {
 
     @Test
     fun fableColorsKeepTheirProfileWhenEffectsAreToggled() {
-        checkSpectralSeries("Сказки", 10)
+        checkSpectralSeries("Сказки", 3)
         val vm = FortnoxViewModel()
         val series = vm.presets.filter { it.subtitle == "Сказки" }
-        assertEquals(10, series.map { it.params.spectralProfile }.distinct().size)
+        assertEquals(3, series.map { it.params.spectralProfile }.distinct().size)
         vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
         for (preset in series) {
             vm.applyFilterOrPreset(preset)
