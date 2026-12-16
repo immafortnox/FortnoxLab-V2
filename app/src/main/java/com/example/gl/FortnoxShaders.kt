@@ -2037,6 +2037,94 @@ object FortnoxShaders {
 
     """
 
+    private const val COMPOSITE_GRAIN_FRAG_PART_MYTH = """
+        // sRGB ink stops at 0, 25, 55 and 100 percent exposure.
+        vec3 mythInk(highp uint rgb) {
+            return vec3((uvec3(rgb) >> uvec3(16,8,0)) & uvec3(255)) / 255.;
+        }
+
+        vec3 mythRamp(float x, highp uint a, highp uint b, highp uint c) {
+            vec3 lo = mythInk(a), mid = mythInk(b), hi = mythInk(c);
+            vec3 ink = mix(lo,mid,smoothstep(.18,.61,x));
+            ink = mix(ink,hi,smoothstep(.49,1.,x));
+            // A linear component keeps texture even near a reversal of density.
+            return ink*smoothstep(0.,.26,x)*.82 + x*.18;
+        }
+
+        vec3 mythDyes(vec3 c, int profile) {
+            float y = dot(c,vec3(.2126,.7152,.0722));
+            float peak = max(c.r,max(c.g,c.b));
+            float sat = peak-min(c.r,min(c.g,c.b));
+            float t = mix(y,peak,.31);
+            float sky = smoothstep(.002,.17,c.b-dot(c.rg,vec2(.65,.35))) * smoothstep(-.13,.02,c.b-c.g);
+            float leaf = smoothstep(.008,.16,c.g-c.b)*smoothstep(-.12,.025,c.g-c.r);
+            float flame = smoothstep(.075,.37,c.r-max(c.g,c.b))*smoothstep(.20,.53,sat);
+            float skin = smoothstep(.015,.16,c.r-c.g)*smoothstep(-.025,.10,c.g-c.b)
+                       * (1.-smoothstep(.34,.59,sat));
+            float paper = smoothstep(.79,1.,y)*(1.-smoothstep(.02,.19,sat));
+            vec3 base, air, plant, spark;
+            if (profile == 196) { // Зелёная комета
+                base = mythRamp(y, 0x26123eu, 0x806590u, 0xe9ffbcu);
+                air = mythRamp(t, 0x006443u, 0x00ed82u, 0xcdff49u);
+                plant = mythRamp(t, 0x201476u, 0x7942edu, 0xfc95eau);
+                spark = mythInk(0xff4672u);
+            } else if (profile == 197) { // Мотыльковая ночь
+                base = mythRamp(y, 0x124366u, 0x377a95u, 0xffe8c4u);
+                air = mythRamp(t, 0x1dd8e9u, 0x282272u, 0x19072fu);
+                plant = mythRamp(t, 0x068ca3u, 0x8affefu, 0xfffbbdu);
+                spark = mythInk(0xffa538u);
+            } else if (profile == 198) { // Медовые колокола
+                base = mythRamp(y, 0x512139u, 0xb9654du, 0xfff1bcu);
+                air = mythRamp(t, 0x512886u, 0xb26bfcu, 0xffb9e6u);
+                plant = mythRamp(t, 0x182583u, 0xf59303u, 0xfff84fu);
+                spark = mythInk(0xdb1254u);
+            } else if (profile == 199) { // Китайский дракон
+                base = mythRamp(y, 0x78100du, 0xdf5937u, 0xfff7d9u);
+                air = mythRamp(t, 0x8f5b50u, 0xffc3a0u, 0xfffff5u);
+                plant = mythRamp(t, 0x003134u, 0x006654u, 0x93e798u);
+                spark = mythInk(0x231441u);
+            } else if (profile == 200) { // Морской виноград
+                base = mythRamp(y, 0x141754u, 0x4650b4u, 0xd8a4ffu);
+                air = mythRamp(t, 0x6823a4u, 0xfc3ac5u, 0xffbec1u);
+                plant = mythRamp(t, 0x37720au, 0xbcf900u, 0x38ffceu);
+                spark = mythInk(0x00e2ffu);
+            } else if (profile == 201) { // Маковое молоко
+                base = mythRamp(y, 0x5c0016u, 0xf92820u, 0xffc1a6u);
+                air = mythRamp(t, 0x00596fu, 0x04b8aau, 0xb0ffcfu);
+                plant = mythRamp(t, 0xcd2949u, 0xffb1a4u, 0xfffff2u);
+                spark = mythInk(0xffd32cu);
+            } else if (profile == 202) { // Жук скарабей
+                base = mythRamp(y, 0x003e43u, 0x20736au, 0xf9d67au);
+                air = mythRamp(t, 0x802e0au, 0xf16f28u, 0x85273cu);
+                plant = mythRamp(t, 0x00876du, 0x2437e7u, 0xe357fcu);
+                spark = mythInk(0x6ff782u);
+            } else if (profile == 203) { // Свеча под водой
+                base = mythRamp(y, 0x713114u, 0x955f33u, 0x51f6ffu);
+                air = mythRamp(t, 0x99175cu, 0xfa6a32u, 0xfff656u);
+                plant = mythRamp(t, 0x412019u, 0x836512u, 0x8ffef2u);
+                spark = mythInk(0x23aaffu);
+            } else if (profile == 204) { // Лебединый пух
+                base = mythRamp(y, 0x473767u, 0xb8a9ffu, 0xffe9f8u);
+                air = mythRamp(t, 0xbd4068u, 0xffa174u, 0xffe684u);
+                plant = mythRamp(t, 0x360630u, 0x871944u, 0xff6790u);
+                spark = mythInk(0x008690u);
+            } else if (profile == 205) { // Синяя спичка
+                base = mythRamp(y, 0x251f26u, 0x776f72u, 0xf8f4ecu);
+                air = mythRamp(t, 0x161427u, 0x272337u, 0xd9d5bdu);
+                plant = mythRamp(t, 0x281805u, 0x9c723eu, 0xffffdau);
+                spark = mythInk(0x103affu);
+            } else {
+                return c;
+            }
+            vec3 dye = mix(mix(base,air,sky),plant,leaf);
+            dye = mix(dye,spark*(.22+1.24*t)+.18*t,flame);
+            float warmth = smoothstep(.025,.25,c.r-c.b)*smoothstep(-.05,.14,c.r-c.g);
+            dye = mix(dye,c*vec3(1.05,.95,.94),max(.76*skin,.37*warmth*(1.-flame)));
+            return mix(c,applySoftGamutProtection(dye),.92*(1.-paper));
+        }
+
+    """
+
     private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
         void main() {
             vec2 frameUv = (uApplyCropViewport == 1)
@@ -4027,7 +4115,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 188 && uSpectralProfile <= 195) {
+            if (uSpectralProfile >= 196 && uSpectralProfile <= 205) {
+                graded = mythDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
+            } else if (uSpectralProfile >= 188 && uSpectralProfile <= 195) {
                 graded = lookingGlassDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 178 && uSpectralProfile <= 187) {
                 graded = fableDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
@@ -9089,6 +9179,7 @@ object FortnoxShaders {
         COMPOSITE_GRAIN_FRAG_PART_REFERENCE_REGRADE,
         COMPOSITE_GRAIN_FRAG_PART_FABLES,
         COMPOSITE_GRAIN_FRAG_PART_LOOKING_GLASS,
+        COMPOSITE_GRAIN_FRAG_PART_MYTH,
         COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,

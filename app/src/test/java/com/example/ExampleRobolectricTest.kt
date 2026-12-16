@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 195
+    private val catalogSize = 205
 
     private data class ReferencePreset(
         val profile: Int,
@@ -7545,6 +7545,11 @@ class ExampleRobolectricTest {
             assertEquals(1, catalog.count { it.stockCode == preset.stockCode })
             assertEquals(1, catalog.count { it.params.spectralProfile == preset.params.spectralProfile })
         }
+    }
+
+    @Test
+    fun mythColorsKeepTheirProfileWhenEffectsAreToggled() {
+        checkDreamcoreProfiles("Небылицы", (196..205).toSet())
     }
 
     private fun checkDreamcoreProfiles(title: String, profiles: Set<Int>) {
