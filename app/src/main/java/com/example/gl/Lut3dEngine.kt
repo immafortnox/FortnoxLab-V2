@@ -231,6 +231,7 @@ object Lut3dEngine {
         gelFloodIntensity = 0.0f,
         editorial = EditorialEffectsParams(
             customLutIntensity = params.customLutIntensity,
+            lab = params.editorial.lab.colorOnly(),
             bandA = params.editorial.bandA, bandB = params.editorial.bandB
         ),
         grainAmount = 0.0f,

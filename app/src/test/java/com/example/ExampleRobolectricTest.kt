@@ -56,6 +56,37 @@ import kotlin.math.tan
 @Config(sdk = [36])
 class ExampleRobolectricTest {
     private val catalogSize = 205
+    @Test
+    fun labToolsPreserveManualLayersAndStripSpatialPassesFromLut() {
+        val vm = FortnoxViewModel()
+        for (tool in LabTool.entries) {
+            vm.updateLab(tool, 0, .72f)
+            vm.updateLab(tool, 1, .31f)
+        }
+        val original = vm.uiState.value.params
+        assertTrue(original.requiresCompositePipeline())
+        val layers = original.editorial.lab
+        assertEquals(layers, LabSettings.read(layers.json()))
+        val lut = com.example.gl.Lut3dEngine.stripSpatialParamsForLutBake(original)
+        assertEquals(setOf(LabTool.CURVE, LabTool.INFRARED, LabTool.PALETTE), lut.editorial.lab.layers.keys)
+        vm.saveCurrentAsUserRecipe("Lab")
+        val recipe = vm.uiState.value.userRecipes.first()
+        vm.toggleAppliedEffect(EffectToolItem.SOUP)
+        val muted = vm.uiState.value.params.forRendering()
+        assertFalse(muted.isEffectActive(EffectToolItem.SOUP))
+        assertTrue(muted.isEffectActive(EffectToolItem.TRICOLOR))
+        vm.resetSingleEffect(EffectToolItem.CURVE)
+        assertFalse(vm.uiState.value.params.isEffectActive(EffectToolItem.CURVE))
+        vm.applyPreset(vm.presets.first())
+        vm.applyPreset(recipe)
+        assertEquals(layers, vm.uiState.value.params.editorial.lab)
+        vm.updateLab(LabTool.TRAIL, 0, .34f)
+        vm.updateFilterIntensity(.5f)
+        val scaled = vm.uiState.value.params.editorial.lab
+        assertEquals(.34f, scaled[LabTool.TRAIL][0], .001f)
+        assertEquals(.36f, scaled[LabTool.SOUP][0], .001f)
+    }
+
 
     private data class ReferencePreset(
         val profile: Int,

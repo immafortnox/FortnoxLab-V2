@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.LabTool
+import com.example.LabSettings
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.BandSlot
@@ -72,5 +76,48 @@ internal fun ChemicalInspector(bath: ChemicalBath, vm: FortnoxViewModel, host: V
         control("Потёки", "runs", bath.runs) { b, v -> b.copy(runs = v) }
         control("Вымывание красителя", "erosion", bath.erosion) { b, v -> b.copy(erosion = v) }
         control("Масштаб фактуры", "scale", bath.scale, ChemicalBath().scale) { b, v -> b.copy(scale = v) }
+    }
+}
+
+private val infraredStocks = listOf(
+    "Аэрохром" to listOf(.9f,345/360f,196/360f,30/360f,222/360f,.55f,.38f,.17f),
+    "Снег" to listOf(.95f,185/360f,229/360f,26/360f,215/360f,1f,.88f,.09f),
+    "Амбра" to listOf(.9f,42/360f,265/360f,14/360f,338/360f,.71f,.55f,.32f)
+)
+
+@Composable
+internal fun LabInspector(tool: LabTool, settings: LabSettings,
+                          vm: FortnoxViewModel, host: View) {
+    val values = settings[tool]
+    val slotIndex = rememberSaveable(tool) { mutableIntStateOf(0) }
+    if (tool == LabTool.PALETTE) {
+        val labels = listOf("Цвет 1", "Цвет 2", "Цвет 3")
+        GlassSegments(labels, slotIndex.intValue) { i, slot ->
+            LiquidGlassChip(labels[i], slotIndex.intValue == i, onClick = { slotIndex.intValue = i },
+                modifier = slot, segment = true)
+        }
+    }
+    if (tool == LabTool.INFRARED) {
+        val selected = infraredStocks.indexOfFirst { it.second == values.take(8) }
+        GlassSegments(infraredStocks.map { it.first }, selected.coerceAtLeast(0)) { i, slot ->
+            LiquidGlassChip(infraredStocks[i].first, selected == i,
+                onClick = { vm.applyInfraredStock(infraredStocks[i].second + values.drop(8)) }, modifier = slot, segment = true)
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        tool.controls.forEachIndexed { index, spec ->
+            if (tool == LabTool.PALETTE && index > 0 && (index - 1) / 6 != slotIndex.intValue)
+                return@forEachIndexed
+            val v = values[index]
+            val text = when (spec.unit) {
+                "hue", "°" -> "${(v * 360).roundToInt()}°"
+                "±" -> "${(v * 200 - 100).roundToInt()}%"
+                else -> "${(v * 100).roundToInt()}%"
+            }
+            StudioParameterSlider(spec.label, v, spec.initial, 0f..1f, text, StudioAccent,
+                "slider_${tool.key}_$index", host, hueTrack = spec.unit == "hue",
+                onValueChange = { vm.updateLab(tool, index, it) })
+        }
     }
 }

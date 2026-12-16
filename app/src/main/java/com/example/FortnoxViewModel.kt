@@ -192,7 +192,8 @@ enum class ExportQualityPreset(
 enum class EffectToolItem(
     val label: String,
     val shortHint: String,
-    val clusterIndex: Int
+    val clusterIndex: Int,
+    val lab: LabTool? = null
 ) {
     GLASS("Стекло", "Матовое, мокрое и жидкое стекло", 0),
     PORCELAIN_GLOSS("Жемчуг", "Перламутр и голография", 0),
@@ -207,7 +208,15 @@ enum class EffectToolItem(
     LAB_PRINT("Печать", "Растр, ксерокс и фотолаборатория", 2),
     SPECTRAL_MASKS("Спектральные маски", "Два независимых цветовых диапазона", 0),
     FLUORESCENCE("Флуоресценция", "Свечение выбранного оттенка", 0),
-    CHEMICAL_BATH("Химическая эмульсия", "Кристаллы, потёки и вымывание красителя", 1)
+    CHEMICAL_BATH("Химическая эмульсия", "Кристаллы, потёки и вымывание красителя", 1),
+    CURVE("Спектральные кривые", "Спектральные кривые", 1, LabTool.CURVE),
+    INFRARED("ИК-микшер", "ИК-микшер", 1, LabTool.INFRARED),
+    PALETTE("Палитра пресета", "Палитра пресета", 1, LabTool.PALETTE),
+    INTERFERENCE("Интерференция", "Интерференция", 1, LabTool.INTERFERENCE),
+    TRAIL("Цветная выдержка", "Цветная выдержка", 1, LabTool.TRAIL),
+    ASTIGMATISM("Астигматические блики", "Астигматические блики", 1, LabTool.ASTIGMATISM),
+    SOUP("Film Soup", "Film Soup", 1, LabTool.SOUP),
+    TRICOLOR("Триколор", "Триколор", 1, LabTool.TRICOLOR),
 }
 
 /**
@@ -767,6 +776,7 @@ data class EditorialEffectsParams(
     val bandA: SpectralBand = SpectralBand.Sky,
     val bandB: SpectralBand = SpectralBand.Leaves,
     val fluorescence: SpectralBand = SpectralBand.UV,
+    val lab: LabSettings = LabSettings(),
     val chemicalBath: ChemicalBath = ChemicalBath(),
     val emulsionTraces: Float = 0.0f,
     val ortonSpillIntensity: Float = 0.0f,     // [0.00 .. 1.00] Silhouette-preserving Chromatic Orton Spill bloom (0.0 = Off)
@@ -887,6 +897,14 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
         )
         EffectToolItem.SPECTRAL_MASKS -> copy(editorial = editorial.copy(bandA = SpectralBand.Sky, bandB = SpectralBand.Leaves))
         EffectToolItem.FLUORESCENCE -> copy(editorial = editorial.copy(fluorescence = SpectralBand.UV))
+        EffectToolItem.CURVE,
+        EffectToolItem.INFRARED,
+        EffectToolItem.PALETTE,
+        EffectToolItem.INTERFERENCE,
+        EffectToolItem.TRAIL,
+        EffectToolItem.ASTIGMATISM,
+        EffectToolItem.SOUP,
+        EffectToolItem.TRICOLOR -> copy(editorial = editorial.copy(lab = editorial.lab.set(tool.lab!!, tool.lab.defaults)))
         EffectToolItem.CHEMICAL_BATH -> copy(editorial = editorial.copy(chemicalBath = ChemicalBath()))
         EffectToolItem.LIGHT_LEAK -> copy(
             filmLeakIntensity = 0.0f,
@@ -1390,7 +1408,7 @@ data class FortnoxParams(
     val hasBloomActive: Boolean
         get() = (bloomIntensity > 0.01f || dreamMist > 0.01f || gelFloodIntensity > 0.01f || ortonSpillIntensity > 0.01f) && !bypassBloom
 
-    private val hasSpectralLayers get() = editorial.bandA.amount > 0f || editorial.bandB.amount > 0f ||
+    private val hasSpectralLayers get() = editorial.lab.active || editorial.bandA.amount > 0f || editorial.bandB.amount > 0f ||
         editorial.fluorescence.amount > 0f || editorial.chemicalBath.strength > 0f
 
     val hasLensFxActive: Boolean
@@ -1717,6 +1735,14 @@ data class FortnoxParams(
         EffectToolItem.STARBURST -> starburst > 0.002f || starDiffIntensity > 0.002f
         EffectToolItem.SPECTRAL_MASKS -> maxOf(editorial.bandA.amount, editorial.bandB.amount) > 0f
         EffectToolItem.FLUORESCENCE -> editorial.fluorescence.amount > 0f
+        EffectToolItem.CURVE,
+        EffectToolItem.INFRARED,
+        EffectToolItem.PALETTE,
+        EffectToolItem.INTERFERENCE,
+        EffectToolItem.TRAIL,
+        EffectToolItem.ASTIGMATISM,
+        EffectToolItem.SOUP,
+        EffectToolItem.TRICOLOR -> editorial.lab[tool.lab!!].first() > 0f
         EffectToolItem.CHEMICAL_BATH -> editorial.chemicalBath.strength > 0f
         EffectToolItem.LIGHT_LEAK -> filmLeakIntensity > 0.002f
         EffectToolItem.GRAIN -> (grainAmount > 0.002f || emulsionTraces > 0.001f) && !bypassGrain
@@ -1746,6 +1772,14 @@ data class FortnoxParams(
             }
             EffectToolItem.SPECTRAL_MASKS -> "${(maxOf(editorial.bandA.amount, editorial.bandB.amount) * 100).roundToInt()}%"
             EffectToolItem.FLUORESCENCE -> "${(editorial.fluorescence.amount * 100).roundToInt()}%"
+            EffectToolItem.CURVE,
+        EffectToolItem.INFRARED,
+        EffectToolItem.PALETTE,
+        EffectToolItem.INTERFERENCE,
+        EffectToolItem.TRAIL,
+        EffectToolItem.ASTIGMATISM,
+        EffectToolItem.SOUP,
+        EffectToolItem.TRICOLOR -> "${(editorial.lab[tool.lab!!].first() * 100).roundToInt()}%"
             EffectToolItem.CHEMICAL_BATH -> "${(editorial.chemicalBath.strength * 100).roundToInt()}%"
             EffectToolItem.LIGHT_LEAK -> "${(filmLeakIntensity * 100).roundToInt()}%"
             EffectToolItem.GRAIN -> "${(maxOf(grainAmount, emulsionTraces) * 100).roundToInt()}%"
@@ -2744,6 +2778,7 @@ class FortnoxViewModel : ViewModel() {
                     put("bandA", p.editorial.bandA.json())
                     put("bandB", p.editorial.bandB.json())
                     put("fluorescence", p.editorial.fluorescence.json())
+                    put("lab", p.editorial.lab.json())
                     put("chemicalBath", p.editorial.chemicalBath.json())
                     put("emulsionTraces", p.emulsionTraces.toDouble())
                     put("ortonSpillIntensity", p.ortonSpillIntensity.toDouble())
@@ -3033,6 +3068,7 @@ class FortnoxViewModel : ViewModel() {
                         bandA = SpectralBand.Sky.read(o.optJSONObject("bandA")),
                         bandB = SpectralBand.Leaves.read(o.optJSONObject("bandB")),
                         fluorescence = SpectralBand.UV.read(o.optJSONObject("fluorescence")),
+                        lab = LabSettings.read(o.optJSONObject("lab")),
                         chemicalBath = ChemicalBath.read(o.optJSONObject("chemicalBath")),
                         emulsionTraces = o.optDouble("emulsionTraces", 0.0).toFloat(),
                         ortonSpillIntensity = o.optDouble("ortonSpillIntensity", 0.0).toFloat(),
@@ -3755,6 +3791,14 @@ class FortnoxViewModel : ViewModel() {
             )
             EffectToolItem.SPECTRAL_MASKS -> arrayOf("bandA", "bandB")
             EffectToolItem.FLUORESCENCE -> arrayOf("fluorescence")
+            EffectToolItem.CURVE,
+        EffectToolItem.INFRARED,
+        EffectToolItem.PALETTE,
+        EffectToolItem.INTERFERENCE,
+        EffectToolItem.TRAIL,
+        EffectToolItem.ASTIGMATISM,
+        EffectToolItem.SOUP,
+        EffectToolItem.TRICOLOR -> arrayOf(tool.lab!!.key)
             EffectToolItem.CHEMICAL_BATH -> arrayOf("chemicalBath")
             EffectToolItem.LIGHT_LEAK -> arrayOf(
                 "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness"
@@ -4479,6 +4523,7 @@ class FortnoxViewModel : ViewModel() {
                         bandA = keepOrPreset("bandA", cur.editorial.bandA, p.editorial.bandA.scaled(effectScale)),
                         bandB = keepOrPreset("bandB", cur.editorial.bandB, p.editorial.bandB.scaled(effectScale)),
                         fluorescence = keepOrPreset("fluorescence", cur.editorial.fluorescence, p.editorial.fluorescence.scaled(effectScale)),
+                        lab = p.editorial.lab.applied(cur.editorial.lab, nextOverrides, effectScale),
                         chemicalBath = keepOrPreset("chemicalBath", cur.editorial.chemicalBath, p.editorial.chemicalBath.scaled(effectScale)),
                         emulsionTraces = keepOrPreset("emulsionTraces", cur.emulsionTraces, (p.emulsionTraces * effectScale).coerceIn(0.0f, 1.00f)),
                         ortonSpillIntensity = keepOrPreset("ortonSpillIntensity", cur.ortonSpillIntensity, (p.ortonSpillIntensity * effectScale).coerceIn(0.0f, 1.00f)),
@@ -4776,6 +4821,7 @@ class FortnoxViewModel : ViewModel() {
                         bandA = if ("bandA" in overridden) cur.editorial.bandA else p.editorial.bandA.scaled(effectScale),
                         bandB = if ("bandB" in overridden) cur.editorial.bandB else p.editorial.bandB.scaled(effectScale),
                         fluorescence = if ("fluorescence" in overridden) cur.editorial.fluorescence else p.editorial.fluorescence.scaled(effectScale),
+                        lab = p.editorial.lab.applied(cur.editorial.lab, overridden, effectScale),
                         chemicalBath = if ("chemicalBath" in overridden) cur.editorial.chemicalBath else p.editorial.chemicalBath.scaled(effectScale),
                         emulsionTraces = if ("emulsionTraces" in overridden) cur.emulsionTraces else (p.emulsionTraces * effectScale).coerceIn(0.0f, 1.00f),
                         ortonSpillIntensity = if ("ortonSpillIntensity" in overridden) cur.ortonSpillIntensity else (p.ortonSpillIntensity * effectScale).coerceIn(0.0f, 1.00f),
@@ -5824,6 +5870,20 @@ class FortnoxViewModel : ViewModel() {
                 BandSlot.B -> editorial.copy(bandB = band)
                 BandSlot.UV -> editorial.copy(fluorescence = band)
             })
+        }
+    }
+
+    internal fun updateLab(tool: LabTool, index: Int, value: Float) {
+        updateOpticalParams("${tool.key}.$index", tool.key) {
+            val values = editorial.lab[tool].toMutableList()
+            values[index] = value
+            copy(editorial = editorial.copy(lab = editorial.lab.set(tool, values)))
+        }
+    }
+
+    internal fun applyInfraredStock(values: List<Float>) {
+        updateOpticalParams(null, LabTool.INFRARED.key) {
+            copy(editorial = editorial.copy(lab = editorial.lab.set(LabTool.INFRARED, values)))
         }
     }
 
@@ -8050,6 +8110,7 @@ class FortnoxViewModel : ViewModel() {
                     "dreamMist", "bloomGlowMode", "gelFloodIntensity", "gelFloodAngle", "gelFloodPalette",
                     "gelFloodSoftness", "gelFloodBalance", "mistScatter", "gelOffset", "ortonSpillIntensity", "ortonSpillTone",
                     "grainAmount", "grainSize", "grainResolution",
+                    *LabTool.entries.map { it.key }.toTypedArray(),
                     "bandA", "bandB", "fluorescence", "chemicalBath",
                     "grainShadows", "grainMidtones", "grainHighlights", "grainRoughness", "grainChroma", "emulsionTraces",
                     "chromaticAberration", "spectralFringeIntensity", "spectralFringeAngle", "spectralFringeSpread",

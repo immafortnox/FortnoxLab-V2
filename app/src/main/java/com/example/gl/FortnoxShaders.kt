@@ -605,6 +605,7 @@ object FortnoxShaders {
         uniform float uGrainMidtones;
         uniform float uGrainHighlights;
         uniform float uGrainRoughness;
+        uniform vec4 uLab[20];
         uniform vec4 uBandA, uBandB, uFluor, uBath;
         uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
@@ -2123,6 +2124,155 @@ object FortnoxShaders {
             return mix(c,applySoftGamutProtection(dye),.92*(1.-paper));
         }
 
+    """
+
+    private const val COMPOSITE_LAB = """
+        // uLab stores two vectors per LabTool. Hue is expressed in turns.
+        float labHue(float a, float b, float t) {
+            return fract(a + (fract(b-a+.5)-.5)*t);
+        }
+        float labY(vec3 c) { return dot(c,vec3(.2126,.7152,.0722)); }
+        vec3 labPigment(float h, float y, float saturation) {
+            vec3 ink = hslToRgb(vec3(h,1.,.5));
+            vec3 d = ink-labY(ink);
+            float head = (1.-y)/max(.001,max(d.r,max(d.g,d.b)));
+            float foot = y/max(.001,-min(d.r,min(d.g,d.b)));
+            return y+d*min(head,foot)*saturation;
+        }
+        vec4 labSwap(vec3 p, vec3 band, vec3 trim) {
+            if (band.x==band.y && trim.x==.5 && trim.y==.5 && trim.z==1.) return vec4(0.);
+            float w=spectralWeight(p,vec4(band.x,0.,.025+.475*band.z,1.));
+            float offset=fract(p.x-band.x+.5)-.5;
+            p.x=band.y+offset*trim.z;
+            p.y=trim.x<.5?p.y*2.*trim.x:mix(p.y,1.,2.*trim.x-1.);
+            p.z+=(trim.y-.5)*2.*p.z*(1.-p.z);
+            return vec4(hslToRgb(p)*w,w);
+        }
+        vec3 labColor(vec3 c, vec3 src) {
+            vec4 curve=uLab[0], stops=uLab[1], ir=uLab[2], stock=uLab[3];
+            vec3 hsl=rgbToHsl(src);
+            float y=labY(src);
+            if (ir.x>0.) {
+                // Approximate reflectance from visible colour. Use separate gates
+                // for pale skies, warm skin and yellow-green foliage.
+                float green=smoothstep(.005,.15,src.g-src.b)*smoothstep(-.105,.035,src.g-src.r);
+                float blue=smoothstep(.01,.17,src.b-src.r)*smoothstep(-.09,.025,src.b-src.g);
+                float skin=smoothstep(.01,.17,src.r-src.g)*smoothstep(-.02,.105,src.g-src.b)
+                    *(1.-smoothstep(.31,.58,src.r-src.b));
+                float neutral=1.-smoothstep(.02,.16,hsl.y*(1.-abs(2.*hsl.z-1.)));
+                float l=labY(c);
+                float reflected=l+stock.y*3.35*l*(1.-l)*(1.-.7*l);
+                vec3 leaf=labPigment(ir.y,reflected,.92-.82*smoothstep(.65,1.,stock.y));
+                vec3 sky=labPigment(ir.z,l*(1.-stock.z*.91*(1.-l)),.92);
+                vec3 dye=mix(c,labPigment(stock.x,l,.92),neutral*stock.w);
+                dye=mix(dye,leaf,green*uLab[19].x);
+                dye=mix(dye,sky,blue*uLab[19].y);
+                dye=mix(dye,labPigment(ir.w,l,.56),skin*uLab[19].z);
+                c=mix(c,dye,ir.x);
+            }
+            if (curve.x>0.) {
+                float pivot=mix(.16,.84,curve.w);
+                float h=labHue(stops.x,stops.y,smoothstep(.0,pivot,y));
+                h=labHue(h,stops.z,smoothstep(pivot,1.,y));
+                float w=spectralWeight(hsl,vec4(curve.y,0.,.025+.475*curve.z,curve.x));
+                c=mix(c,labPigment(h,labY(c),stops.w),w);
+            }
+            // Select the developed hue, so a preset's false colours can be edited directly.
+            vec4 palette=uLab[4], trim=uLab[5];
+            if (palette.x>0.) {
+                vec3 p=rgbToHsl(c);
+                // All selections see the same developed image, never a previous replacement.
+                vec4 swaps=labSwap(p,palette.yzw,trim.xyz)
+                          +labSwap(p,uLab[16].xyz,vec3(uLab[16].w,uLab[17].xy))
+                          +labSwap(p,vec3(uLab[17].zw,uLab[18].x),uLab[18].yzw);
+                c=mix(c,swaps.rgb/max(.00001,swaps.a),palette.x*min(1.,swaps.a));
+            }
+            return c;
+        }
+
+        vec2 labAxis(float a) { return vec2(cos(a),sin(a)); }
+        vec3 labSample(vec2 uv) {
+            return textureLod(uBaseTexture,clamp(uprightToSourceUv(uv),0.,1.),0.).rgb;
+        }
+        vec3 labOptics(vec3 c, vec3 src, vec2 uv, vec2 res) {
+            float span=max(res.x,res.y);
+            vec2 ratio=span/res;
+            vec2 p=(uv-.5)/ratio;
+            vec4 film=uLab[6], trail=uLab[8], spot=uLab[10];
+            if (film.x>0.) {
+                // Thin film phase varies with incidence, local density and surface relief.
+                float relief=organicGrainCluster(p*5.,17.)+.27*organicGrainCluster(p*21.,5.);
+                float thickness=320.+film.y*900.+(180.+uLab[7].x*1300.)*
+                    (dot(p,labAxis(6.283185*film.w))+.23*labY(src)+film.z*.46*(relief-.6));
+                vec3 phase=12.56637*thickness*sqrt(max(.1,1.-dot(p,p)))/vec3(650.,535.,445.);
+                vec3 fringe=.5+.5*cos(phase);
+                float l=labY(c);
+                c+=film.x*l*(1.-l)*(1.72*(fringe-labY(fringe))+.88*uLab[7].y*fringe);
+                c=applySoftGamutProtection(c);
+            }
+            if (trail.x>0.) {
+                vec2 axis=labAxis(6.283185*trail.z);
+                vec2 normal=vec2(-axis.y,axis.x);
+                vec3 sum=vec3(0.), weights=vec3(0.);
+                // One sample per time slice, three overlapping shutter windows.
+                for (int i=0;i<24;i++) {
+                    float t=(float(i)+.5)/24.;
+                    vec2 path=axis*t+normal*(uLab[9].x-.5)*2.*t*(1.-t);
+                    vec3 s=labSample(uv-ratio*path*(.001+.085*trail.y*trail.y));
+                    vec3 dt=t-(.5+vec3(-.31,0.,.31)*trail.w);
+                    vec3 w=exp(-dt*dt*(3.+32.*trail.w));
+                    sum+=s*w*smoothstep(uLab[9].y*.88,uLab[9].y*.88+.12,max(s.r,max(s.g,s.b)));
+                    weights+=w;
+                }
+                vec3 drag=sum/weights;
+                float gate=smoothstep(uLab[9].y*.88,uLab[9].y*.88+.12,max(src.r,max(src.g,src.b)));
+                c=applySoftGamutProtection(c+trail.x*(drag-src*gate)*.85);
+            }
+            if (spot.x>0.) {
+                vec2 axis=labAxis(6.283185*spot.z);
+                // Treat opposite directions as the same optical axis.
+                vec2 radial=p/max(length(p),.00001);
+                float turn=uLab[11].x*smoothstep(.0,.45,length(p));
+                vec2 direction=mix(axis,radial*dot(axis,radial),turn*.95);
+                axis=normalize(direction);
+                vec2 radius=ratio*(.001+.029*spot.y*spot.y);
+                vec3 glow=vec3(0.);
+                float norm=0.;
+                for(int i=0;i<12;i++){
+                    float t=(float(i)+.5)/6.-1.;
+                    float w=exp(-2.6*t*t);
+                    vec3 a=labSample(uv+axis*radius*t);
+                    vec3 b=labSample(uv+vec2(-axis.y,axis.x)*radius*t*.63);
+                    glow+=w*(a*smoothstep(.88*spot.w,.88*spot.w+.12,labY(a))
+                        +uLab[11].y*b*smoothstep(.88*spot.w,.88*spot.w+.12,labY(b)));
+                    norm+=w;
+                }
+                c+=(1.-c)*(1.-exp(-2.2*spot.x*glow/norm));
+            }
+            vec4 soup=uLab[12], plate=uLab[14];
+            if (soup.x>0.) {
+                vec2 q=p*mix(14.,2.,soup.y)+uLab[13].y*17.;
+                vec2 flow=vec2(organicGrainCluster(q,7.),organicGrainCluster(q,23.));
+                q+=flow*.91;
+                float bath=.68*organicGrainCluster(q,11.)+.24*organicGrainCluster(q*3.2,3.)
+                          +.08*organicGrainCluster(q*17.,21.);
+                float depth=bath+soup.z*.72-.89;
+                float rim=exp(-abs(depth)*44.)*uLab[13].x;
+                vec3 pigment=hslToRgb(vec3(soup.w+flow.x*.43-.19,.94,.52));
+                vec3 stain=(1.-c)*pigment*.76-c*(1.-pigment)*.43;
+                c=applySoftGamutProtection(c+soup.x*(smoothstep(-.09,.14,depth)*stain
+                    +rim*(.29-.61*c)+.24*flow.y*(.5-c)));
+            }
+            if (plate.x>0.) {
+                // Register three separation negatives around the green plate.
+                vec2 d=ratio*(labAxis(6.283185*plate.z)*plate.y*.009+vec2(-p.y,p.x)*uLab[15].y*.027);
+                vec3 plates=clamp(c+vec3(labSample(uv+d).r-src.r,0.,labSample(uv-d).b-src.b),0.,1.);
+                vec3 density=-log(max(plates,vec3(.001)));
+                density=mix(density,density.gbr,.4*uLab[15].x);
+                c=mix(c,exp(-density*(.62+plate.w*.94)),plate.x);
+            }
+            return c;
+        }
     """
 
     private const val COMPOSITE_GRAIN_FRAG_PART_1B = """
@@ -9026,6 +9176,10 @@ object FortnoxShaders {
             if (uBandA.w + uBandB.w > 0.0) {
                 combined = spectralTint(clamp(combined,0.0,1.0),clamp(baseColor,0.0,1.0));
             }
+            if (uLab[0].x+uLab[2].x+uLab[4].x>0.)
+                combined=labColor(clamp(combined,0.,1.),rawOriginalColor);
+            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[12].x+uLab[14].x>0.)
+                combined=labOptics(combined,rawOriginalColor,uprightUv,effFrameRes);
             if (uFluor.w > 0.0) {
                 combined = fluoresce(combined,texture(uBaseTexture,stage1Uv).rgb,stage1FrameUv,
                     vec2(1.0)/max(effFrameRes,vec2(1.0)) * (max(effFrameRes.x,effFrameRes.y)/1800.0));
@@ -9180,6 +9334,7 @@ object FortnoxShaders {
         COMPOSITE_GRAIN_FRAG_PART_FABLES,
         COMPOSITE_GRAIN_FRAG_PART_LOOKING_GLASS,
         COMPOSITE_GRAIN_FRAG_PART_MYTH,
+        COMPOSITE_LAB,
         COMPOSITE_GRAIN_FRAG_PART_1B,
         COMPOSITE_GRAIN_FRAG_PART_2A,
         COMPOSITE_GRAIN_FRAG_PART_2A2,

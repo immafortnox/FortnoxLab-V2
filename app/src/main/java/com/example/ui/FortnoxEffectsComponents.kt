@@ -118,14 +118,15 @@ private val effectCatalog = buildList {
     val plume = EffectEntry(EffectToolItem.LAB_PRINT, VintageOpticMode.PLUME)
     add("Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
         EffectToolItem.FLUORESCENCE, EffectToolItem.SPECTRAL_MASKS, EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona + plume)
+    add("Палитра" to tools(EffectToolItem.CURVE, EffectToolItem.INFRARED, EffectToolItem.PALETTE))
     add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.CHEMICAL_BATH, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
-    add("Оптика" to optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION))
+    add("Оптика" to tools(EffectToolItem.INTERFERENCE, EffectToolItem.TRAIL, EffectToolItem.ASTIGMATISM) + optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION))
     add("Призмы" to optics(LensOpticsGroup.PRISMS))
     val (screens, paper) = media.partition {
         it.mode != VintageOpticMode.OFFSET_SCREEN && it.mode != VintageOpticMode.ZINE_COPY
     }
     add("Ретро" to tools(EffectToolItem.VHS_TAPE) + screens)
-    add("Печать" to paper + VintageOpticMode.labPrintModes
+    add("Печать" to tools(EffectToolItem.SOUP, EffectToolItem.TRICOLOR) + paper + VintageOpticMode.labPrintModes
         .filterNot { it in VintageOpticMode.unifiedPrintModes || it == plume.mode }
         .map { EffectEntry(EffectToolItem.LAB_PRINT, it) })
 }
@@ -328,6 +329,14 @@ private fun EffectInspectorSection(
                 BandInspector(BandSlot.B, params.editorial, viewModel, hostView)
             }
             EffectToolItem.FLUORESCENCE -> BandInspector(BandSlot.UV, params.editorial, viewModel, hostView)
+            EffectToolItem.CURVE,
+            EffectToolItem.INFRARED,
+            EffectToolItem.PALETTE,
+            EffectToolItem.INTERFERENCE,
+            EffectToolItem.TRAIL,
+            EffectToolItem.ASTIGMATISM,
+            EffectToolItem.SOUP,
+            EffectToolItem.TRICOLOR -> LabInspector(tool.lab!!, params.editorial.lab, viewModel, hostView)
             EffectToolItem.CHEMICAL_BATH -> ChemicalInspector(params.editorial.chemicalBath, viewModel, hostView)
             EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
             EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView)
@@ -372,6 +381,14 @@ internal fun EffectSymbol(tool: EffectToolItem, tint: Color = TextPrimary) {
                 EffectToolItem.PORCELAIN_GLOSS -> Icons.Rounded.Lens
                 EffectToolItem.SPECTRAL_MASKS -> Icons.Rounded.Gradient
                 EffectToolItem.FLUORESCENCE -> Icons.Rounded.Flare
+                EffectToolItem.CURVE -> Icons.Rounded.Gradient
+                EffectToolItem.INFRARED -> Icons.Rounded.FilterBAndW
+                EffectToolItem.PALETTE -> Icons.Rounded.Tonality
+                EffectToolItem.INTERFERENCE -> Icons.Rounded.BlurCircular
+                EffectToolItem.TRAIL -> Icons.Rounded.PanoramaWideAngle
+                EffectToolItem.ASTIGMATISM -> Icons.Rounded.Flare
+                EffectToolItem.SOUP -> Icons.Rounded.WaterDrop
+                EffectToolItem.TRICOLOR -> Icons.Rounded.VerticalSplit
                 EffectToolItem.CHEMICAL_BATH -> Icons.Rounded.BlurOn
                 EffectToolItem.GRAIN -> Icons.Rounded.Grain
                 EffectToolItem.LAB_PRINT -> Icons.Rounded.Print

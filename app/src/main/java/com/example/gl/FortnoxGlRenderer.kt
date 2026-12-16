@@ -13,6 +13,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.util.Log
+import com.example.LabTool
 import com.example.FortnoxParams
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -891,6 +892,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uBandA = GLES30.glGetUniformLocation(prog, "uBandA")
         val uBandB = GLES30.glGetUniformLocation(prog, "uBandB")
         val uFluor = GLES30.glGetUniformLocation(prog, "uFluor")
+        val labLocation = GLES30.glGetUniformLocation(prog, "uLab[0]")
+        val labValues = FloatArray(20 * 4)
         val uBath = GLES30.glGetUniformLocation(prog, "uBath")
         val uPrintOptics = GLES30.glGetUniformLocation(prog, "uPrintOptics")
         val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
@@ -2994,6 +2997,18 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         fun uploadBand(location: Int, band: com.example.SpectralBand) {
             GLES30.glUniform4f(location, band.source / 360f, band.target / 360f, band.width / 360f, band.amount)
         }
+        // Two primary vectors per tool. Extra palette ranges and IR masks follow.
+        for (tool in LabTool.entries) {
+            val values = params.editorial.lab[tool]
+            val primary = min(values.size, 8)
+            for (i in 0 until primary) compU.labValues[tool.ordinal * 8 + i] = values[i]
+            if (tool == LabTool.PALETTE) {
+                for (i in 7..18) compU.labValues[64 + i - 7] = values[i]
+            } else if (tool == LabTool.INFRARED) {
+                for (i in 8..10) compU.labValues[76 + i - 8] = values[i]
+            }
+        }
+        GLES30.glUniform4fv(compU.labLocation, compU.labValues.size / 4, compU.labValues, 0)
         uploadBand(compU.uBandA, params.editorial.bandA)
         uploadBand(compU.uBandB, params.editorial.bandB)
         uploadBand(compU.uFluor, params.editorial.fluorescence)
