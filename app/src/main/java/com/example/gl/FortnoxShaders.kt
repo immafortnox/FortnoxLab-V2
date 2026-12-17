@@ -2270,16 +2270,22 @@ object FortnoxShaders {
                 float blue=smoothstep(.01,.17,src.b-src.r)*smoothstep(-.09,.025,src.b-src.g);
                 float skin=smoothstep(.01,.17,src.r-src.g)*smoothstep(-.02,.105,src.g-src.b)
                     *(1.-smoothstep(.31,.58,src.r-src.b));
-                float neutral=1.-smoothstep(.02,.16,hsl.y*(1.-abs(2.*hsl.z-1.)));
+                // Allocate ambiguous warm greens and pale neutrals only once.
+                float chroma=hsl.y*(1.-abs(2.*hsl.z-1.));
+                float neutral=1.-smoothstep(.018,.125,chroma);
+                float colored=1.-neutral;
+                float foliage=green*(1.-skin)*colored;
+                float skyWeight=blue*colored;
+                float skinWeight=skin*colored;
                 float l=labY(c);
                 // Monotone exposure shoulder keeps texture in bright foliage.
                 float reflected=l/(1.-.81*stock.y*(1.-l));
                 vec3 leaf=labPigment(ir.y,reflected,.92-.82*smoothstep(.65,1.,stock.y));
                 vec3 sky=labPigment(ir.z,l*(1.-stock.z*.91*(1.-l)),.92);
-                vec3 dye=mix(c,labPigment(stock.x,l,.92),neutral*stock.w);
-                dye=mix(dye,leaf,green*uLab[19].x);
-                dye=mix(dye,sky,blue*uLab[19].y);
-                dye=mix(dye,labPigment(ir.w,l,.56),skin*uLab[19].z);
+                vec3 dye=c+(labPigment(stock.x,l,.92)-c)*neutral*stock.w
+                          +(leaf-c)*foliage*uLab[19].x
+                          +(sky-c)*skyWeight*uLab[19].y
+                          +(labPigment(ir.w,l,.56)-c)*skinWeight*uLab[19].z;
                 c=mix(c,dye,ir.x);
             }
             if (curve.x>0.) {
@@ -2328,7 +2334,8 @@ object FortnoxShaders {
                     float r=float(i)/37.;
                     vec3 s=labSample(uv+ratio*radius*r*labAxis(float(i)*2.399963));
                     float w=exp(-3.2*r*r);
-                    float light=labY(s);
+                    // Saturated blues and reds can emit light even with low luma.
+                    float light=mix(labY(s),max(s.r,max(s.g,s.b)),.43);
                     float mask=spectralWeight(rgbToHsl(s),vec4(glowBand.y,0.,.025+.475*spread.x,1.));
                     energy+=w*mask*light*smoothstep(glowBand.z-softness,glowBand.z+softness,light);
                     norm+=w;
@@ -2349,7 +2356,7 @@ object FortnoxShaders {
                 c+=film.x*shadow*l*(1.-l)*(1.72*(fringe-labY(fringe))+.88*uLab[7].y*fringe);
                 c=applySoftGamutProtection(c);
             }
-            if (trail.x>0.) {
+            if (trail.x>0. && trail.y>0.) {
                 vec2 axis=labAxis(6.283185*trail.z);
                 vec2 normal=vec2(-axis.y,axis.x);
                 vec3 sum=vec3(0.), weights=vec3(0.);
@@ -2374,7 +2381,7 @@ object FortnoxShaders {
                 delta=mix(delta,max(delta,vec3(0.))*(1.-c),uLab[9].z);
                 c=applySoftGamutProtection(c+trail.x*delta*.85);
             }
-            if (spot.x>0.) {
+            if (spot.x>0. && spot.y>0.) {
                 vec2 axis=labAxis(6.283185*spot.z);
                 // Treat opposite directions as the same optical axis.
                 vec2 radial=p/max(length(p),.00001);
@@ -2383,15 +2390,22 @@ object FortnoxShaders {
                 axis=normalize(direction);
                 vec2 radius=ratio*(.001+.029*spot.y*spot.y);
                 vec3 glow=vec3(0.);
+                // Measure excess over the local background to avoid fogging bright walls.
+                vec2 crossAxis=vec2(-axis.y,axis.x);
+                vec2 offsetA=axis*radius*.78;
+                vec2 offsetB=crossAxis*radius*.78;
+                float floorY=.25*labY(labSample(uv+offsetA)+labSample(uv-offsetA)
+                                     +labSample(uv+offsetB)+labSample(uv-offsetB));
+                float threshold=max(.88*spot.w,floorY);
                 float norm=0.;
                 int halfSteps=int(clamp(ceil(.029*spot.y*spot.y*span), 5., 24.));
                 for(int i=-halfSteps;i<=halfSteps;i++){
                     float t=float(i)/float(halfSteps);
                     float w=exp(-mix(4.6,.6,uLab[11].z)*t*t);
                     vec3 a=labSample(uv+axis*radius*t);
-                    vec3 b=uLab[11].y>0. ? labSample(uv+vec2(-axis.y,axis.x)*radius*t*.63) : vec3(0.);
-                    glow+=w*(a*smoothstep(.88*spot.w,.88*spot.w+.12,labY(a))
-                        +uLab[11].y*b*smoothstep(.88*spot.w,.88*spot.w+.12,labY(b)));
+                    vec3 b=uLab[11].y>0. ? labSample(uv+crossAxis*radius*t*.63) : vec3(0.);
+                    glow+=w*(a*smoothstep(threshold,threshold+.12,labY(a))
+                        +uLab[11].y*b*smoothstep(threshold,threshold+.12,labY(b)));
                     norm+=w;
                 }
                 c+=(1.-c)*(1.-exp(-2.2*spot.x*glow/norm));

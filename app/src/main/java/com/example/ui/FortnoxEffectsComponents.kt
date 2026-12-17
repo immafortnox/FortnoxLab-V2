@@ -107,6 +107,21 @@ internal data class EffectEntry(val tool: EffectToolItem, val mode: VintageOptic
         if (mode == null) params.isEffectActive(tool) else params.isVintageOpticActive(mode)
 }
 
+// The catalog groups related layers. Editing, undo and reset still target a single layer.
+private data class EffectFamily(val title: String, val labels: List<String>, val layers: List<EffectEntry>)
+
+private val families = listOf(
+    EffectFamily("Карта оттенков", listOf("Весь кадр", "Выбранный цвет"),
+        listOf(EffectEntry(EffectToolItem.GRADIENT), EffectEntry(EffectToolItem.CURVE))),
+    EffectFamily("Цветное свечение", listOf("Ореол", "Флуоресценция"),
+        listOf(EffectEntry(EffectToolItem.GLOW), EffectEntry(EffectToolItem.FLUORESCENCE))),
+    EffectFamily("Световой шлейф", listOf("Цветной", "Классический"),
+        listOf(EffectEntry(EffectToolItem.TRAIL),
+            EffectEntry(EffectToolItem.VINTAGE_OPTICS, VintageOpticMode.SHUTTER_TRAIL)))
+)
+
+private fun EffectEntry.family() = families.firstOrNull { this in it.layers }
+
 private val effectCatalog = buildList {
     fun tools(vararg items: EffectToolItem) = items.map { EffectEntry(it) }
     fun optics(group: LensOpticsGroup) = VintageOpticMode.modesForLensGroup(group).map {
@@ -117,10 +132,10 @@ private val effectCatalog = buildList {
         .partition { it.mode == VintageOpticMode.EDGE_CORONA }
     val plume = EffectEntry(EffectToolItem.LAB_PRINT, VintageOpticMode.PLUME)
     add("Свет" to tools(EffectToolItem.GLOW, EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
-        EffectToolItem.FLUORESCENCE, EffectToolItem.SPECTRAL_MASKS, EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona + plume)
-    add("Палитра" to tools(EffectToolItem.GRADIENT, EffectToolItem.CURVE, EffectToolItem.INFRARED, EffectToolItem.PALETTE))
+        EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona + plume)
+    add("Палитра" to tools(EffectToolItem.GRADIENT, EffectToolItem.INFRARED, EffectToolItem.PALETTE))
     add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.CHEMICAL_BATH, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
-    add("Оптика" to tools(EffectToolItem.INTERFERENCE, EffectToolItem.TRAIL, EffectToolItem.ASTIGMATISM) + optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION))
+    add("Оптика" to tools(EffectToolItem.INTERFERENCE, EffectToolItem.TRAIL, EffectToolItem.ASTIGMATISM) + optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION).filterNot { it.mode == VintageOpticMode.SHUTTER_TRAIL })
     add("Призмы" to optics(LensOpticsGroup.PRISMS))
     val (screens, paper) = media.partition {
         it.mode != VintageOpticMode.OFFSET_SCREEN && it.mode != VintageOpticMode.ZINE_COPY
@@ -192,6 +207,14 @@ internal fun EffectsStudioSection(
             modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
+            selected.family()?.let { family ->
+                GlassSegments(family.labels, family.layers.indexOf(selected)) { i, cell ->
+                    val layer = family.layers[i]
+                    LiquidGlassChip(family.labels[i], layer == selected, modifier = cell,
+                        segment = true, isActive = layer.isActive(uiState.params),
+                        onClick = { onSelect(layer) })
+                }
+            }
             DisabledEffectControl(selected.tool, uiState.params, viewModel)
             if (selected.mode != null) {
                 VintageOpticModeSlider(selected.mode, uiState.params, viewModel, hostView)
@@ -221,14 +244,18 @@ internal fun EffectsStudioSection(
             contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
-            items(effectCatalog[group].second, key = { it.id }) { entry ->
+            items(effectCatalog[group].second, key = { it.id }) { root ->
+                val family = root.family()
+                val activeLayers = family?.layers.orEmpty().filter { it.isActive(uiState.params) }
+                val entry = activeLayers.firstOrNull { uiState.params.isEffectEnabled(it.tool) }
+                    ?: activeLayers.firstOrNull() ?: root
                 val enabled = uiState.params.isEffectEnabled(entry.tool)
                 val active = enabled && entry.isActive(uiState.params)
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clip(FortnoxShapes.InnerTile)
                         .background(if (active) ControlSelectedCard else ControlSubtle)
-                        .testTag("open_effect_${entry.id}")
+                        .testTag("open_effect_${root.id}")
                         .semantics {
                             stateDescription = when {
                                 !enabled -> "Отключено в правках"
@@ -248,12 +275,12 @@ internal fun EffectsStudioSection(
                         CatalogSymbol(entry, if (active) TextPrimary else TextSecondary)
                     }
                     Text(
-                        entry.label, modifier = Modifier.weight(1f),
+                        family?.title ?: entry.label, modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (enabled) TextPrimary else TextMuted
                     )
                     if (active) {
-                        val amount = entry.mode?.let { uiState.params.vintageOpticBadgeText(it) }
+                        val amount = if (activeLayers.size > 1) "2 слоя" else entry.mode?.let { uiState.params.vintageOpticBadgeText(it) }
                             ?: uiState.params.effectBadgeText(entry.tool)
                         Text(amount, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                     }

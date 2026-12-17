@@ -1665,7 +1665,10 @@ private fun ViewportFloatingHud(
 }
 
 private fun canResetPreview(uiState: FortnoxUiState): Boolean =
-    uiState.params.diagnosticMode != 0 ||
+    uiState.params.diagnosticMode != 0 || uiState.customLut != null ||
+        uiState.params.disabledEffects.isNotEmpty() || uiState.params.canResetSpotlight ||
+        uiState.params.editorial.lab.layers.isNotEmpty() || uiState.activeUprightMode != null ||
+        uiState.params.cropAspectPreset != CropAspectPreset.FREE || uiState.params.isCropAspectInverted ||
         abs(uiState.params.filterIntensity - 1f) > 0.01f ||
         uiState.params.hasAnyEffectOrEdit ||
         uiState.params.hasLightAdjustments ||
@@ -1856,6 +1859,9 @@ private fun StudioFloatingLiquidSheet(
     onExportCubeLut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val sectionScroll = remember(uiState.plateLoadSequence) {
+        mutableMapOf<Any, androidx.compose.foundation.ScrollState>()
+    }
     val sheetShape = FortnoxShapes.Panel
     val localContext = LocalContext.current
     var recipeToRename by remember { mutableStateOf<FilmPreset?>(null) }
@@ -2035,7 +2041,7 @@ private fun StudioFloatingLiquidSheet(
                         ) {
                             LiquidGlassResetButton(
                                 label = "Сброс",
-                                isActive = uiState.params.isEffectActive(inspectorTool),
+                                isActive = uiState.params.canResetEffect(inspectorTool),
                                 compact = true,
                                 testTag = "reset_single_effect_${inspectorTool.name.lowercase(Locale.US)}",
                                 contentDescription = "Сбросить: ${inspectorTool.label}",
@@ -2047,7 +2053,7 @@ private fun StudioFloatingLiquidSheet(
                         }
                         if (!showAppliedEdits) when (uiState.activeTab) {
                             LabControlTab.LIGHT -> {
-                                val hasLightEdits = uiState.params.hasPureLightTabAdjustments
+                                val hasLightEdits = uiState.params.hasPureLightTabAdjustments || uiState.params.canResetSpotlight || uiState.isSpotlightPlacementActive
                                 LiquidGlassResetButton(
                                     label = "Сброс",
                                     isActive = hasLightEdits,
@@ -2077,7 +2083,11 @@ private fun StudioFloatingLiquidSheet(
                             LabControlTab.EFFECTS -> {
                                 LiquidGlassResetButton(
                                     label = if (selectedEffect == null) "Сбросить всё" else "Сброс",
-                                    isActive = selectedEffect?.isActive(uiState.params) ?: (uiState.params.hasActiveEffects),
+                                    isActive = when {
+                                        selectedEffect == null -> uiState.params.canResetEffects
+                                        selectedEffect.mode != null -> uiState.params.canResetOptic(selectedEffect.mode)
+                                        else -> uiState.params.canResetEffect(selectedEffect.tool)
+                                    },
                                     compact = selectedEffect != null || compactReset,
                                     testTag = when {
                                         selectedEffect == null -> "reset_active_tab_button"
@@ -2098,7 +2108,7 @@ private fun StudioFloatingLiquidSheet(
                             }
                             LabControlTab.GEOMETRY -> {
                                 val crop = uiState.params.isGeometryEditActive
-                                val canResetCrop = uiState.params.hasCropAdjustments ||
+                                val canResetCrop = uiState.activeUprightMode != null || uiState.params.hasCropAdjustments ||
                                     uiState.params.cropAspectPreset != CropAspectPreset.FREE ||
                                     uiState.params.isCropAspectInverted
                                 LiquidGlassResetButton(
@@ -2222,7 +2232,7 @@ private fun StudioFloatingLiquidSheet(
                                 LabControlTab.COLOR -> uiState.selectedColorSubGroup
                                 else -> null
                             }
-                            val sheetScrollState = key(activeSubGroup) { rememberScrollState() }
+                            val sheetScrollState = sectionScroll.getOrPut(activeSubGroup ?: tab) { androidx.compose.foundation.ScrollState(0) }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2693,7 +2703,7 @@ private fun LightControlSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LiquidGlassChip(
-                        label = "Центр акцента",
+                        label = if (uiState.isSpotlightPlacementActive) "Отменить выбор" else "Выбрать центр",
                         checked = uiState.isSpotlightPlacementActive,
                         icon = Icons.Rounded.MyLocation,
                         testTag = "spotlight_pick_center_button",
@@ -2705,7 +2715,7 @@ private fun LightControlSection(
                     Spacer(Modifier.weight(1f))
                     LiquidGlassResetButton(
                         label = "Сбросить акцент", compact = true,
-                        isActive = params.hasSpotlightAdjustments || uiState.isSpotlightPlacementActive,
+                        isActive = params.canResetSpotlight || uiState.isSpotlightPlacementActive,
                         testTag = "reset_spotlight", onClick = viewModel::resetSpotlight
                     )
                 }
@@ -3115,9 +3125,9 @@ private fun SpectralCrossStudioEditor(
             SpectralCrossPairPreset("lime_violet", "Лайм / Фиолет", 120.0f, 70.0f),
             SpectralCrossPairPreset("ice_ruby", "Лёд / Рубин", 220.0f, 140.0f),
             // Кино и нео-нуар
-            SpectralCrossPairPreset("amber_teal", "Янтарь / Тил", 62.0f, 344.0f),
+            SpectralCrossPairPreset("amber_teal", "Янтарь / Бирюза", 62.0f, 344.0f),
             SpectralCrossPairPreset("gold_emerald", "Золото / Изумруд", 72.0f, 304.0f),
-            SpectralCrossPairPreset("coral_petrol", "Коралл / Петрол", 36.0f, 354.0f),
+            SpectralCrossPairPreset("coral_petrol", "Коралл / Лазурь", 36.0f, 354.0f),
             // Неон Y2K и кибер-поп
             SpectralCrossPairPreset("cyber_magenta_aqua", "Фуксия / Аква", 348.0f, 326.0f),
             SpectralCrossPairPreset("acid_electric", "Кислота / Электрик", 104.0f, 22.0f),

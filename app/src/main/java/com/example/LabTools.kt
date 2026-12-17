@@ -11,28 +11,28 @@ private fun angle(degrees: Int) = LabControl("Угол", degrees / 360f, "°")
 private fun bipolar(label: String) = LabControl(label, .5f, "±")
 
 enum class LabTool(val spatial: Boolean, vararg fields: LabControl) {
-    CURVE(false, hue("Исходный оттенок", 215), knob("Ширина диапазона", .32f), knob("Центр полутонов", .5f),
+    CURVE(false, hue("Исходный оттенок", 215), knob("Ширина диапазона", .32f), knob("Положение полутонов", .5f),
         hue("Тени", 270), hue("Полутона", 174), hue("Света", 24), knob("Насыщенность", .78f)),
     INFRARED(false, hue("Листва", 345), hue("Небо", 196), hue("Кожа", 30),
         hue("Нейтральные", 222), knob("Осветление", .55f), knob("Затемнение", .38f),
         knob("Сила тонирования", .17f)),
     PALETTE(false, hue("Исходный оттенок", 0), hue("Новый оттенок", 320), knob("Ширина диапазона", .24f),
-        bipolar("Насыщенность"), bipolar("Яркость"), knob("Сохранение нюансов", .7f)),
-    INTERFERENCE(true, knob("Толщина слоя"), knob("Рельеф", .28f), angle(35),
-        knob("Частота полос", .36f), knob("Блеск", .58f), knob("Защита теней", 0f)),
-    TRAIL(true, knob("Длина", .35f), angle(0), knob("Разделение каналов", .65f),
+        bipolar("Насыщенность"), bipolar("Яркость"), knob("Разброс оттенков", .7f)),
+    INTERFERENCE(true, knob("Перелив цвета"), knob("Неровность полос", .28f), angle(35),
+        knob("Число полос", .36f), knob("Блеск", .58f), knob("Защита теней", 0f)),
+    TRAIL(true, knob("Длина", .35f), angle(0), knob("Разбег цветов", .65f),
         bipolar("Изгиб"), knob("Порог яркости", .36f), knob("Сохранение деталей", 0f)),
     ASTIGMATISM(true, knob("Радиус", .32f), angle(45), knob("Порог яркости", .66f),
-        knob("Поворот по краям", .75f), knob("Поперечный луч", .28f), knob("Мягкость", .5f)),
+        knob("Изгиб у краёв", .75f), knob("Поперечный луч", .28f), knob("Мягкость", .5f)),
     GRADIENT(false, hue("Тени", 255), hue("Полутона", 333), hue("Света", 42),
-        knob("Центр полутонов"), knob("Насыщенность", .85f), knob("Исходные цвета", .12f)),
+        knob("Положение полутонов"), knob("Насыщенность", .85f), knob("Исходные цвета", .12f)),
     GLOW(true, hue("Исходный оттенок", 25), knob("Порог яркости", .42f), knob("Радиус", .38f),
         knob("Ширина диапазона", .18f), hue("Цвет свечения", 39), knob("Мягкость порога", .42f));
 
     val controls = listOf(knob("Сила", 0f)) + fields + when (name) {
         "PALETTE" -> listOf(120, 220).flatMap {
             listOf(hue("Исходный оттенок", it), hue("Новый оттенок", it), knob("Ширина диапазона", .24f),
-                bipolar("Насыщенность"), bipolar("Яркость"), knob("Сохранение нюансов", 1f))
+                bipolar("Насыщенность"), bipolar("Яркость"), knob("Разброс оттенков", 1f))
         } + List(3) { knob("Сила замены", 1f) }
         "INFRARED" -> listOf(knob("Сила окраски", 1f), knob("Сила окраски", 1f), knob("Сила окраски", 1f))
         else -> emptyList()

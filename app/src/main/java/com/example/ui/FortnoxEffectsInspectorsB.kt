@@ -231,6 +231,26 @@ internal fun VhsTapeEffectInspector(
     viewModel: FortnoxViewModel,
     hostView: View
 ) {
+    HorizontalGlassStrip {
+        VhsDeckPreset.entries.forEach { deck ->
+            val isSelected = abs(params.vhsChromaSmear - deck.chromaSmear) < 0.001f &&
+                abs(params.vhsLineJitter - deck.lineJitter) < 0.001f &&
+                abs(params.vhsLumaSharpen - deck.lumaSharpen) < 0.001f &&
+                abs(params.vhsChromaNoise - deck.chromaNoise) < 0.001f &&
+                abs(params.vhsFloorTint - deck.floorTint) < 0.001f &&
+                abs(params.vhsTapeFloor - deck.tapeFloor) < 0.001f
+            LiquidGlassSwatchChip(
+                label = deck.label,
+                swatchColor = Color(deck.swatchHex),
+                isSelected = isSelected,
+                testTag = "vhs_deck_${deck.name.lowercase(Locale.US)}",
+                onClick = {
+                    FortnoxHaptics.apertureDetent(hostView)
+                    viewModel.applyVhsDeckPreset(deck)
+                }
+            )
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -309,26 +329,7 @@ internal fun VhsTapeEffectInspector(
             onValueChange = viewModel::updateVhsFloorTint
         )
     }
-    HorizontalGlassStrip {
-        VhsDeckPreset.entries.forEach { deck ->
-            val isSelected = abs(params.vhsChromaSmear - deck.chromaSmear) < 0.001f &&
-                abs(params.vhsLineJitter - deck.lineJitter) < 0.001f &&
-                abs(params.vhsLumaSharpen - deck.lumaSharpen) < 0.001f &&
-                abs(params.vhsChromaNoise - deck.chromaNoise) < 0.001f &&
-                abs(params.vhsFloorTint - deck.floorTint) < 0.001f &&
-                abs(params.vhsTapeFloor - deck.tapeFloor) < 0.001f
-            LiquidGlassSwatchChip(
-                label = deck.label,
-                swatchColor = Color(deck.swatchHex),
-                isSelected = isSelected,
-                testTag = "vhs_deck_${deck.name.lowercase(Locale.US)}",
-                onClick = {
-                    FortnoxHaptics.apertureDetent(hostView)
-                    viewModel.applyVhsDeckPreset(deck)
-                }
-            )
-        }
-    }
+
 }
 
 @Composable

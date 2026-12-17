@@ -68,7 +68,7 @@ private fun LazyListScope.vintageOpticModeItems(
             Column(verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)) {
                 EffectSectionHeader(
                     label = mode.label,
-                    active = uiState.params.isVintageOpticActive(mode),
+                    active = uiState.params.canResetOptic(mode),
                     resetTag = "reset_optic_${mode.name.lowercase(Locale.US)}"
                 ) {
                     FortnoxHaptics.heavyReset(hostView)

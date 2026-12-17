@@ -664,9 +664,9 @@ internal fun BloomEffectInspector(
                 ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_bloom_intensity),
-                value = params.bloomIntensity.coerceIn(0.0f, 1.0f),
+                value = params.bloomIntensity,
                 defaultValue = 0.0f,
-                valueRange = 0.00f..1.00f,
+                valueRange = 0.00f..1.50f,
                 formattedValue = "${(params.bloomIntensity * 100).roundToInt()}%",
                 accentColor = StudioAccent,
                 testTag = "slider_fx_bloom_intensity",

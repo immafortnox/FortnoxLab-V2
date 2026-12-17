@@ -211,10 +211,10 @@ enum class EffectToolItem(
     CHEMICAL_BATH("Химическая эмульсия", "Кристаллы, потёки и вымывание красителя", 1),
     CURVE("Спектральные кривые", "Оттенок меняется от теней к светам", 1, LabTool.CURVE),
     INFRARED("ИК-микшер", "Имитация инфракрасной плёнки", 1, LabTool.INFRARED),
-    PALETTE("Палитра пресета", "Выборочная замена трёх оттенков", 1, LabTool.PALETTE),
+    PALETTE("Замена цвета", "Выборочная замена трёх оттенков", 1, LabTool.PALETTE),
     INTERFERENCE("Интерференция", "Радужные переливы тонкой плёнки", 1, LabTool.INTERFERENCE),
     TRAIL("Цветной шлейф", "Длинная выдержка с разделением цветов", 1, LabTool.TRAIL),
-    ASTIGMATISM("Астигматические блики", "Вытянутые блики с поворотом по краям", 1, LabTool.ASTIGMATISM),
+    ASTIGMATISM("Вытянутые блики", "Вытянутые блики с поворотом по краям", 1, LabTool.ASTIGMATISM),
     GRADIENT("Карта яркости", "Три оттенка от теней к светам", 1, LabTool.GRADIENT),
     GLOW("Выборочное свечение", "Свечение по оттенку и яркости", 0, LabTool.GLOW),
 }
@@ -811,6 +811,103 @@ data class EditorialEffectsParams(
  *
  * Defaults represent a 100% clean, unedited original photograph (zero automatic effects).
  */
+private fun FortnoxParams.withoutOptic(mode: VintageOpticMode): FortnoxParams =
+    when (mode) {
+        VintageOpticMode.FISHEYE -> copy(fisheyeOptics = FisheyeOpticsParams())
+        VintageOpticMode.ANAMORPHIC -> copy(anamorphicStreak = 0.0f)
+        VintageOpticMode.CHROMATIC -> copy(chromaticAberration = 0.0f)
+        VintageOpticMode.SHUTTER_TRAIL -> copy(shutterTrail = 0.0f)
+        VintageOpticMode.FROSTED_GLASS -> copy(
+            frostedGlass = 0.0f,
+            editorial = editorial.copy(
+                frostedGlassPattern = 0,
+                frostedGlassScale = 0.0f,
+                frostedGlassAngle = 0.0f
+            )
+        )
+        VintageOpticMode.SILK_NET -> copy(silkNetIntensity = 0.0f, silkNetGrid = 0.0f, silkNetWarmth = 0.0f)
+        VintageOpticMode.CCD_FLASH -> copy(
+            ccdFlashIntensity = 0.0f,
+            ccdVerticalSmear = 0.0f,
+            ccdFlashTone = 0.0f,
+            editorial = editorial.copy(flashFalloff = 0.0f)
+        )
+        VintageOpticMode.SPECTRAL_FRINGE -> copy(
+            editorial = editorial.copy(
+                spectralFringeIntensity = 0.0f,
+                spectralFringeAngle = 35.0f,
+                spectralFringeSpread = 0.45f
+            )
+        )
+        VintageOpticMode.VASELINE_GLOW -> copy(
+            softFocusDiffusion = 0.0f,
+            editorial = editorial.copy(vaselineVeil = 0.0f)
+        )
+        VintageOpticMode.PRISM_EDGE -> copy(prismEdgeSmear = 0.0f, prismEdgeAngle = 0.0f, prismEdgeWidth = 0.42f)
+        VintageOpticMode.FRACTAL_ECHO -> copy(fractalEcho = 0.0f, fractalEchoSpread = 0.50f)
+        VintageOpticMode.SPLIT_PRISM -> copy(splitPrism = 0.0f, splitPrismAngle = 22.0f)
+        VintageOpticMode.HALO_PRISM -> copy(haloPrism = 0.0f, haloPrismCenter = 0.46f)
+        VintageOpticMode.SPECTRAL_PRISM -> copy(spectralPrism = 0.0f, spectralPrismAngle = 35.0f)
+        VintageOpticMode.DREAMCORE_PRISM -> copy(
+            dreamcorePrismIntensity = 0.0f,
+            dreamcorePrismAngle = 0.0f,
+            dreamcoreAuraIntensity = 0.0f,
+            dreamcoreAuraStyle = 0
+        )
+        VintageOpticMode.ICM_SHUTTER -> copy(icmShutterBlur = 0.0f, icmShutterAngle = 22.0f)
+        VintageOpticMode.RADIAL_ZOOM -> copy(lomoAstigmatism = 0.0f)
+        VintageOpticMode.HELIOS_SWIRL -> copy(heliosSwirl = 0.0f)
+        VintageOpticMode.TELECINE_PRINT -> copy(telecineTexture = 0.0f)
+        VintageOpticMode.OFFSET_SCREEN -> copy(
+            offsetPrintScreen = 0.0f,
+            editorial = editorial.copy(risoMisregistration = 0.0f)
+        )
+        VintageOpticMode.ZINE_COPY -> copy(
+            zineCopyPrint = 0.0f,
+            zineColorMode = ZineColorMode.CLASSIC_BLACK
+        )
+        VintageOpticMode.EDGE_CORONA -> copy(edgeGlowIntensity = 0.0f, edgeGlowStyle = 0)
+        VintageOpticMode.RETRO_PIXEL -> copy(
+            editorial = editorial.copy(
+                retroPixelIntensity = 0.0f,
+                retroPixelScale = 0.45f,
+                retroPixelDither = 0.55f,
+                retroPixelPalette = 0
+            )
+        )
+        VintageOpticMode.CRT_MONITOR -> copy(
+            editorial = editorial.copy(
+                crtIntensity = 0.0f,
+                crtPitch = 0.50f,
+                crtGlow = 0.50f,
+                crtStyle = 0
+            )
+        )
+        VintageOpticMode.Y2K_LCD -> copy(
+            editorial = editorial.copy(
+                y2kLcdIntensity = 0.0f,
+                y2kLcdScale = 0.48f,
+                y2kLcdGlare = 0.45f,
+                y2kLcdStyle = 0
+            )
+        )
+        VintageOpticMode.RISOGRAPH -> copy(
+            risographPrint = 0.0f,
+            risographPalette = RisographPalette.PINK_TEAL
+        )
+        VintageOpticMode.BLEACH_BYPASS -> copy(bleachBypass = 0.0f)
+        VintageOpticMode.SABATTIER -> copy(sabattierSolarize = 0.0f)
+        VintageOpticMode.PLATINUM -> copy(platinumPrint = 0.0f)
+        VintageOpticMode.AUTOCHROME -> copy(autochromeStarch = 0.0f)
+        VintageOpticMode.COLLODION -> copy(collodionPlate = 0.0f)
+        VintageOpticMode.DYE_TRANSFER -> copy(dyeTransfer = 0.0f)
+        VintageOpticMode.STEP_GHOST -> copy(stepPrintGhost = 0f)
+        VintageOpticMode.GLASS_STREAK -> copy(verticalGlassStreak = 0f)
+        VintageOpticMode.CAUSTIC -> copy(causticGlint = 0f)
+        VintageOpticMode.PLUME -> copy(verticalPrismFlare = 0f)
+        VintageOpticMode.CONTACT_PRINT -> copy(lithoPrint = 0f, lithoToneMode = LithoToneMode.CYANOTYPE)
+    }
+
 private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
     when (tool) {
         EffectToolItem.GLASS -> copy(
@@ -1310,6 +1407,9 @@ data class FortnoxParams(
 
     val hasHslAdjustments: Boolean
         get() = HslColorBand.entries.any { isHslBandActive(it) }
+
+    val canResetSpotlight: Boolean
+        get() = spotlightIntensity != 0f || spotlightRadius != .45f || spotlightX != .5f || spotlightY != .45f
 
     val hasSpotlightAdjustments: Boolean
         get() = abs(spotlightIntensity) > 0.005f
@@ -1853,6 +1953,16 @@ data class FortnoxParams(
             abs(curveBlueHighlights - 0.75f) > 0.005f ||
             abs(curveBlueWhite - 1.0f) > 0.005f
     }
+
+    fun canResetOptic(mode: VintageOpticMode): Boolean =
+        isVintageOpticActive(mode) || withoutOptic(mode) != this
+
+    fun canResetEffect(tool: EffectToolItem): Boolean =
+        !isEffectEnabled(tool) || isEffectActive(tool) || withoutEffect(tool) != this
+
+    val canResetEffects: Boolean
+        get() = hasActiveEffects || editorial.lab.layers.isNotEmpty() ||
+            EffectToolItem.entries.any { withoutEffect(it) != this }
 
     val hasActiveEffects: Boolean
         get() = disabledEffects.isNotEmpty() || EffectToolItem.entries.any { isEffectActive(it) }
@@ -3633,103 +3743,9 @@ class FortnoxViewModel : ViewModel() {
             VintageOpticMode.CONTACT_PRINT -> arrayOf("lithoPrint", "lithoToneMode")
         }
         updateOpticalParams(continuousKey = null, *overrideKeys) {
-            when (mode) {
-                VintageOpticMode.FISHEYE -> copy(fisheyeOptics = FisheyeOpticsParams())
-                VintageOpticMode.ANAMORPHIC -> copy(anamorphicStreak = 0.0f)
-                VintageOpticMode.CHROMATIC -> copy(chromaticAberration = 0.0f)
-                VintageOpticMode.SHUTTER_TRAIL -> copy(shutterTrail = 0.0f)
-                VintageOpticMode.FROSTED_GLASS -> copy(
-                    frostedGlass = 0.0f,
-                    editorial = editorial.copy(
-                        frostedGlassPattern = 0,
-                        frostedGlassScale = 0.0f,
-                        frostedGlassAngle = 0.0f
-                    )
-                )
-                VintageOpticMode.SILK_NET -> copy(silkNetIntensity = 0.0f, silkNetGrid = 0.0f, silkNetWarmth = 0.0f)
-                VintageOpticMode.CCD_FLASH -> copy(
-                    ccdFlashIntensity = 0.0f,
-                    ccdVerticalSmear = 0.0f,
-                    ccdFlashTone = 0.0f,
-                    editorial = editorial.copy(flashFalloff = 0.0f)
-                )
-                VintageOpticMode.SPECTRAL_FRINGE -> copy(
-                    editorial = editorial.copy(
-                        spectralFringeIntensity = 0.0f,
-                        spectralFringeAngle = 35.0f,
-                        spectralFringeSpread = 0.45f
-                    )
-                )
-                VintageOpticMode.VASELINE_GLOW -> copy(
-                    softFocusDiffusion = 0.0f,
-                    editorial = editorial.copy(vaselineVeil = 0.0f)
-                )
-                VintageOpticMode.PRISM_EDGE -> copy(prismEdgeSmear = 0.0f, prismEdgeAngle = 0.0f, prismEdgeWidth = 0.42f)
-                VintageOpticMode.FRACTAL_ECHO -> copy(fractalEcho = 0.0f, fractalEchoSpread = 0.50f)
-                VintageOpticMode.SPLIT_PRISM -> copy(splitPrism = 0.0f, splitPrismAngle = 22.0f)
-                VintageOpticMode.HALO_PRISM -> copy(haloPrism = 0.0f, haloPrismCenter = 0.46f)
-                VintageOpticMode.SPECTRAL_PRISM -> copy(spectralPrism = 0.0f, spectralPrismAngle = 35.0f)
-                VintageOpticMode.DREAMCORE_PRISM -> copy(
-                    dreamcorePrismIntensity = 0.0f,
-                    dreamcorePrismAngle = 0.0f,
-                    dreamcoreAuraIntensity = 0.0f,
-                    dreamcoreAuraStyle = 0
-                )
-                VintageOpticMode.ICM_SHUTTER -> copy(icmShutterBlur = 0.0f, icmShutterAngle = 22.0f)
-                VintageOpticMode.RADIAL_ZOOM -> copy(lomoAstigmatism = 0.0f)
-                VintageOpticMode.HELIOS_SWIRL -> copy(heliosSwirl = 0.0f)
-                VintageOpticMode.TELECINE_PRINT -> copy(telecineTexture = 0.0f)
-                VintageOpticMode.OFFSET_SCREEN -> copy(
-                    offsetPrintScreen = 0.0f,
-                    editorial = editorial.copy(risoMisregistration = 0.0f)
-                )
-                VintageOpticMode.ZINE_COPY -> copy(
-                    zineCopyPrint = 0.0f,
-                    zineColorMode = ZineColorMode.CLASSIC_BLACK
-                )
-                VintageOpticMode.EDGE_CORONA -> copy(edgeGlowIntensity = 0.0f, edgeGlowStyle = 0)
-                VintageOpticMode.RETRO_PIXEL -> copy(
-                    editorial = editorial.copy(
-                        retroPixelIntensity = 0.0f,
-                        retroPixelScale = 0.45f,
-                        retroPixelDither = 0.55f,
-                        retroPixelPalette = 0
-                    )
-                )
-                VintageOpticMode.CRT_MONITOR -> copy(
-                    editorial = editorial.copy(
-                        crtIntensity = 0.0f,
-                        crtPitch = 0.50f,
-                        crtGlow = 0.50f,
-                        crtStyle = 0
-                    )
-                )
-                VintageOpticMode.Y2K_LCD -> copy(
-                    editorial = editorial.copy(
-                        y2kLcdIntensity = 0.0f,
-                        y2kLcdScale = 0.48f,
-                        y2kLcdGlare = 0.45f,
-                        y2kLcdStyle = 0
-                    )
-                )
-                VintageOpticMode.RISOGRAPH -> copy(
-                    risographPrint = 0.0f,
-                    risographPalette = RisographPalette.PINK_TEAL
-                )
-                VintageOpticMode.BLEACH_BYPASS -> copy(bleachBypass = 0.0f)
-                VintageOpticMode.SABATTIER -> copy(sabattierSolarize = 0.0f)
-                VintageOpticMode.PLATINUM -> copy(platinumPrint = 0.0f)
-                VintageOpticMode.AUTOCHROME -> copy(autochromeStarch = 0.0f)
-                VintageOpticMode.COLLODION -> copy(collodionPlate = 0.0f)
-                VintageOpticMode.DYE_TRANSFER -> copy(dyeTransfer = 0.0f)
-                VintageOpticMode.STEP_GHOST -> copy(stepPrintGhost = 0f)
-                VintageOpticMode.GLASS_STREAK -> copy(verticalGlassStreak = 0f)
-                VintageOpticMode.CAUSTIC -> copy(causticGlint = 0f)
-                VintageOpticMode.PLUME -> copy(verticalPrismFlare = 0f)
-                VintageOpticMode.CONTACT_PRINT -> copy(lithoPrint = 0f, lithoToneMode = LithoToneMode.CYANOTYPE)
-            }
+            withoutOptic(mode)
         }
-        postTransientBanner("${mode.label} выключен", 1100L)
+        postTransientBanner("Сброшено · ${mode.label}", 1100L)
     }
 
     internal fun resetFocusedEffect() {
@@ -3842,7 +3858,7 @@ class FortnoxViewModel : ViewModel() {
                     (tool == EffectToolItem.BLOOM && diagnosticMode == 2)) 0 else diagnosticMode
             )
         }
-        postTransientBanner("${tool.label} выключен", 1100L)
+        postTransientBanner("Сброшено · ${tool.label}", 1100L)
     }
 
     fun selectCurveChannel(channel: CurveChannel) {
@@ -4282,34 +4298,31 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    /**
-     * Applies ONLY the pure Color Grading & Tone Curves of a preset ("Только цвет" mode),
-     * WITHOUT adding or overwriting Halation, Bloom, Mist, Grain, Vignette, or Optical Lens Effects.
-     * Tapping the already-active filter card cycles intensity through 100% -> 70% -> 40% -> 100%.
-     */
+    // Use the slider path so a repeated tap cannot reload the preset over manual edits.
+    private fun cycleLookStrength(preset: FilmPreset) {
+        val current = _uiState.value.params.filterIntensity
+        val strength = when {
+            current > .85f -> .7f
+            current > .55f -> .4f
+            else -> 1f
+        }
+        setFilterIntensity(strength, continuous = false)
+        postTransientBanner("${preset.name} · ${(strength * 100).roundToInt()}%", 1200L)
+    }
+
     fun applyColorFilter(preset: FilmPreset) {
+        val current = _uiState.value
+        if (preset.id != "bypass_raw" && current.activePresetId == "bypass_raw" &&
+            current.activeFilterId == preset.id) return cycleLookStrength(preset)
         bannerDismissJob?.cancel()
         recordUndoSnapshot()
-        var cycledPercent: Int? = null
         _uiState.update { state ->
             val cur = state.params
             val p = preset.params
             val previousLookId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
             val previousLook = findLook(previousLookId, state)
-            val isRepeatTap = preset.id != "bypass_raw" &&
-                state.activeFilterId == preset.id &&
-                state.activePresetId == "bypass_raw"
             val nextIntensity = when {
                 preset.id == "bypass_raw" -> 1.0f
-                isRepeatTap -> {
-                    val stepped = when {
-                        cur.filterIntensity > 0.85f -> 0.70f
-                        cur.filterIntensity > 0.55f -> 0.40f
-                        else -> 1.00f
-                    }
-                    cycledPercent = (stepped * 100).roundToInt()
-                    stepped
-                }
                 cur.filterIntensity < 0.05f -> 1.0f
                 else -> cur.filterIntensity.coerceIn(0.15f, 1.25f)
             }
@@ -4318,13 +4331,12 @@ class FortnoxViewModel : ViewModel() {
                 previousLook != null && previousLook.params.filmChemistry > 0.01f -> 0.0f to 0.0f
                 else -> cur.filmChemistry to cur.channelShiftIntensity
             }
-            val nextOverrides = if (isRepeatTap) state.overriddenParams else emptySet()
             state.copy(
                 activeFilterId = preset.id,
                 activePresetId = "bypass_raw",
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
-                overriddenParams = nextOverrides,
+                overriddenParams = emptySet(),
                 statusBannerMessage = null,
                 params = cur.copy(
                     bypassFilmProfile = false,
@@ -4334,8 +4346,8 @@ class FortnoxViewModel : ViewModel() {
                     bypassPrint = false,
                     bypassColorHead = false,
                     filterIntensity = nextIntensity,
-                    filmChemistry = if (isRepeatTap && "filmChemistry" in nextOverrides) cur.filmChemistry else nextChemistry,
-                    channelShiftIntensity = if (isRepeatTap && "channelShiftIntensity" in nextOverrides) cur.channelShiftIntensity else nextShiftIntensity,
+                    filmChemistry = nextChemistry,
+                    channelShiftIntensity = nextShiftIntensity,
                     spectralProfile = p.spectralProfile,
                     filmRollOff = p.filmRollOff,
                     pushProcess = p.pushProcess,
@@ -4375,9 +4387,9 @@ class FortnoxViewModel : ViewModel() {
                     highlightTintR = p.highlightTintR,
                     highlightTintG = p.highlightTintG,
                     highlightTintB = p.highlightTintB,
-                    spectralCrossIntensity = if (isRepeatTap && "spectralCrossIntensity" in nextOverrides) cur.spectralCrossIntensity else p.spectralCrossIntensity,
-                    spectralCrossHiHue = if (isRepeatTap && "spectralCrossHiHue" in nextOverrides) cur.spectralCrossHiHue else p.spectralCrossHiHue,
-                    spectralCrossShHue = if (isRepeatTap && "spectralCrossShHue" in nextOverrides) cur.spectralCrossShHue else p.spectralCrossShHue,
+                    spectralCrossIntensity = p.spectralCrossIntensity,
+                    spectralCrossHiHue = p.spectralCrossHiHue,
+                    spectralCrossShHue = p.spectralCrossShHue,
                     hslRedHue = p.hslRedHue,
                     hslRedSat = p.hslRedSat,
                     hslRedLum = p.hslRedLum,
@@ -4419,9 +4431,6 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
-        cycledPercent?.let { pct ->
-            postTransientBanner("${preset.name} • Сила $pct%", 1200L)
-        }
     }
 
     /**
@@ -4429,36 +4438,26 @@ class FortnoxViewModel : ViewModel() {
      * Tapping the already-active preset card cycles intensity through 100% -> 70% -> 40% -> 100%.
      */
     fun applyPreset(preset: FilmPreset, preserveManualOverrides: Boolean = false) {
+        if (!preserveManualOverrides && preset.id != "bypass_raw" &&
+            _uiState.value.activePresetId == preset.id) return cycleLookStrength(preset)
         bannerDismissJob?.cancel()
         recordUndoSnapshot()
-        var cycledPercent: Int? = null
         _uiState.update { state ->
             val cur = state.params
             val p = preset.params
-            val isRepeatTap = preset.id != "bypass_raw" && state.activePresetId == preset.id
             val nextIntensity = when {
                 preset.id == "bypass_raw" -> 1.0f
                 preserveManualOverrides -> cur.filterIntensity.coerceIn(0f, 1.25f)
-                isRepeatTap -> {
-                    val stepped = when {
-                        cur.filterIntensity > 0.85f -> 0.70f
-                        cur.filterIntensity > 0.55f -> 0.40f
-                        else -> 1.00f
-                    }
-                    cycledPercent = (stepped * 100).roundToInt()
-                    stepped
-                }
                 preset.isUserRecipe -> p.filterIntensity.coerceIn(0.15f, 1.25f)
                 cur.filterIntensity < 0.05f -> 1.0f
                 else -> cur.filterIntensity.coerceIn(0.15f, 1.25f)
             }
             val effectScale = when {
                 preset.id == "bypass_raw" -> 1.0f
-                preset.isUserRecipe && !isRepeatTap -> 1.0f
-                preset.isUserRecipe -> nextIntensity / max(0.15f, p.filterIntensity)
+                preset.isUserRecipe -> 1.0f
                 else -> nextIntensity
             }
-            val retainOverrides = isRepeatTap || preserveManualOverrides
+            val retainOverrides = preserveManualOverrides
             val nextOverrides = if (retainOverrides) state.overriddenParams else emptySet()
             fun <T> keepOrPreset(key: String, currentVal: T, presetVal: T): T =
                 if (retainOverrides && key in nextOverrides) currentVal else presetVal
@@ -4654,7 +4653,7 @@ class FortnoxViewModel : ViewModel() {
                             strength = (p.fisheyeOptics.strength * effectScale).coerceIn(0.0f, 1.0f)
                         )
                     ),
-                    galleryFrame = keepOrPreset("galleryFrame", cur.galleryFrame, p.galleryFrame),
+                    galleryFrame = if (preserveManualOverrides || !preset.isUserRecipe) cur.galleryFrame else p.galleryFrame,
                     pushProcess = keepOrPreset("pushProcess", cur.pushProcess, (p.pushProcess * effectScale).coerceIn(-1.0f, 2.0f)),
                     filmRollOff = p.filmRollOff,
                     filmChemistry = keepOrPreset("filmChemistry", cur.filmChemistry, p.filmChemistry),
@@ -4680,105 +4679,100 @@ class FortnoxViewModel : ViewModel() {
                     colorHeadMidtonesTone = p.colorHeadMidtonesTone,
                     colorHeadHighlightsTone = p.colorHeadHighlightsTone,
                     colorHeadPreserveExposure = p.colorHeadPreserveExposure,
-                    exposure = p.exposure,
-                    brightness = p.brightness,
-                    contrast = p.contrast,
-                    clarity = p.clarity,
-                    dehaze = p.dehaze,
-                    denoise = p.denoise,
-                    highlights = p.highlights,
-                    shadows = p.shadows,
-                    warmthShift = p.warmthShift,
-                    tintShift = p.tintShift,
-                    saturation = p.saturation,
-                    colorDensity = p.colorDensity,
-                    subtractiveDepth = p.subtractiveDepth,
-                    spotlightIntensity = p.spotlightIntensity,
-                    spotlightRadius = p.spotlightRadius,
-                    spotlightX = p.spotlightX,
-                    spotlightY = p.spotlightY,
-                    fade = p.fade,
-                    shadowTintR = p.shadowTintR,
-                    shadowTintG = p.shadowTintG,
-                    shadowTintB = p.shadowTintB,
-                    highlightTintR = p.highlightTintR,
-                    highlightTintG = p.highlightTintG,
-                    highlightTintB = p.highlightTintB,
-                    hslRedHue = p.hslRedHue,
-                    hslRedSat = p.hslRedSat,
-                    hslRedLum = p.hslRedLum,
-                    hslOrangeHue = p.hslOrangeHue,
-                    hslOrangeSat = p.hslOrangeSat,
-                    hslOrangeLum = p.hslOrangeLum,
-                    hslYellowHue = p.hslYellowHue,
-                    hslYellowSat = p.hslYellowSat,
-                    hslYellowLum = p.hslYellowLum,
-                    hslGreenHue = p.hslGreenHue,
-                    hslGreenSat = p.hslGreenSat,
-                    hslGreenLum = p.hslGreenLum,
-                    hslCyanHue = p.hslCyanHue,
-                    hslCyanSat = p.hslCyanSat,
-                    hslCyanLum = p.hslCyanLum,
-                    hslBlueHue = p.hslBlueHue,
-                    hslBlueSat = p.hslBlueSat,
-                    hslBlueLum = p.hslBlueLum,
-                    curveMasterBlack = p.curveMasterBlack,
-                    curveMasterShadows = p.curveMasterShadows,
-                    curveMasterMidtones = p.curveMasterMidtones,
-                    curveMasterHighlights = p.curveMasterHighlights,
-                    curveMasterWhite = p.curveMasterWhite,
-                    curveRedBlack = p.curveRedBlack,
-                    curveRedShadows = p.curveRedShadows,
-                    curveRedMidtones = p.curveRedMidtones,
-                    curveRedHighlights = p.curveRedHighlights,
-                    curveRedWhite = p.curveRedWhite,
-                    curveGreenBlack = p.curveGreenBlack,
-                    curveGreenShadows = p.curveGreenShadows,
-                    curveGreenMidtones = p.curveGreenMidtones,
-                    curveGreenHighlights = p.curveGreenHighlights,
-                    curveGreenWhite = p.curveGreenWhite,
-                    curveBlueBlack = p.curveBlueBlack,
-                    curveBlueShadows = p.curveBlueShadows,
-                    curveBlueMidtones = p.curveBlueMidtones,
-                    curveBlueHighlights = p.curveBlueHighlights,
-                    curveBlueWhite = p.curveBlueWhite
+                    exposure = if (preserveManualOverrides) cur.exposure else p.exposure,
+                    brightness = if (preserveManualOverrides) cur.brightness else p.brightness,
+                    contrast = if (preserveManualOverrides) cur.contrast else p.contrast,
+                    clarity = if (preserveManualOverrides) cur.clarity else p.clarity,
+                    dehaze = if (preserveManualOverrides) cur.dehaze else p.dehaze,
+                    denoise = if (preserveManualOverrides) cur.denoise else p.denoise,
+                    highlights = if (preserveManualOverrides) cur.highlights else p.highlights,
+                    shadows = if (preserveManualOverrides) cur.shadows else p.shadows,
+                    warmthShift = if (preserveManualOverrides) cur.warmthShift else p.warmthShift,
+                    tintShift = if (preserveManualOverrides) cur.tintShift else p.tintShift,
+                    saturation = if (preserveManualOverrides) cur.saturation else p.saturation,
+                    colorDensity = if (preserveManualOverrides) cur.colorDensity else p.colorDensity,
+                    subtractiveDepth = if (preserveManualOverrides) cur.subtractiveDepth else p.subtractiveDepth,
+                    spotlightIntensity = if (preserveManualOverrides) cur.spotlightIntensity else p.spotlightIntensity,
+                    spotlightRadius = if (preserveManualOverrides) cur.spotlightRadius else p.spotlightRadius,
+                    spotlightX = if (preserveManualOverrides) cur.spotlightX else p.spotlightX,
+                    spotlightY = if (preserveManualOverrides) cur.spotlightY else p.spotlightY,
+                    fade = if (preserveManualOverrides) cur.fade else p.fade,
+                    shadowTintR = if (preserveManualOverrides) cur.shadowTintR else p.shadowTintR,
+                    shadowTintG = if (preserveManualOverrides) cur.shadowTintG else p.shadowTintG,
+                    shadowTintB = if (preserveManualOverrides) cur.shadowTintB else p.shadowTintB,
+                    highlightTintR = if (preserveManualOverrides) cur.highlightTintR else p.highlightTintR,
+                    highlightTintG = if (preserveManualOverrides) cur.highlightTintG else p.highlightTintG,
+                    highlightTintB = if (preserveManualOverrides) cur.highlightTintB else p.highlightTintB,
+                    hslRedHue = if (preserveManualOverrides) cur.hslRedHue else p.hslRedHue,
+                    hslRedSat = if (preserveManualOverrides) cur.hslRedSat else p.hslRedSat,
+                    hslRedLum = if (preserveManualOverrides) cur.hslRedLum else p.hslRedLum,
+                    hslOrangeHue = if (preserveManualOverrides) cur.hslOrangeHue else p.hslOrangeHue,
+                    hslOrangeSat = if (preserveManualOverrides) cur.hslOrangeSat else p.hslOrangeSat,
+                    hslOrangeLum = if (preserveManualOverrides) cur.hslOrangeLum else p.hslOrangeLum,
+                    hslYellowHue = if (preserveManualOverrides) cur.hslYellowHue else p.hslYellowHue,
+                    hslYellowSat = if (preserveManualOverrides) cur.hslYellowSat else p.hslYellowSat,
+                    hslYellowLum = if (preserveManualOverrides) cur.hslYellowLum else p.hslYellowLum,
+                    hslGreenHue = if (preserveManualOverrides) cur.hslGreenHue else p.hslGreenHue,
+                    hslGreenSat = if (preserveManualOverrides) cur.hslGreenSat else p.hslGreenSat,
+                    hslGreenLum = if (preserveManualOverrides) cur.hslGreenLum else p.hslGreenLum,
+                    hslCyanHue = if (preserveManualOverrides) cur.hslCyanHue else p.hslCyanHue,
+                    hslCyanSat = if (preserveManualOverrides) cur.hslCyanSat else p.hslCyanSat,
+                    hslCyanLum = if (preserveManualOverrides) cur.hslCyanLum else p.hslCyanLum,
+                    hslBlueHue = if (preserveManualOverrides) cur.hslBlueHue else p.hslBlueHue,
+                    hslBlueSat = if (preserveManualOverrides) cur.hslBlueSat else p.hslBlueSat,
+                    hslBlueLum = if (preserveManualOverrides) cur.hslBlueLum else p.hslBlueLum,
+                    curveMasterBlack = if (preserveManualOverrides) cur.curveMasterBlack else p.curveMasterBlack,
+                    curveMasterShadows = if (preserveManualOverrides) cur.curveMasterShadows else p.curveMasterShadows,
+                    curveMasterMidtones = if (preserveManualOverrides) cur.curveMasterMidtones else p.curveMasterMidtones,
+                    curveMasterHighlights = if (preserveManualOverrides) cur.curveMasterHighlights else p.curveMasterHighlights,
+                    curveMasterWhite = if (preserveManualOverrides) cur.curveMasterWhite else p.curveMasterWhite,
+                    curveRedBlack = if (preserveManualOverrides) cur.curveRedBlack else p.curveRedBlack,
+                    curveRedShadows = if (preserveManualOverrides) cur.curveRedShadows else p.curveRedShadows,
+                    curveRedMidtones = if (preserveManualOverrides) cur.curveRedMidtones else p.curveRedMidtones,
+                    curveRedHighlights = if (preserveManualOverrides) cur.curveRedHighlights else p.curveRedHighlights,
+                    curveRedWhite = if (preserveManualOverrides) cur.curveRedWhite else p.curveRedWhite,
+                    curveGreenBlack = if (preserveManualOverrides) cur.curveGreenBlack else p.curveGreenBlack,
+                    curveGreenShadows = if (preserveManualOverrides) cur.curveGreenShadows else p.curveGreenShadows,
+                    curveGreenMidtones = if (preserveManualOverrides) cur.curveGreenMidtones else p.curveGreenMidtones,
+                    curveGreenHighlights = if (preserveManualOverrides) cur.curveGreenHighlights else p.curveGreenHighlights,
+                    curveGreenWhite = if (preserveManualOverrides) cur.curveGreenWhite else p.curveGreenWhite,
+                    curveBlueBlack = if (preserveManualOverrides) cur.curveBlueBlack else p.curveBlueBlack,
+                    curveBlueShadows = if (preserveManualOverrides) cur.curveBlueShadows else p.curveBlueShadows,
+                    curveBlueMidtones = if (preserveManualOverrides) cur.curveBlueMidtones else p.curveBlueMidtones,
+                    curveBlueHighlights = if (preserveManualOverrides) cur.curveBlueHighlights else p.curveBlueHighlights,
+                    curveBlueWhite = if (preserveManualOverrides) cur.curveBlueWhite else p.curveBlueWhite
                 )
             ).let { nextState ->
-                if (isRepeatTap) {
-                    nextState
+                val np = nextState.params
+                val nextLensMode = if (np.isVintageOpticActive(nextState.selectedVintageOpticMode)) {
+                    nextState.selectedVintageOpticMode
                 } else {
-                    val np = nextState.params
-                    val nextLensMode = if (np.isVintageOpticActive(nextState.selectedVintageOpticMode)) {
-                        nextState.selectedVintageOpticMode
-                    } else {
-                        VintageOpticMode.lensModes.firstOrNull { np.isVintageOpticActive(it) }
-                            ?: nextState.selectedVintageOpticMode
-                    }
-                    val nextLensGroup = nextLensMode.lensGroup ?: nextState.selectedLensOpticsGroup
-                    val nextPrintMode = if (np.isVintageOpticActive(nextState.selectedLabPrintMode)) {
-                        nextState.selectedLabPrintMode
-                    } else {
-                        VintageOpticMode.unifiedPrintModes.firstOrNull { np.isVintageOpticActive(it) }
-                            ?: nextState.selectedLabPrintMode
-                    }
-                    nextState.copy(
-                        selectedLensOpticsGroup = nextLensGroup,
-                        selectedVintageOpticMode = nextLensMode,
-                        selectedLabPrintMode = nextPrintMode
-                    )
+                    VintageOpticMode.lensModes.firstOrNull { np.isVintageOpticActive(it) }
+                        ?: nextState.selectedVintageOpticMode
                 }
+                val nextLensGroup = nextLensMode.lensGroup ?: nextState.selectedLensOpticsGroup
+                val nextPrintMode = if (np.isVintageOpticActive(nextState.selectedLabPrintMode)) {
+                    nextState.selectedLabPrintMode
+                } else {
+                    VintageOpticMode.unifiedPrintModes.firstOrNull { np.isVintageOpticActive(it) }
+                        ?: nextState.selectedLabPrintMode
+                }
+                nextState.copy(
+                    selectedLensOpticsGroup = nextLensGroup,
+                    selectedVintageOpticMode = nextLensMode,
+                    selectedLabPrintMode = nextPrintMode
+                )
             }
-        }
-        cycledPercent?.let { pct ->
-            postTransientBanner("${preset.name} • Сила $pct%", 1200L)
         }
     }
 
-    fun updateFilterIntensity(value: Float) {
+    fun updateFilterIntensity(value: Float) = setFilterIntensity(value, continuous = true)
+
+    private fun setFilterIntensity(value: Float, continuous: Boolean) {
         val clamped = value.coerceIn(0.0f, 1.25f)
         if (_uiState.value.params.filterIntensity == clamped) return
         bannerDismissJob?.cancel()
-        recordUndoSnapshot("filterIntensity")
+        recordUndoSnapshot(if (continuous) "filterIntensity" else null)
         _uiState.update { state ->
             val activePreset = if (state.activePresetId != "bypass_raw") {
                 findLook(state.activePresetId, state)
@@ -5873,7 +5867,14 @@ class FortnoxViewModel : ViewModel() {
         updateOpticalParams("${tool.key}.$index", tool.key) {
             val values = editorial.lab[tool].toMutableList()
             // Give the first edit a visible preview. Respect an explicit zero after that.
-            if (index != 0 && values == tool.defaults && value != values[index]) values[0] = .65f
+            if (index != 0 && values == tool.defaults && value != values[index]) {
+                values[0] = .65f
+                // Editing green or blue first must not also activate the default red replacement.
+                if (tool == LabTool.PALETTE && index !in 1..6 && index != 19) {
+                    values[2] = values[1]
+                    values[6] = 1f
+                }
+            }
             values[index] = value
             copy(editorial = editorial.copy(lab = editorial.lab.set(tool, values)))
         }
@@ -8061,7 +8062,15 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
+    private fun stopPerspectiveAnalysis() {
+        val pending = perspectiveAnalysisJob ?: return
+        perspectiveAnalysisJob = null
+        pending.cancel()
+        _uiState.update { it.copy(isAnalyzingPerspective = false, activeUprightMode = null) }
+    }
+
     fun resetGeometry(keepFrame: Boolean = false) {
+        stopPerspectiveAnalysis()
         recordUndoSnapshot()
         _uiState.update { state ->
             state.copy(
@@ -8146,6 +8155,7 @@ class FortnoxViewModel : ViewModel() {
                 ) {
                     copy(
                         disabledEffects = emptySet(),
+                        bypassBloom = false, bypassGrain = false, bypassVignette = false, bypassHalation = false,
                         halationThreshold = 0.56f,
                         halationRadius = 5.0f,
                         halationIntensity = 0.0f,
@@ -8352,6 +8362,7 @@ class FortnoxViewModel : ViewModel() {
      * Resets all filters, presets, optical effects, light adjustments, and geometry back to 100% clean original.
      */
     fun resetAllParameters() {
+        stopPerspectiveAnalysis()
         importLutJob?.cancel()
         val cur = _uiState.value
         val alreadyClean = cur.params.disabledEffects.isEmpty() && !cur.params.hasAnyEffectOrEdit &&
@@ -8362,7 +8373,9 @@ class FortnoxViewModel : ViewModel() {
             cur.activePresetId == "bypass_raw" &&
             cur.params.diagnosticMode == 0 &&
             !cur.isSpotlightPlacementActive &&
-            cur.activeUprightMode == null
+            cur.activeUprightMode == null && !cur.params.canResetSpotlight &&
+            cur.params.cropAspectPreset == CropAspectPreset.FREE && !cur.params.isCropAspectInverted &&
+            cur.params.editorial.lab.layers.isEmpty()
         if (alreadyClean) return
         recordUndoSnapshot()
         _uiState.update { state ->

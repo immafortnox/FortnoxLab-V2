@@ -59,7 +59,7 @@ internal fun BandInspector(
             "${(band.amount * 100).roundToInt()}%", StudioAccent, "slider_${slot.key}_amount", host
         ) { v -> vm.updateBand(slot, "amount") { it.copy(amount = v) } }
         angle("Исходный оттенок", "source", band.source, initial.source) { b, v -> b.copy(source = v) }
-        angle("Допуск", "width", band.width, initial.width) { b, v -> b.copy(width = v) }
+        angle("Ширина диапазона", "width", band.width, initial.width) { b, v -> b.copy(width = v) }
         angle(if (uv) "Цвет свечения" else "Новый оттенок", "target", band.target, initial.target) {
             b, v -> b.copy(target = v)
         }
@@ -107,16 +107,19 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
             "±" -> "${(v * 200 - 100).roundToInt()}%"
             else -> "${(v * 100).roundToInt()}%"
         }
-        StudioParameterSlider(label, v, spec.initial, 0f..1f, text, StudioAccent,
+        val signed = spec.unit == "±"
+        StudioParameterSlider(label, if (signed) 2f * v - 1f else v,
+            if (signed) 0f else spec.initial, if (signed) -1f..1f else 0f..1f, text, StudioAccent,
             "slider_${tool.key}_$index", host, hueTrack = spec.unit == "hue",
-            onValueChange = { vm.updateLab(tool, index, it) })
+            onValueChange = { vm.updateLab(tool, index, if (signed) (it + 1f) / 2f else it) })
     }
 
     if (tool == LabTool.INFRARED) {
         val selected = infraredStocks.indexOfFirst { it.second.drop(1) == values.subList(1, 8) && values[0] > 0f }
         GlassSegments(infraredStocks.map { it.first }, selected.coerceAtLeast(0)) { i, cell ->
             LiquidGlassChip(infraredStocks[i].first, selected == i,
-                onClick = { vm.applyInfraredStock(infraredStocks[i].second + values.drop(8)) },
+                onClick = { vm.applyInfraredStock(listOf(values[0].takeIf { it > 0f } ?: infraredStocks[i].second.first()) +
+                    infraredStocks[i].second.drop(1) + values.drop(8)) },
                 modifier = cell, segment = true)
         }
     }
@@ -140,7 +143,7 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
     }
     val offset = slot.intValue * 6
     val (main, extra) = when (tool) {
-        LabTool.GLOW -> listOf(1, 2, 3) to listOf(4, 5, 6)
+        LabTool.GLOW -> listOf(1, 5, 2, 3) to listOf(4, 6)
         LabTool.GRADIENT -> listOf(1, 2, 3) to listOf(4, 5, 6)
         LabTool.CURVE -> listOf(1, 4, 5, 6) to listOf(2, 3, 7)
         LabTool.PALETTE -> listOf(offset + 1, offset + 2, 19 + slot.intValue) to (3..6).map { offset + it }
@@ -156,19 +159,28 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = padding),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (tool == LabTool.GRADIENT) {
-            val pivot = .16f + .68f * values[4]
-            fun ink(i: Int) = Color.hsv(values[i] * 360f, values[5], .95f)
+        if (tool == LabTool.GRADIENT || tool == LabTool.CURVE) {
+            val curve = tool == LabTool.CURVE
+            val tones = if (curve) 4 else 1
+            val pivot = .16f + .68f * values[if (curve) 3 else 4]
+            val saturation = values[if (curve) 7 else 5]
+            val colors = List(33) { step ->
+                val x = step / 32f
+                val i = if (x < pivot) tones else tones + 1
+                val t = if (x < pivot) x / pivot else (x - pivot) / (1f - pivot)
+                val delta = (values[i + 1] - values[i] + 1.5f) % 1f - .5f
+                val hue = (values[i] + delta * t * t * (3 - 2 * t) + 1f) % 1f
+                Color.hsv(hue * 360f, saturation, .95f)
+            }
             Box(Modifier.fillMaxWidth().height(8.dp).background(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    0f to ink(1), pivot to ink(2), 1f to ink(3)), CircleShape))
+                androidx.compose.ui.graphics.Brush.horizontalGradient(colors), CircleShape))
         }
         for (index in main) {
             if (tool == LabTool.INFRARED && index <= 4) slider(index, "Оттенок")
             else slider(index)
         }
         if (extra.isNotEmpty()) {
-            LiquidGlassChip(if (expanded.value) "Скрыть детали" else "Тонкая настройка",
+            LiquidGlassChip(if (expanded.value) "Свернуть" else "Тонкая настройка",
                 onClick = { expanded.value = !expanded.value },
                 isActive = extra.any { values[it] != tool.defaults[it] },
                 testTag = "lab_details_${tool.name}")
