@@ -116,9 +116,8 @@ internal fun PresetCategoryStrip(
             modifier = Modifier.fillMaxWidth().padding(end = FortnoxGlassMetrics.StripHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val categories = PresetCategory.entries.filter {
-                it != PresetCategory.RECIPES && it != PresetCategory.FAVORITES
-            }
+            val categories = listOf(PresetCategory.ALL, PresetCategory.EXPERIMENTAL,
+                PresetCategory.SLIDE_COLOR, PresetCategory.CINE_FILM)
             BoxWithConstraints(
                 Modifier.weight(1f).padding(
                     start = FortnoxGlassMetrics.ContentHorizontalPadding,

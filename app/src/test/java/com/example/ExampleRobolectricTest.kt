@@ -105,7 +105,8 @@ class ExampleRobolectricTest {
         val vm = FortnoxViewModel()
         fun catalog() = (0..3).flatMap { com.example.ui.catalogEntries(it, vm.uiState.value.params) }
         val clean = catalog()
-        assertEquals(26, clean.distinctBy { it.id }.size)
+        assertEquals(23, clean.distinctBy { it.id }.size)
+        assertEquals(listOf(LabTool.INFRARED, LabTool.INTERFERENCE), clean.mapNotNull { it.tool.lab })
         vm.updateAnalogPrintIntensity(.5f, VintageOpticMode.OFFSET_SCREEN)
         assertEquals(1, catalog().count { it.mode == VintageOpticMode.OFFSET_SCREEN })
         vm.resetVintageOpticMode(VintageOpticMode.OFFSET_SCREEN)
@@ -114,22 +115,47 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun groupedLightingOpensActiveLayerAndSwitchesControls() {
+    fun labToolsFilmLooksAreOneTapWithDetailsCollapsed() {
         val vm = FortnoxViewModel()
-        vm.updateBand(BandSlot.UV, "amount") { it.copy(amount = .42f) }
-        val selection = androidx.compose.runtime.mutableStateOf<com.example.ui.EffectEntry?>(null)
         composeTestRule.setContent {
             FortnoxLabTheme {
-                com.example.ui.EffectsStudioSection(vm.uiState.value, vm,
-                    androidx.compose.ui.platform.LocalView.current, selection.value,
-                    onSelect = { selection.value = it })
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.LabInspector(LabTool.INTERFERENCE, vm.uiState.value.params.editorial.lab,
+                        vm, androidx.compose.ui.platform.LocalView.current)
+                }
             }
         }
-        composeTestRule.onNodeWithTag("open_effect_glow").performClick()
-        composeTestRule.onAllNodesWithTag("effect_inspector_fluorescence").assertCountEquals(1)
-        composeTestRule.onNodeWithText("Ореол").performClick()
-        composeTestRule.onAllNodesWithTag("slider_lab_GLOW_5").assertCountEquals(1)
-        assertEquals(.42f, vm.uiState.value.params.editorial.fluorescence.amount, .001f)
+        composeTestRule.onNodeWithTag("look_INTERFERENCE_0").performClick()
+        assertTrue(filmLooks.first().matches(vm.uiState.value.params.editorial.lab[LabTool.INTERFERENCE]))
+        composeTestRule.onNodeWithTag("slider_lab_INTERFERENCE_7").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("lab_details_INTERFERENCE").performClick()
+        composeTestRule.onAllNodesWithTag("slider_lab_INTERFERENCE_7").assertCountEquals(1)
+    }
+
+    @Test
+    fun labToolsLooksPreserveMasksAndUndoAsOneEdit() {
+        val vm = FortnoxViewModel()
+        vm.updateLab(LabTool.INFRARED, 9, .22f)
+        for (look in infraredLooks + filmLooks) {
+            vm.updateLab(look.tool, 0, .43f)
+            val before = vm.uiState.value.params.editorial.lab
+            vm.applyLabLook(look)
+            val after = vm.uiState.value.params.editorial.lab
+            assertEquals(after, LabSettings.read(after.json()))
+            assertTrue(look.matches(after[look.tool]))
+            assertEquals(.43f, after[look.tool][0], .001f)
+            assertEquals(.22f, after[LabTool.INFRARED][9], .001f)
+            if (before != after) {
+                vm.undoLastAction()
+                assertEquals(before, vm.uiState.value.params.editorial.lab)
+                vm.redoLastAction()
+                assertEquals(after, vm.uiState.value.params.editorial.lab)
+            }
+        }
+        val old = org.json.JSONObject().put("INFRARED", org.json.JSONArray("[0.7,0.9]"))
+            .put("INTERFERENCE", org.json.JSONArray("[0.3]"))
+        assertEquals(1f, LabSettings.read(old)[LabTool.INFRARED][11], 0f)
+        assertEquals(0f, LabSettings.read(old)[LabTool.INTERFERENCE][7], 0f)
     }
 
     @Test
@@ -5730,6 +5756,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_fx_warmth").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_light_tint").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("slider_light_saturation").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("details_color_density").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("slider_light_color_density").performScrollTo().assertIsDisplayed()
         viewModel.updateWarmthShift(0.25f)
         viewModel.updateTintShift(-0.15f)

@@ -86,12 +86,6 @@ internal fun ChemicalInspector(bath: ChemicalBath, vm: FortnoxViewModel, host: V
     }
 }
 
-private val infraredStocks = listOf(
-    "Аэрохром" to listOf(.9f,345/360f,196/360f,30/360f,222/360f,.55f,.38f,.17f),
-    "Снег" to listOf(.95f,185/360f,229/360f,26/360f,215/360f,1f,.88f,.09f),
-    "Амбра" to listOf(.9f,42/360f,265/360f,14/360f,338/360f,.71f,.55f,.32f)
-)
-
 @Composable
 internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewModel, host: View) {
     val values = settings[tool]
@@ -114,13 +108,29 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
             onValueChange = { vm.updateLab(tool, index, if (signed) (it + 1f) / 2f else it) })
     }
 
-    if (tool == LabTool.INFRARED) {
-        val selected = infraredStocks.indexOfFirst { it.second.drop(1) == values.subList(1, 8) && values[0] > 0f }
-        GlassSegments(infraredStocks.map { it.first }, selected.coerceAtLeast(0)) { i, cell ->
-            LiquidGlassChip(infraredStocks[i].first, selected == i,
-                onClick = { vm.applyInfraredStock(listOf(values[0].takeIf { it > 0f } ?: infraredStocks[i].second.first()) +
-                    infraredStocks[i].second.drop(1) + values.drop(8)) },
-                modifier = cell, segment = true)
+    val looks = when (tool) {
+        LabTool.INFRARED -> com.example.infraredLooks
+        LabTool.INTERFERENCE -> com.example.filmLooks
+        else -> emptyList()
+    }
+    if (looks.isNotEmpty()) {
+        HorizontalGlassStrip(scrollResetKey = tool) {
+            looks.forEachIndexed { index, look ->
+                val tag = "look_${tool.name}_$index"
+                if (tool == LabTool.INFRARED) {
+                    val colors = androidx.compose.runtime.remember(look) {
+                        listOf(1, 2).map { region ->
+                            Color.hsv(look.values[region] * 360f, look.values[11] * .8f, .96f)
+                        }
+                    }
+                    LiquidGlassSwatchChip(look.name, colors.first(), look.matches(values), tag,
+                        onClick = { vm.applyLabLook(look) },
+                        swatchBrush = androidx.compose.ui.graphics.Brush.linearGradient(colors))
+                } else {
+                    LiquidGlassChip(look.name, look.matches(values), testTag = tag,
+                        onClick = { vm.applyLabLook(look) })
+                }
+            }
         }
     }
     val padding = FortnoxGlassMetrics.ContentHorizontalPadding
@@ -152,8 +162,8 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
             1 -> listOf(2, 9, 6)
             2 -> listOf(3, 10)
             else -> listOf(4, 7)
-        } to emptyList()
-        LabTool.INTERFERENCE -> listOf(1, 4) to listOf(2, 3, 5, 6)
+        } to listOf(11)
+        LabTool.INTERFERENCE -> listOf(1, 3) to listOf(4, 2, 5, 6, 7)
         LabTool.TRAIL -> listOf(1, 2) to listOf(3, 4, 5, 6)
         LabTool.ASTIGMATISM -> listOf(1, 2) to listOf(3, 4, 5, 6)
     }
@@ -177,6 +187,7 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
         }
         for (index in main) {
             if (tool == LabTool.INFRARED && index <= 4) slider(index, "Оттенок")
+            else if (tool == LabTool.INFRARED && index in 8..10) slider(index, "Сила окраски")
             else slider(index)
         }
         if (extra.isNotEmpty()) {
@@ -184,7 +195,9 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
                 onClick = { expanded.value = !expanded.value },
                 isActive = extra.any { values[it] != tool.defaults[it] },
                 testTag = "lab_details_${tool.name}")
-            if (expanded.value) for (index in extra) slider(index)
+            if (expanded.value) for (index in extra) {
+                if (tool == LabTool.INFRARED) slider(index, "Общая насыщенность") else slider(index)
+            }
         }
     }
 }

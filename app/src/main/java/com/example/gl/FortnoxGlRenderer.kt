@@ -3012,7 +3012,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 for (i in 19..21) compU.labValues[56 + i - 19] = values[i]
                 for (i in 7..18) compU.labValues[64 + i - 7] = values[i]
             } else if (tool == LabTool.INFRARED) {
-                for (i in 8..10) compU.labValues[76 + i - 8] = values[i]
+                for (i in 8..11) compU.labValues[76 + i - 8] = values[i]
             }
         }
         GLES30.glUniform4fv(compU.labLocation, compU.labValues.size / 4, compU.labValues, 0)

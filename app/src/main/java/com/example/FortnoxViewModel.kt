@@ -212,7 +212,7 @@ enum class EffectToolItem(
     CURVE("Спектральные кривые", "Оттенок меняется от теней к светам", 1, LabTool.CURVE),
     INFRARED("ИК-микшер", "Имитация инфракрасной плёнки", 1, LabTool.INFRARED),
     PALETTE("Замена цвета", "Выборочная замена трёх оттенков", 1, LabTool.PALETTE),
-    INTERFERENCE("Интерференция", "Радужные переливы тонкой плёнки", 1, LabTool.INTERFERENCE),
+    INTERFERENCE("Радужная плёнка", "Радужные переливы тонкой плёнки", 1, LabTool.INTERFERENCE),
     TRAIL("Цветной шлейф", "Длинная выдержка с разделением цветов", 1, LabTool.TRAIL),
     ASTIGMATISM("Вытянутые блики", "Вытянутые блики с поворотом по краям", 1, LabTool.ASTIGMATISM),
     GRADIENT("Карта яркости", "Три оттенка от теней к светам", 1, LabTool.GRADIENT),
@@ -5880,9 +5880,10 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    internal fun applyInfraredStock(values: List<Float>) {
-        updateOpticalParams(null, LabTool.INFRARED.key) {
-            copy(editorial = editorial.copy(lab = editorial.lab.set(LabTool.INFRARED, values)))
+    internal fun applyLabLook(look: LabLook) {
+        updateOpticalParams(null, look.tool.key) {
+            val values = look.applyTo(editorial.lab[look.tool])
+            copy(editorial = editorial.copy(lab = editorial.lab.set(look.tool, values)))
         }
     }
 

@@ -2313,6 +2313,11 @@ object FortnoxShaders {
             p.z+=(trim.y-.5)*2.*p.z*(1.-p.z);
             return vec4(hslToRgb(p)*w,w);
         }
+        // Soft chromatic mask, not face segmentation. Keep saturated reds out.
+        float labSkin(vec3 src) {
+            return smoothstep(.008,.125,src.r-src.g)*smoothstep(-.016,.075,src.g-src.b)
+                *(1.-smoothstep(.30,.55,src.r-src.b))*smoothstep(.03,.24,labY(src));
+        }
         vec3 labColor(vec3 c, vec3 src) {
             vec4 curve=uLab[0], stops=uLab[1], ir=uLab[2], stock=uLab[3];
             vec3 hsl=rgbToHsl(src);
@@ -2320,26 +2325,24 @@ object FortnoxShaders {
             if (ir.x>0.) {
                 // Approximate reflectance from visible colour. Use separate gates
                 // for pale skies, warm skin and yellow-green foliage.
-                float green=smoothstep(.005,.15,src.g-src.b)*smoothstep(-.105,.035,src.g-src.r);
-                float blue=smoothstep(.01,.17,src.b-src.r)*smoothstep(-.09,.025,src.b-src.g);
-                float skin=smoothstep(.01,.17,src.r-src.g)*smoothstep(-.02,.105,src.g-src.b)
-                    *(1.-smoothstep(.31,.58,src.r-src.b));
-                // Allocate ambiguous warm greens and pale neutrals only once.
+                float green=smoothstep(.002,.115,src.g-src.b)*smoothstep(-.09,.036,src.g-src.r);
+                float blue=smoothstep(.006,.135,src.b-src.r)*smoothstep(-.066,.024,src.b-src.g);
+                float skin=labSkin(src);
                 float chroma=hsl.y*(1.-abs(2.*hsl.z-1.));
-                float neutral=1.-smoothstep(.018,.125,chroma);
-                float colored=1.-neutral;
-                float foliage=green*(1.-skin)*colored;
-                float skyWeight=blue*colored;
-                float skinWeight=skin*colored;
-                float l=labY(c);
-                // Monotone exposure shoulder keeps texture in bright foliage.
+                float neutral=1.-smoothstep(.014,.102,chroma);
+                float colored=(1.-neutral)*smoothstep(.012,.095,y);
+                vec3 masks=vec3(green*(1.-skin),blue,skin);
+                masks*=colored/max(1.,dot(masks,vec3(1.)));
+                float l=clamp(labY(c),0.,1.);
+                // Preserve local shading while lifting leaves and deepening sky.
                 float reflected=l/(1.-.81*stock.y*(1.-l));
-                vec3 leaf=labPigment(ir.y,reflected,.92-.82*smoothstep(.65,1.,stock.y));
-                vec3 sky=labPigment(ir.z,l*(1.-stock.z*.91*(1.-l)),.92);
-                vec3 dye=c+(labPigment(stock.x,l,.92)-c)*neutral*stock.w
-                          +(leaf-c)*foliage*uLab[19].x
-                          +(sky-c)*skyWeight*uLab[19].y
-                          +(labPigment(ir.w,l,.56)-c)*skinWeight*uLab[19].z;
+                float sat=uLab[19].w;
+                vec3 leaf=labPigment(ir.y,reflected,sat*(.92-.82*smoothstep(.65,1.,stock.y)));
+                vec3 sky=labPigment(ir.z,l/(1.+2.3*stock.z*(1.-l)),.92*sat);
+                vec3 weights=masks*uLab[19].xyz;
+                vec3 dye=c+(labPigment(stock.x,l,.92*sat)-c)*neutral*stock.w
+                          +(leaf-c)*weights.x+(sky-c)*weights.y
+                          +(labPigment(ir.w,l,.56*sat)-c)*weights.z;
                 c=mix(c,dye,ir.x);
             }
             if (curve.x>0.) {
@@ -2400,14 +2403,24 @@ object FortnoxShaders {
             vec4 film=uLab[6], trail=uLab[8], spot=uLab[10];
             if (film.x>0.) {
                 // Thin film phase varies with incidence, local density and surface relief.
-                float relief=organicGrainCluster(p*5.,17.)+.27*organicGrainCluster(p*21.,5.);
+                float relief=0.;
+                if (film.z>0.) {
+                    relief=organicGrainCluster(p*5.,17.)+.27*organicGrainCluster(p*21.,5.)-.6;
+                }
                 float thickness=320.+film.y*900.+(180.+uLab[7].x*1300.)*
-                    (dot(p,labAxis(6.283185*film.w))+.23*labY(src)+film.z*.46*(relief-.6));
+                    (dot(p,labAxis(6.283185*film.w))+.23*labY(src)+film.z*.46*relief);
                 vec3 phase=12.56637*thickness*sqrt(max(.1,1.-dot(p,p)))/vec3(650.,535.,445.);
-                vec3 fringe=.5+.5*cos(phase);
-                float l=labY(c);
+                // Average neighboring wavelengths to soften harsh single-channel fringes.
+                vec3 fringe=.5+.5*cos(phase)*mix(vec3(1.),cos(.036*phase),.42);
+                float l=clamp(labY(c),0.,1.);
                 float shadow=mix(1.,smoothstep(.02,.48,l),uLab[7].z);
-                c+=film.x*shadow*l*(1.-l)*(1.72*(fringe-labY(fringe))+.88*uLab[7].y*fringe);
+                float amount=film.x*shadow*(1.-uLab[7].w*labSkin(src));
+                vec3 pigment=fringe-labY(fringe);
+                // Fit the tint within channel headroom without flattening source detail.
+                vec3 room=mix(c,1.-c,step(vec3(0.),pigment));
+                vec3 delta=amount*l*(1.-l)*1.9*pigment;
+                c+=delta*room/(max(room,vec3(.0001))+.75*abs(delta));
+                c+=amount*uLab[7].y*l*(1.-c)*fringe;
                 c=applySoftGamutProtection(c);
             }
             if (trail.x>0. && trail.y>0.) {

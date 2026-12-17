@@ -18,8 +18,8 @@ enum class LabTool(val spatial: Boolean, vararg fields: LabControl) {
         knob("Сила тонирования", .17f)),
     PALETTE(false, hue("Исходный оттенок", 0), hue("Новый оттенок", 320), knob("Ширина диапазона", .24f),
         bipolar("Насыщенность"), bipolar("Яркость"), knob("Разброс оттенков", .7f)),
-    INTERFERENCE(true, knob("Перелив цвета"), knob("Неровность полос", .28f), angle(35),
-        knob("Число полос", .36f), knob("Блеск", .58f), knob("Защита теней", 0f)),
+    INTERFERENCE(true, knob("Сдвиг цвета"), knob("Рельеф", .28f), angle(35),
+        knob("Частота полос", .36f), knob("Блеск", .58f), knob("Защита теней", 0f), knob("Защита кожи", 0f)),
     TRAIL(true, knob("Длина", .35f), angle(0), knob("Разбег цветов", .65f),
         bipolar("Изгиб"), knob("Порог яркости", .36f), knob("Сохранение деталей", 0f)),
     ASTIGMATISM(true, knob("Радиус", .32f), angle(45), knob("Порог яркости", .66f),
@@ -34,7 +34,7 @@ enum class LabTool(val spatial: Boolean, vararg fields: LabControl) {
             listOf(hue("Исходный оттенок", it), hue("Новый оттенок", it), knob("Ширина диапазона", .24f),
                 bipolar("Насыщенность"), bipolar("Яркость"), knob("Разброс оттенков", 1f))
         } + List(3) { knob("Сила замены", 1f) }
-        "INFRARED" -> listOf(knob("Сила окраски", 1f), knob("Сила окраски", 1f), knob("Сила окраски", 1f))
+        "INFRARED" -> listOf(knob("Сила окраски", 1f), knob("Сила окраски", 1f), knob("Сила окраски", 1f), knob("Насыщенность", 1f))
         else -> emptyList()
     }
     val defaults = controls.map { it.initial }

@@ -2492,7 +2492,7 @@ private fun LightQuickModeStrip(
 }
 
 private val colorGroups = listOf(
-        ColorSubGroup.BALANCE, ColorSubGroup.SPLIT_TONE, ColorSubGroup.HSL,
+        ColorSubGroup.BALANCE, ColorSubGroup.HSL, ColorSubGroup.SPLIT_TONE,
         ColorSubGroup.CHEMISTRY, ColorSubGroup.GEL_SPLIT, ColorSubGroup.LUT_3D
     )
 
@@ -2562,18 +2562,6 @@ private fun LightControlSection(
             )
 
             StudioParameterSlider(
-                label = stringResource(R.string.param_light_brightness),
-                value = params.brightness,
-                defaultValue = 0.0f,
-                valueRange = -0.50f..0.50f,
-                formattedValue = String.format(Locale.US, "%+d%%", (params.brightness * 200).roundToInt()),
-                accentColor = StudioAccent,
-                testTag = "slider_light_brightness",
-                hostView = hostView,
-                onValueChange = viewModel::updateBrightness
-            )
-
-            StudioParameterSlider(
                 label = stringResource(R.string.param_light_contrast),
                 value = params.contrast,
                 defaultValue = 0.0f,
@@ -2583,6 +2571,18 @@ private fun LightControlSection(
                 testTag = "slider_light_contrast",
                 hostView = hostView,
                 onValueChange = viewModel::updateContrast
+            )
+
+            StudioParameterSlider(
+                label = stringResource(R.string.param_light_brightness),
+                value = params.brightness,
+                defaultValue = 0.0f,
+                valueRange = -0.50f..0.50f,
+                formattedValue = String.format(Locale.US, "%+d%%", (params.brightness * 200).roundToInt()),
+                accentColor = StudioAccent,
+                testTag = "slider_light_brightness",
+                hostView = hostView,
+                onValueChange = viewModel::updateBrightness
             )
 
             StudioParameterSlider(
@@ -2817,24 +2817,26 @@ private fun ColorControlSection(
                 onValueChange = viewModel::updateSaturation
             )
 
-            StudioParameterSlider(
-                label = stringResource(R.string.param_light_color_density),
-                value = params.colorDensity,
-                defaultValue = 0.0f,
-                valueRange = -0.50f..0.80f,
-                formattedValue = String.format(Locale.US, "%+d%%", (params.colorDensity * 100).roundToInt()),
-                accentColor = StudioAccent,
-                testTag = "slider_light_color_density",
-                hostView = hostView,
-                onValueChange = viewModel::updateColorDensity
-            )
-            StudioParameterSlider(
-                label = "Глубина красителя",
-                value = params.subtractiveDepth, defaultValue = 0f, valueRange = 0f..1f,
-                formattedValue = "${(params.subtractiveDepth * 100).roundToInt()}%",
-                accentColor = StudioAccent, testTag = "slider_subtractive_depth", hostView = hostView,
-                onValueChange = viewModel::updateSubtractiveDepth
-            )
+            EffectDetails("color_density", params.colorDensity != 0f || params.subtractiveDepth != 0f) {
+                StudioParameterSlider(
+                    label = stringResource(R.string.param_light_color_density),
+                    value = params.colorDensity,
+                    defaultValue = 0.0f,
+                    valueRange = -0.50f..0.80f,
+                    formattedValue = String.format(Locale.US, "%+d%%", (params.colorDensity * 100).roundToInt()),
+                    accentColor = StudioAccent,
+                    testTag = "slider_light_color_density",
+                    hostView = hostView,
+                    onValueChange = viewModel::updateColorDensity
+                )
+                StudioParameterSlider(
+                    label = "Глубина красителя",
+                    value = params.subtractiveDepth, defaultValue = 0f, valueRange = 0f..1f,
+                    formattedValue = "${(params.subtractiveDepth * 100).roundToInt()}%",
+                    accentColor = StudioAccent, testTag = "slider_subtractive_depth", hostView = hostView,
+                    onValueChange = viewModel::updateSubtractiveDepth
+                )
+            }
         }
 
         ColorSubGroup.HSL -> {
@@ -3748,6 +3750,8 @@ private fun GeometryControlSection(
             LiquidGlassChip(
                 label = label,
                 isSelected = section == index,
+                isActive = if (index == 0) params.hasCropAdjustments ||
+                    params.cropAspectPreset != CropAspectPreset.FREE else params.hasGalleryFrame,
                 segment = true,
                 modifier = slot,
                 testTag = "crop_section_subtab_$index",
@@ -3781,8 +3785,10 @@ private fun GeometryControlSection(
                             isSelected = isSelected,
                             testTag = "crop_aspect_${preset.name.lowercase(Locale.US)}",
                             onClick = {
-                                hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                viewModel.selectCropAspectPreset(preset)
+                                if (!isSelected) {
+                                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    viewModel.selectCropAspectPreset(preset)
+                                }
                             }
                         )
                     }
