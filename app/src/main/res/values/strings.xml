@@ -25,7 +25,7 @@
     <string name="param_bloom_intensity">Интенсивность</string>
     <string name="param_bloom_mist">Дымка</string>
     <string name="param_bloom_radius">Радиус</string>
-    <string name="param_bloom_threshold">Порог</string>
+    <string name="param_bloom_threshold">Порог яркости</string>
     <string name="param_bloom_save_lights">Защита бликов</string>
     <string name="param_grain_amount">Количество</string>
     <string name="param_grain_size">Размер зерна</string>
@@ -42,7 +42,7 @@
     <string name="param_starburst_length">Длина лучей</string>
     <string name="param_starburst_angle">Угол наклона</string>
     <string name="param_starburst_threshold">Порог яркости</string>
-    <string name="param_gel_intensity">Сила геля</string>
+    <string name="param_gel_intensity">Сила подсветки</string>
     <string name="param_gel_angle">Угол заливки</string>
     <string name="param_fx_telecine">Фактура телекино</string>
     <string name="param_fx_offset_screen">Офсетный растр</string>
@@ -64,7 +64,7 @@
     <string name="param_fx_fractal_echo_spread">Смещение граней</string>
     <string name="param_fx_icm_shutter">Плавный смаз</string>
     <string name="param_fx_icm_angle">Направление смаза</string>
-    <string name="param_fx_split_prism">Сплит-призма</string>
+    <string name="param_fx_split_prism">Разделяющая призма</string>
     <string name="param_fx_split_prism_angle">Угол грани</string>
     <string name="param_fx_halo_prism">Кольцевая призма</string>
     <string name="param_fx_halo_prism_center">Размер чистой зоны</string>
@@ -77,8 +77,8 @@
     <string name="param_star_diff_angle">Угол поворота</string>
     <string name="param_star_diff_threshold">Порог яркости</string>
     <string name="param_spectral_cross_intensity">Интенсивность</string>
-    <string name="param_spectral_cross_hi_hue">Тон светов</string>
-    <string name="param_spectral_cross_sh_hue">Тон теней</string>
+    <string name="param_spectral_cross_hi_hue">Оттенок светов</string>
+    <string name="param_spectral_cross_sh_hue">Оттенок теней</string>
     <string name="param_hologram_intensity">Интенсивность</string>
     <string name="param_hologram_spectrum">Спектр перелива</string>
     <string name="param_hologram_reach">Охват бликов</string>
@@ -161,7 +161,7 @@
     <string name="archive_empty_title">Архив пуст</string>
     <string name="archive_empty_subtitle">Нажмите и удерживайте пресет, чтобы отправить его в архив.</string>
     <string name="param_grain_chroma">Цветное зерно</string>
-    <string name="param_orton_spill_intensity">Ортон-ореол</string>
+    <string name="param_orton_spill_intensity">Свечение Ортона</string>
     <string name="param_orton_spill_tone">Тон ореола</string>
     <string name="param_riso_misregistration">Смещение красок</string>
     <string name="param_flash_falloff">Затемнение фона</string>
@@ -198,5 +198,5 @@
     <string name="param_emulsion_traces">Крапинки и потёки</string>
     <string name="param_gel_offset">Смещение зон</string>
     <string name="param_mist_scatter">Рассеяние света</string>
-    <string name="param_point_isolation">Отбор точечных бликов</string>
+    <string name="param_point_isolation">Выделение бликов</string>
 </resources>

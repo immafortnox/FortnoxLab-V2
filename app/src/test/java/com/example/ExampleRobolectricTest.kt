@@ -57,6 +57,48 @@ import kotlin.math.tan
 class ExampleRobolectricTest {
     private val catalogSize = 205
     @Test
+    fun labToolsPaletteKeepsDetailsCollapsedAndSlotsIndependent() {
+        val vm = FortnoxViewModel()
+        composeTestRule.setContent {
+            FortnoxLabTheme {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.LabInspector(LabTool.PALETTE, vm.uiState.value.params.editorial.lab,
+                        vm, androidx.compose.ui.platform.LocalView.current)
+                }
+            }
+        }
+        composeTestRule.onAllNodesWithTag("slider_lab_PALETTE_3").assertCountEquals(0)
+        composeTestRule.onNodeWithText("Цвет 2").performClick()
+        composeTestRule.onNodeWithTag("slider_lab_PALETTE_20").performSemanticsAction(
+            SemanticsActions.SetProgress
+        ) { it(.35f) }
+        assertEquals(.35f, vm.uiState.value.params.editorial.lab[LabTool.PALETTE][20], .001f)
+        composeTestRule.onNodeWithTag("lab_details_PALETTE").performClick()
+        composeTestRule.onAllNodesWithTag("slider_lab_PALETTE_9").assertCountEquals(1)
+        composeTestRule.onNodeWithText("Цвет 1").performClick()
+        composeTestRule.onAllNodesWithTag("slider_lab_PALETTE_3").assertCountEquals(1)
+        composeTestRule.onAllNodesWithTag("slider_lab_PALETTE_9").assertCountEquals(0)
+    }
+
+    @Test
+    fun labUpgradePreservesOldPaletteAndIgnoresRemovedTool() {
+        val old = org.json.JSONObject().put("TRICOLOR", org.json.JSONArray("[1]"))
+            .put("PALETTE", org.json.JSONArray(LabTool.PALETTE.defaults.take(19).map { it.toDouble() }))
+        val restored = LabSettings.read(old)
+        assertFalse(restored.json().has("TRICOLOR"))
+        assertEquals(listOf(1f, 1f, 1f), restored[LabTool.PALETTE].takeLast(3))
+        val vm = FortnoxViewModel()
+        vm.updateLab(LabTool.PALETTE, 20, .42f)
+        val edited = vm.uiState.value.params.editorial.lab
+        assertEquals(listOf(1f,.42f,1f), edited[LabTool.PALETTE].takeLast(3))
+        assertEquals(edited, LabSettings.read(edited.json()))
+        assertTrue(edited.active)
+        vm.updateLab(LabTool.PALETTE, 0, 0f)
+        vm.updateLab(LabTool.PALETTE, 21, .33f)
+        assertFalse(vm.uiState.value.params.editorial.lab.active)
+    }
+
+    @Test
     fun labToolsPreserveManualLayersAndStripSpatialPassesFromLut() {
         val vm = FortnoxViewModel()
         for (tool in LabTool.entries) {
@@ -74,7 +116,7 @@ class ExampleRobolectricTest {
         vm.toggleAppliedEffect(EffectToolItem.SOUP)
         val muted = vm.uiState.value.params.forRendering()
         assertFalse(muted.isEffectActive(EffectToolItem.SOUP))
-        assertTrue(muted.isEffectActive(EffectToolItem.TRICOLOR))
+        assertTrue(muted.isEffectActive(EffectToolItem.TRAIL))
         vm.resetSingleEffect(EffectToolItem.CURVE)
         assertFalse(vm.uiState.value.params.isEffectActive(EffectToolItem.CURVE))
         vm.applyPreset(vm.presets.first())

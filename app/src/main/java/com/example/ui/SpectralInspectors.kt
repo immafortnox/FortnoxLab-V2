@@ -1,6 +1,12 @@
 package com.example.ui
 
 import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,38 +92,78 @@ private val infraredStocks = listOf(
 )
 
 @Composable
-internal fun LabInspector(tool: LabTool, settings: LabSettings,
-                          vm: FortnoxViewModel, host: View) {
+internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewModel, host: View) {
     val values = settings[tool]
-    val slotIndex = rememberSaveable(tool) { mutableIntStateOf(0) }
-    if (tool == LabTool.PALETTE) {
-        val labels = listOf("Цвет 1", "Цвет 2", "Цвет 3")
-        GlassSegments(labels, slotIndex.intValue) { i, slot ->
-            LiquidGlassChip(labels[i], slotIndex.intValue == i, onClick = { slotIndex.intValue = i },
-                modifier = slot, segment = true)
+    val slot = rememberSaveable(tool) { mutableIntStateOf(0) }
+    val expanded = rememberSaveable(tool) { mutableStateOf(false) }
+
+    @Composable
+    fun slider(index: Int, label: String = tool.controls[index].label) {
+        val spec = tool.controls[index]
+        val v = values[index]
+        val text = when (spec.unit) {
+            "hue", "°" -> "${(v * 360).roundToInt()}°"
+            "±" -> "${(v * 200 - 100).roundToInt()}%"
+            else -> "${(v * 100).roundToInt()}%"
         }
+        StudioParameterSlider(label, v, spec.initial, 0f..1f, text, StudioAccent,
+            "slider_${tool.key}_$index", host, hueTrack = spec.unit == "hue",
+            onValueChange = { vm.updateLab(tool, index, it) })
     }
+
     if (tool == LabTool.INFRARED) {
-        val selected = infraredStocks.indexOfFirst { it.second == values.take(8) }
-        GlassSegments(infraredStocks.map { it.first }, selected.coerceAtLeast(0)) { i, slot ->
+        val selected = infraredStocks.indexOfFirst { it.second.drop(1) == values.subList(1, 8) && values[0] > 0f }
+        GlassSegments(infraredStocks.map { it.first }, selected.coerceAtLeast(0)) { i, cell ->
             LiquidGlassChip(infraredStocks[i].first, selected == i,
-                onClick = { vm.applyInfraredStock(infraredStocks[i].second + values.drop(8)) }, modifier = slot, segment = true)
+                onClick = { vm.applyInfraredStock(infraredStocks[i].second + values.drop(8)) },
+                modifier = cell, segment = true)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
+    val padding = FortnoxGlassMetrics.ContentHorizontalPadding
+    Column(Modifier.fillMaxWidth().padding(horizontal = padding)) {
+        slider(0, if (tool == LabTool.PALETTE || tool == LabTool.INFRARED) "Общая сила" else "Сила")
+    }
+    val labels = when (tool) {
+        LabTool.PALETTE -> listOf("Цвет 1", "Цвет 2", "Цвет 3")
+        LabTool.INFRARED -> listOf("Листва", "Небо", "Кожа", "Серые тона")
+        else -> emptyList()
+    }
+    if (labels.isNotEmpty()) {
+        GlassSegments(labels, slot.intValue, leadingWidth = 18.dp) { i, cell ->
+            val hue = values[if (tool == LabTool.PALETTE) 2 + 6 * i else 1 + i]
+            LiquidGlassChip(labels[i], slot.intValue == i, onClick = { slot.intValue = i },
+                modifier = cell, segment = true, leadingContent = {
+                    Box(Modifier.size(10.dp).background(Color.hsv(hue * 360f, .72f, .95f), CircleShape))
+                })
+        }
+    }
+    val offset = slot.intValue * 6
+    val (main, extra) = when (tool) {
+        LabTool.CURVE -> listOf(1, 4, 5, 6) to listOf(2, 3, 7)
+        LabTool.PALETTE -> listOf(offset + 1, offset + 2, 19 + slot.intValue) to (3..6).map { offset + it }
+        LabTool.INFRARED -> when (slot.intValue) {
+            0 -> listOf(1, 8, 5)
+            1 -> listOf(2, 9, 6)
+            2 -> listOf(3, 10)
+            else -> listOf(4, 7)
+        } to emptyList()
+        LabTool.INTERFERENCE -> listOf(1, 4, 3) to listOf(2, 5, 6)
+        LabTool.TRAIL -> listOf(1, 2, 3) to listOf(4, 5, 6)
+        LabTool.ASTIGMATISM -> listOf(1, 2, 3) to listOf(4, 5, 6)
+        LabTool.SOUP -> listOf(3, 1, 2) to listOf(4, 5, 6)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = padding),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        tool.controls.forEachIndexed { index, spec ->
-            if (tool == LabTool.PALETTE && index > 0 && (index - 1) / 6 != slotIndex.intValue)
-                return@forEachIndexed
-            val v = values[index]
-            val text = when (spec.unit) {
-                "hue", "°" -> "${(v * 360).roundToInt()}°"
-                "±" -> "${(v * 200 - 100).roundToInt()}%"
-                else -> "${(v * 100).roundToInt()}%"
-            }
-            StudioParameterSlider(spec.label, v, spec.initial, 0f..1f, text, StudioAccent,
-                "slider_${tool.key}_$index", host, hueTrack = spec.unit == "hue",
-                onValueChange = { vm.updateLab(tool, index, it) })
+        for (index in main) {
+            if (tool == LabTool.INFRARED && index <= 4) slider(index, "Оттенок")
+            else slider(index)
+        }
+        if (extra.isNotEmpty()) {
+            LiquidGlassChip(if (expanded.value) "Скрыть детали" else "Тонкая настройка",
+                onClick = { expanded.value = !expanded.value },
+                isActive = extra.any { values[it] != tool.defaults[it] },
+                testTag = "lab_details_${tool.name}")
+            if (expanded.value) for (index in extra) slider(index)
         }
     }
 }

@@ -197,8 +197,8 @@ enum class EffectToolItem(
 ) {
     GLASS("Стекло", "Матовое, мокрое и жидкое стекло", 0),
     PORCELAIN_GLOSS("Жемчуг", "Перламутр и голография", 0),
-    BLOOM("Блум", "Мягкое свечение и дымка", 0),
-    HALATION("Халация", "Контурное свечение бликов", 0),
+    BLOOM("Мягкое свечение", "Мягкое свечение и дымка", 0),
+    HALATION("Световой ореол", "Контурное свечение бликов", 0),
     STARBURST("Звёзды", "Звёздные блики", 0),
     VINTAGE_OPTICS("Оптика", "Оптика, призмы и движение", 1),
     LIGHT_LEAK("Засветки", "Засветка плёнки", 1),
@@ -209,14 +209,13 @@ enum class EffectToolItem(
     SPECTRAL_MASKS("Спектральные маски", "Два независимых цветовых диапазона", 0),
     FLUORESCENCE("Флуоресценция", "Свечение выбранного оттенка", 0),
     CHEMICAL_BATH("Химическая эмульсия", "Кристаллы, потёки и вымывание красителя", 1),
-    CURVE("Спектральные кривые", "Спектральные кривые", 1, LabTool.CURVE),
-    INFRARED("ИК-микшер", "ИК-микшер", 1, LabTool.INFRARED),
-    PALETTE("Палитра пресета", "Палитра пресета", 1, LabTool.PALETTE),
-    INTERFERENCE("Интерференция", "Интерференция", 1, LabTool.INTERFERENCE),
-    TRAIL("Цветная выдержка", "Цветная выдержка", 1, LabTool.TRAIL),
-    ASTIGMATISM("Астигматические блики", "Астигматические блики", 1, LabTool.ASTIGMATISM),
-    SOUP("Film Soup", "Film Soup", 1, LabTool.SOUP),
-    TRICOLOR("Триколор", "Триколор", 1, LabTool.TRICOLOR),
+    CURVE("Спектральные кривые", "Оттенок меняется от теней к светам", 1, LabTool.CURVE),
+    INFRARED("ИК-микшер", "Имитация инфракрасной плёнки", 1, LabTool.INFRARED),
+    PALETTE("Палитра пресета", "Выборочная замена трёх оттенков", 1, LabTool.PALETTE),
+    INTERFERENCE("Интерференция", "Радужные переливы тонкой плёнки", 1, LabTool.INTERFERENCE),
+    TRAIL("Цветной шлейф", "Длинная выдержка с разделением цветов", 1, LabTool.TRAIL),
+    ASTIGMATISM("Астигматические блики", "Вытянутые блики с поворотом по краям", 1, LabTool.ASTIGMATISM),
+    SOUP("Химические разводы", "Пятна красителя и цветные края", 1, LabTool.SOUP),
 }
 
 /**
@@ -903,8 +902,7 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.SOUP,
-        EffectToolItem.TRICOLOR -> copy(editorial = editorial.copy(lab = editorial.lab.set(tool.lab!!, tool.lab.defaults)))
+        EffectToolItem.SOUP -> copy(editorial = editorial.copy(lab = editorial.lab.set(tool.lab!!, tool.lab.defaults)))
         EffectToolItem.CHEMICAL_BATH -> copy(editorial = editorial.copy(chemicalBath = ChemicalBath()))
         EffectToolItem.LIGHT_LEAK -> copy(
             filmLeakIntensity = 0.0f,
@@ -1741,8 +1739,7 @@ data class FortnoxParams(
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.SOUP,
-        EffectToolItem.TRICOLOR -> editorial.lab[tool.lab!!].first() > 0f
+        EffectToolItem.SOUP -> editorial.lab[tool.lab!!].first() > 0f
         EffectToolItem.CHEMICAL_BATH -> editorial.chemicalBath.strength > 0f
         EffectToolItem.LIGHT_LEAK -> filmLeakIntensity > 0.002f
         EffectToolItem.GRAIN -> (grainAmount > 0.002f || emulsionTraces > 0.001f) && !bypassGrain
@@ -1778,8 +1775,7 @@ data class FortnoxParams(
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.SOUP,
-        EffectToolItem.TRICOLOR -> "${(editorial.lab[tool.lab!!].first() * 100).roundToInt()}%"
+        EffectToolItem.SOUP -> "${(editorial.lab[tool.lab!!].first() * 100).roundToInt()}%"
             EffectToolItem.CHEMICAL_BATH -> "${(editorial.chemicalBath.strength * 100).roundToInt()}%"
             EffectToolItem.LIGHT_LEAK -> "${(filmLeakIntensity * 100).roundToInt()}%"
             EffectToolItem.GRAIN -> "${(maxOf(grainAmount, emulsionTraces) * 100).roundToInt()}%"
@@ -3797,8 +3793,7 @@ class FortnoxViewModel : ViewModel() {
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.SOUP,
-        EffectToolItem.TRICOLOR -> arrayOf(tool.lab!!.key)
+        EffectToolItem.SOUP -> arrayOf(tool.lab!!.key)
             EffectToolItem.CHEMICAL_BATH -> arrayOf("chemicalBath")
             EffectToolItem.LIGHT_LEAK -> arrayOf(
                 "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness"
@@ -5876,6 +5871,8 @@ class FortnoxViewModel : ViewModel() {
     internal fun updateLab(tool: LabTool, index: Int, value: Float) {
         updateOpticalParams("${tool.key}.$index", tool.key) {
             val values = editorial.lab[tool].toMutableList()
+            // Give the first edit a visible preview. Respect an explicit zero after that.
+            if (index != 0 && values == tool.defaults && value != values[index]) values[0] = .65f
             values[index] = value
             copy(editorial = editorial.copy(lab = editorial.lab.set(tool, values)))
         }

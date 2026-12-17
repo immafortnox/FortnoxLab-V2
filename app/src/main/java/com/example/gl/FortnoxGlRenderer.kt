@@ -3003,6 +3003,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             val primary = min(values.size, 8)
             for (i in 0 until primary) compU.labValues[tool.ordinal * 8 + i] = values[i]
             if (tool == LabTool.PALETTE) {
+                for (i in 19..21) compU.labValues[56 + i - 19] = values[i]
                 for (i in 7..18) compU.labValues[64 + i - 7] = values[i]
             } else if (tool == LabTool.INFRARED) {
                 for (i in 8..10) compU.labValues[76 + i - 8] = values[i]

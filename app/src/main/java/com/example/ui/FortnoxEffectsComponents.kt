@@ -126,7 +126,7 @@ private val effectCatalog = buildList {
         it.mode != VintageOpticMode.OFFSET_SCREEN && it.mode != VintageOpticMode.ZINE_COPY
     }
     add("Ретро" to tools(EffectToolItem.VHS_TAPE) + screens)
-    add("Печать" to tools(EffectToolItem.SOUP, EffectToolItem.TRICOLOR) + paper + VintageOpticMode.labPrintModes
+    add("Печать" to tools(EffectToolItem.SOUP) + paper + VintageOpticMode.labPrintModes
         .filterNot { it in VintageOpticMode.unifiedPrintModes || it == plume.mode }
         .map { EffectEntry(EffectToolItem.LAB_PRINT, it) })
 }
@@ -335,8 +335,7 @@ private fun EffectInspectorSection(
             EffectToolItem.INTERFERENCE,
             EffectToolItem.TRAIL,
             EffectToolItem.ASTIGMATISM,
-            EffectToolItem.SOUP,
-            EffectToolItem.TRICOLOR -> LabInspector(tool.lab!!, params.editorial.lab, viewModel, hostView)
+            EffectToolItem.SOUP -> LabInspector(tool.lab!!, params.editorial.lab, viewModel, hostView)
             EffectToolItem.CHEMICAL_BATH -> ChemicalInspector(params.editorial.chemicalBath, viewModel, hostView)
             EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
             EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView)
@@ -388,7 +387,6 @@ internal fun EffectSymbol(tool: EffectToolItem, tint: Color = TextPrimary) {
                 EffectToolItem.TRAIL -> Icons.Rounded.PanoramaWideAngle
                 EffectToolItem.ASTIGMATISM -> Icons.Rounded.Flare
                 EffectToolItem.SOUP -> Icons.Rounded.WaterDrop
-                EffectToolItem.TRICOLOR -> Icons.Rounded.VerticalSplit
                 EffectToolItem.CHEMICAL_BATH -> Icons.Rounded.BlurOn
                 EffectToolItem.GRAIN -> Icons.Rounded.Grain
                 EffectToolItem.LAB_PRINT -> Icons.Rounded.Print

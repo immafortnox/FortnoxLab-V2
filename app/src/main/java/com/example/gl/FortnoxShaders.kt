@@ -2143,7 +2143,7 @@ object FortnoxShaders {
             if (band.x==band.y && trim.x==.5 && trim.y==.5 && trim.z==1.) return vec4(0.);
             float w=spectralWeight(p,vec4(band.x,0.,.025+.475*band.z,1.));
             float offset=fract(p.x-band.x+.5)-.5;
-            p.x=band.y+offset*trim.z;
+            p.x=fract(band.y+offset*trim.z);
             p.y=trim.x<.5?p.y*2.*trim.x:mix(p.y,1.,2.*trim.x-1.);
             p.z+=(trim.y-.5)*2.*p.z*(1.-p.z);
             return vec4(hslToRgb(p)*w,w);
@@ -2161,7 +2161,8 @@ object FortnoxShaders {
                     *(1.-smoothstep(.31,.58,src.r-src.b));
                 float neutral=1.-smoothstep(.02,.16,hsl.y*(1.-abs(2.*hsl.z-1.)));
                 float l=labY(c);
-                float reflected=l+stock.y*3.35*l*(1.-l)*(1.-.7*l);
+                // Monotone exposure shoulder keeps texture in bright foliage.
+                float reflected=l/(1.-.81*stock.y*(1.-l));
                 vec3 leaf=labPigment(ir.y,reflected,.92-.82*smoothstep(.65,1.,stock.y));
                 vec3 sky=labPigment(ir.z,l*(1.-stock.z*.91*(1.-l)),.92);
                 vec3 dye=mix(c,labPigment(stock.x,l,.92),neutral*stock.w);
@@ -2172,8 +2173,8 @@ object FortnoxShaders {
             }
             if (curve.x>0.) {
                 float pivot=mix(.16,.84,curve.w);
-                float h=labHue(stops.x,stops.y,smoothstep(.0,pivot,y));
-                h=labHue(h,stops.z,smoothstep(pivot,1.,y));
+                float h=y<pivot ? labHue(stops.x,stops.y,smoothstep(0.,pivot,y))
+                                : labHue(stops.y,stops.z,smoothstep(pivot,1.,y));
                 float w=spectralWeight(hsl,vec4(curve.y,0.,.025+.475*curve.z,curve.x));
                 c=mix(c,labPigment(h,labY(c),stops.w),w);
             }
@@ -2182,9 +2183,9 @@ object FortnoxShaders {
             if (palette.x>0.) {
                 vec3 p=rgbToHsl(c);
                 // All selections see the same developed image, never a previous replacement.
-                vec4 swaps=labSwap(p,palette.yzw,trim.xyz)
-                          +labSwap(p,uLab[16].xyz,vec3(uLab[16].w,uLab[17].xy))
-                          +labSwap(p,vec3(uLab[17].zw,uLab[18].x),uLab[18].yzw);
+                vec4 swaps=uLab[14].x*labSwap(p,palette.yzw,trim.xyz)
+                          +uLab[14].y*labSwap(p,uLab[16].xyz,vec3(uLab[16].w,uLab[17].xy))
+                          +uLab[14].z*labSwap(p,vec3(uLab[17].zw,uLab[18].x),uLab[18].yzw);
                 c=mix(c,swaps.rgb/max(.00001,swaps.a),palette.x*min(1.,swaps.a));
             }
             return c;
@@ -2207,7 +2208,8 @@ object FortnoxShaders {
                 vec3 phase=12.56637*thickness*sqrt(max(.1,1.-dot(p,p)))/vec3(650.,535.,445.);
                 vec3 fringe=.5+.5*cos(phase);
                 float l=labY(c);
-                c+=film.x*l*(1.-l)*(1.72*(fringe-labY(fringe))+.88*uLab[7].y*fringe);
+                float shadow=mix(1.,smoothstep(.02,.48,l),uLab[7].z);
+                c+=film.x*shadow*l*(1.-l)*(1.72*(fringe-labY(fringe))+.88*uLab[7].y*fringe);
                 c=applySoftGamutProtection(c);
             }
             if (trail.x>0.) {
@@ -2215,18 +2217,25 @@ object FortnoxShaders {
                 vec2 normal=vec2(-axis.y,axis.x);
                 vec3 sum=vec3(0.), weights=vec3(0.);
                 // One sample per time slice, three overlapping shutter windows.
-                for (int i=0;i<24;i++) {
-                    float t=(float(i)+.5)/24.;
+                float extent=.085*trail.y*trail.y;
+                int taps=int(clamp(ceil(extent*span), 8., 64.));
+                for (int i=0;i<taps;i++) {
+                    float t=(float(i)+.5)/float(taps);
                     vec2 path=axis*t+normal*(uLab[9].x-.5)*2.*t*(1.-t);
-                    vec3 s=labSample(uv-ratio*path*(.001+.085*trail.y*trail.y));
+                    vec2 coord=uv-ratio*path*extent;
+                    vec3 s=labSample(coord);
                     vec3 dt=t-(.5+vec3(-.31,0.,.31)*trail.w);
                     vec3 w=exp(-dt*dt*(3.+32.*trail.w));
+                    // Continue with the current pixel outside the frame instead of stretching edge lights.
+                    if(any(lessThan(coord,vec2(0.))) || any(greaterThan(coord,vec2(1.)))) s=src;
                     sum+=s*w*smoothstep(uLab[9].y*.88,uLab[9].y*.88+.12,max(s.r,max(s.g,s.b)));
                     weights+=w;
                 }
                 vec3 drag=sum/weights;
                 float gate=smoothstep(uLab[9].y*.88,uLab[9].y*.88+.12,max(src.r,max(src.g,src.b)));
-                c=applySoftGamutProtection(c+trail.x*(drag-src*gate)*.85);
+                vec3 delta=drag-src*gate;
+                delta=mix(delta,max(delta,vec3(0.))*(1.-c),uLab[9].z);
+                c=applySoftGamutProtection(c+trail.x*delta*.85);
             }
             if (spot.x>0.) {
                 vec2 axis=labAxis(6.283185*spot.z);
@@ -2238,18 +2247,19 @@ object FortnoxShaders {
                 vec2 radius=ratio*(.001+.029*spot.y*spot.y);
                 vec3 glow=vec3(0.);
                 float norm=0.;
-                for(int i=0;i<12;i++){
-                    float t=(float(i)+.5)/6.-1.;
-                    float w=exp(-2.6*t*t);
+                int halfSteps=int(clamp(ceil(.029*spot.y*spot.y*span), 5., 24.));
+                for(int i=-halfSteps;i<=halfSteps;i++){
+                    float t=float(i)/float(halfSteps);
+                    float w=exp(-mix(4.6,.6,uLab[11].z)*t*t);
                     vec3 a=labSample(uv+axis*radius*t);
-                    vec3 b=labSample(uv+vec2(-axis.y,axis.x)*radius*t*.63);
+                    vec3 b=uLab[11].y>0. ? labSample(uv+vec2(-axis.y,axis.x)*radius*t*.63) : vec3(0.);
                     glow+=w*(a*smoothstep(.88*spot.w,.88*spot.w+.12,labY(a))
                         +uLab[11].y*b*smoothstep(.88*spot.w,.88*spot.w+.12,labY(b)));
                     norm+=w;
                 }
                 c+=(1.-c)*(1.-exp(-2.2*spot.x*glow/norm));
             }
-            vec4 soup=uLab[12], plate=uLab[14];
+            vec4 soup=uLab[12];
             if (soup.x>0.) {
                 vec2 q=p*mix(14.,2.,soup.y)+uLab[13].y*17.;
                 vec2 flow=vec2(organicGrainCluster(q,7.),organicGrainCluster(q,23.));
@@ -2258,18 +2268,11 @@ object FortnoxShaders {
                           +.08*organicGrainCluster(q*17.,21.);
                 float depth=bath+soup.z*.72-.89;
                 float rim=exp(-abs(depth)*44.)*uLab[13].x;
-                vec3 pigment=hslToRgb(vec3(soup.w+flow.x*.43-.19,.94,.52));
+                float coverage=smoothstep(-.09,.14,depth);
+                vec3 pigment=hslToRgb(vec3(fract(soup.w+(flow.x-.44)*.86*uLab[13].z),.94,.52));
                 vec3 stain=(1.-c)*pigment*.76-c*(1.-pigment)*.43;
-                c=applySoftGamutProtection(c+soup.x*(smoothstep(-.09,.14,depth)*stain
-                    +rim*(.29-.61*c)+.24*flow.y*(.5-c)));
-            }
-            if (plate.x>0.) {
-                // Register three separation negatives around the green plate.
-                vec2 d=ratio*(labAxis(6.283185*plate.z)*plate.y*.009+vec2(-p.y,p.x)*uLab[15].y*.027);
-                vec3 plates=clamp(c+vec3(labSample(uv+d).r-src.r,0.,labSample(uv-d).b-src.b),0.,1.);
-                vec3 density=-log(max(plates,vec3(.001)));
-                density=mix(density,density.gbr,.4*uLab[15].x);
-                c=mix(c,exp(-density*(.62+plate.w*.94)),plate.x);
+                c=applySoftGamutProtection(c+soup.x*(coverage*stain
+                    +rim*(.29-.61*c)+.24*coverage*flow.y*(.5-c)));
             }
             return c;
         }
@@ -9178,7 +9181,7 @@ object FortnoxShaders {
             }
             if (uLab[0].x+uLab[2].x+uLab[4].x>0.)
                 combined=labColor(clamp(combined,0.,1.),rawOriginalColor);
-            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[12].x+uLab[14].x>0.)
+            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[12].x>0.)
                 combined=labOptics(combined,rawOriginalColor,uprightUv,effFrameRes);
             if (uFluor.w > 0.0) {
                 combined = fluoresce(combined,texture(uBaseTexture,stage1Uv).rgb,stage1FrameUv,
