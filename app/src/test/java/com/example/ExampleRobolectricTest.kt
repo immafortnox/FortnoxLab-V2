@@ -113,9 +113,9 @@ class ExampleRobolectricTest {
         assertEquals(setOf(LabTool.CURVE, LabTool.INFRARED, LabTool.PALETTE, LabTool.GRADIENT), lut.editorial.lab.layers.keys)
         vm.saveCurrentAsUserRecipe("Lab")
         val recipe = vm.uiState.value.userRecipes.first()
-        vm.toggleAppliedEffect(EffectToolItem.SOUP)
+        vm.toggleAppliedEffect(EffectToolItem.GLOW)
         val muted = vm.uiState.value.params.forRendering()
-        assertFalse(muted.isEffectActive(EffectToolItem.SOUP))
+        assertFalse(muted.isEffectActive(EffectToolItem.GLOW))
         assertTrue(muted.isEffectActive(EffectToolItem.TRAIL))
         vm.resetSingleEffect(EffectToolItem.CURVE)
         assertFalse(vm.uiState.value.params.isEffectActive(EffectToolItem.CURVE))
@@ -126,7 +126,7 @@ class ExampleRobolectricTest {
         vm.updateFilterIntensity(.5f)
         val scaled = vm.uiState.value.params.editorial.lab
         assertEquals(.34f, scaled[LabTool.TRAIL][0], .001f)
-        assertEquals(.36f, scaled[LabTool.SOUP][0], .001f)
+        assertEquals(.36f, scaled[LabTool.GLOW][0], .001f)
     }
 
 
@@ -7621,21 +7621,20 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun legendColorsKeepTheirProfileWhenEffectsAreToggled() {
-        checkDreamcoreProfiles("Легенды", (206..215).toSet())
+    fun phosphorColorsKeepTheirProfileWhenEffectsAreToggled() {
+        checkDreamcoreProfiles("Люминофоры", (216..225).toSet())
         val vm = FortnoxViewModel()
-        for (preset in buildLegendPresets()) {
+        for (preset in buildPhosphorPresets()) {
             vm.applyPreset(preset)
-            val full = vm.uiState.value.params.editorial.lab
-            assertEquals(2, full.layers.size)
-            vm.updateFilterIntensity(.5f)
-            for ((tool, values) in preset.params.editorial.lab.layers) {
-                assertEquals(values.first() * .5f, vm.uiState.value.params.editorial.lab[tool][0], .001f)
-            }
+            val full = vm.uiState.value.params
+            assertTrue(full.editorial.fluorescence.amount > 0f)
+            assertTrue(full.starburst + full.causticGlint + full.silkNetIntensity +
+                full.halationIntensity + full.haloPrism + full.dreamMist + full.prismEdgeSmear > 0f)
             vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
-            assertFalse(vm.uiState.value.params.editorial.lab.active)
+            val color = vm.uiState.value.params
+            assertEquals(0f, color.editorial.fluorescence.amount + color.prismEdgeSmear +
+                color.haloPrism + color.hologramIntensity + color.anamorphicStreak + color.spectralPrism, .001f)
             vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
-            vm.updateFilterIntensity(1f)
         }
     }
 

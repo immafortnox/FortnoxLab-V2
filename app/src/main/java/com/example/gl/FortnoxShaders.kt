@@ -2052,6 +2052,67 @@ object FortnoxShaders {
             return ink*smoothstep(0.,.26,x)*.82 + x*.18;
         }
 
+        // Fluorescent dyes respond to chroma and exposure before any lens passes.
+        vec3 phosphorDyes(vec3 c, int profile) {
+            float y=dot(c,vec3(.2126,.7152,.0722));
+            float v=max(c.r,max(c.g,c.b));
+            float chroma=v-min(c.r,min(c.g,c.b));
+            float cool=smoothstep(-.012,.15,c.b-c.r);
+            float leaf=smoothstep(.01,.15,c.g-c.b)*smoothstep(-.09,.04,c.g-c.r);
+            float fire=smoothstep(.015,.22,c.r-c.b);
+            float sun=smoothstep(.02,.23,min(c.r,c.g)-c.b);
+            float mid=4.*y*(1.-y);
+            float pale=1.-smoothstep(.04,.25,chroma);
+            float edge=exp(-65.*(v-.64)*(v-.64));
+            float skin=fire*smoothstep(.01,.11,c.r-c.g)*smoothstep(.0,.12,c.g-c.b)
+                       *(1.-smoothstep(.31,.52,chroma));
+            vec3 d;
+            if(profile==216) {
+                d=c.bgr*vec3(.78,.48,1.22)+mid*vec3(.19,.0,.43);
+                d=mix(d,vec3(.09,.04,.93)*v+vec3(1.,.03,.28)*edge,leaf);
+                d+=cool*vec3(.02,.61,.21)*y;
+            } else if(profile==217) {
+                d=y*mix(vec3(.16,.52,.52),vec3(1.24,.98,.49),smoothstep(.24,.83,v));
+                d+=vec3(.63,.92,.01)*max(sun,leaf)*(.32*mid+.52*edge);
+                d+=cool*mid*vec3(.21,.0,.49);
+            } else if(profile==218) {
+                float frost=sqrt(y)*(.55+.45*y);
+                d=frost*vec3(.66,1.07,1.19)+vec3(.33,.06,.13)*pale*mid;
+                d=mix(d,vec3(1.5,.13,.28)*v,fire*(1.-.68*sun));
+                d+=leaf*vec3(.41,.0,.24)*edge;
+            } else if(profile==219) {
+                d=y*vec3(.61,.92,1.04)+mid*vec3(.0,.08,.06);
+                d=mix(d,vec3(1.63,.19,.025)*v+vec3(.0,.58,.09)*y*y,max(fire,leaf*.72));
+                d+=cool*vec3(.06,.02,.39)*edge;
+            } else if(profile==220) {
+                d=y*vec3(.63,.73,1.19);
+                d=mix(d,v*mix(vec3(.12,.02,1.61),vec3(.0,1.42,.83),smoothstep(.32,.83,v)),max(leaf,cool));
+                d+=vec3(.97,.13,.51)*mid*max(fire,edge*.32);
+            } else if(profile==221) {
+                d=mix(vec3(.04,.84,.63)*sqrt(y),vec3(1.21,.63,.84)*sqrt(y),smoothstep(.12,.63,y));
+                d+=vec3(.24,.04,.19)*mid*(cool+fire);
+                d=mix(d,vec3(.08,1.1,.82)*v,leaf*.81);
+            } else if(profile==222) {
+                d=vec3(.13,.45,.23)*y+vec3(1.,.56,1.31)*y*y;
+                d+=vec3(.54,.03,.94)*max(cool,leaf*edge)*mid;
+                d+=vec3(.79,.37,.03)*sun*mid;
+            } else if(profile==223) {
+                d=vec3(.09,.23,.74)*y+vec3(.51,.23,.56)*y*y;
+                d+=vec3(.0,1.17,.73)*max(cool,leaf)*(.62*edge+.38*mid);
+                d+=fire*vec3(1.,.23,.48)*v;
+            } else if(profile==224) {
+                d=mix(vec3(.19,.88,1.45)*y,vec3(1.51,.07,.38)*v,smoothstep(-.08,.11,c.r-c.b));
+                d+=vec3(.52,.72,.0)*sun*mid+vec3(.62,.0,.29)*cool*edge;
+            } else if(profile==225) {
+                d=vec3(.61,.12,.82)*y+vec3(.59,.22,.0)*y*y;
+                float heat=smoothstep(.29,.95,v+.26*sun-.19*cool);
+                d+=vec3(.94,.44,.015)*heat+vec3(.0,.54,.31)*heat*heat;
+            } else return c;
+            float white=smoothstep(.77,1.,y)*pale;
+            float strength=(1.-white)*(.94-.64*skin)*smoothstep(.0,.12,v);
+            return mix(c,applySoftGamutProtection(d),strength);
+        }
+
         vec3 mythDyes(vec3 c, int profile) {
             float y = dot(c,vec3(.2126,.7152,.0722));
             float peak = max(c.r,max(c.g,c.b));
@@ -2334,21 +2395,6 @@ object FortnoxShaders {
                     norm+=w;
                 }
                 c+=(1.-c)*(1.-exp(-2.2*spot.x*glow/norm));
-            }
-            vec4 soup=uLab[12];
-            if (soup.x>0.) {
-                vec2 q=p*mix(14.,2.,soup.y)+uLab[13].y*17.;
-                vec2 flow=vec2(organicGrainCluster(q,7.),organicGrainCluster(q,23.));
-                q+=flow*.91;
-                float bath=.68*organicGrainCluster(q,11.)+.24*organicGrainCluster(q*3.2,3.)
-                          +.08*organicGrainCluster(q*17.,21.);
-                float depth=bath+soup.z*.72-.89;
-                float rim=exp(-abs(depth)*44.)*uLab[13].x;
-                float coverage=smoothstep(-.09,.14,depth);
-                vec3 pigment=hslToRgb(vec3(fract(soup.w+(flow.x-.44)*.86*uLab[13].z),.94,.52));
-                vec3 stain=(1.-c)*pigment*.76-c*(1.-pigment)*.43;
-                c=applySoftGamutProtection(c+soup.x*(coverage*stain
-                    +rim*(.29-.61*c)+.24*coverage*flow.y*(.5-c)));
             }
             return c;
         }
@@ -4344,7 +4390,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 196 && uSpectralProfile <= 215) {
+            if (uSpectralProfile >= 216 && uSpectralProfile <= 225) {
+                graded = phosphorDyes(clamp(graded,0.,1.),uSpectralProfile);
+            } else if (uSpectralProfile >= 196 && uSpectralProfile <= 215) {
                 graded = mythDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 188 && uSpectralProfile <= 195) {
                 graded = lookingGlassDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
@@ -9257,7 +9305,7 @@ object FortnoxShaders {
             }
             if (uLab[0].x+uLab[2].x+uLab[4].x+uLab[20].x>0.)
                 combined=labColor(clamp(combined,0.,1.),rawOriginalColor);
-            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[12].x+uLab[22].x>0.)
+            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[22].x>0.)
                 combined=labOptics(combined,rawOriginalColor,uprightUv,effFrameRes);
             if (uFluor.w > 0.0) {
                 combined = fluoresce(combined,texture(uBaseTexture,stage1Uv).rgb,stage1FrameUv,

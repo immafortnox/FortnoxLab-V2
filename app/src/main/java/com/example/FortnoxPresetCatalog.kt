@@ -5,7 +5,7 @@ object FortnoxPresetCatalog {
         buildPresetsPart1() + buildPresetsPart2() + buildPresetsPart3()
     ).map { calibratePhotochemicalBenchmark(it) } + buildReferencePresets() +
         buildReagentPresets() + buildFacadePresets() + buildAfterglowPresets() +
-        buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildLegendPresets()
+        buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildPhosphorPresets()
 
     private val retiredPresetIds = setOf(
         "fable_lantern", "fable_aurora", "fable_rowan", "fable_tide",

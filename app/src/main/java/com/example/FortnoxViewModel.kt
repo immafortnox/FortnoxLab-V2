@@ -217,7 +217,6 @@ enum class EffectToolItem(
     ASTIGMATISM("Астигматические блики", "Вытянутые блики с поворотом по краям", 1, LabTool.ASTIGMATISM),
     GRADIENT("Карта яркости", "Три оттенка от теней к светам", 1, LabTool.GRADIENT),
     GLOW("Выборочное свечение", "Свечение по оттенку и яркости", 0, LabTool.GLOW),
-    SOUP("Химические разводы", "Пятна красителя и цветные края", 1, LabTool.SOUP),
 }
 
 /**
@@ -904,7 +903,7 @@ private fun FortnoxParams.withoutEffect(tool: EffectToolItem): FortnoxParams =
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.GRADIENT, EffectToolItem.GLOW, EffectToolItem.SOUP -> copy(editorial = editorial.copy(lab = editorial.lab.set(tool.lab!!, tool.lab.defaults)))
+        EffectToolItem.GRADIENT, EffectToolItem.GLOW -> copy(editorial = editorial.copy(lab = editorial.lab.set(tool.lab!!, tool.lab.defaults)))
         EffectToolItem.CHEMICAL_BATH -> copy(editorial = editorial.copy(chemicalBath = ChemicalBath()))
         EffectToolItem.LIGHT_LEAK -> copy(
             filmLeakIntensity = 0.0f,
@@ -1741,7 +1740,7 @@ data class FortnoxParams(
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.GRADIENT, EffectToolItem.GLOW, EffectToolItem.SOUP -> editorial.lab[tool.lab!!].first() > 0f
+        EffectToolItem.GRADIENT, EffectToolItem.GLOW -> editorial.lab[tool.lab!!].first() > 0f
         EffectToolItem.CHEMICAL_BATH -> editorial.chemicalBath.strength > 0f
         EffectToolItem.LIGHT_LEAK -> filmLeakIntensity > 0.002f
         EffectToolItem.GRAIN -> (grainAmount > 0.002f || emulsionTraces > 0.001f) && !bypassGrain
@@ -1777,7 +1776,7 @@ data class FortnoxParams(
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.GRADIENT, EffectToolItem.GLOW, EffectToolItem.SOUP -> "${(editorial.lab[tool.lab!!].first() * 100).roundToInt()}%"
+        EffectToolItem.GRADIENT, EffectToolItem.GLOW -> "${(editorial.lab[tool.lab!!].first() * 100).roundToInt()}%"
             EffectToolItem.CHEMICAL_BATH -> "${(editorial.chemicalBath.strength * 100).roundToInt()}%"
             EffectToolItem.LIGHT_LEAK -> "${(filmLeakIntensity * 100).roundToInt()}%"
             EffectToolItem.GRAIN -> "${(maxOf(grainAmount, emulsionTraces) * 100).roundToInt()}%"
@@ -1905,7 +1904,7 @@ enum class SpectrumSubTag(val label: String) {
             "facade_marigold",
             "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
             "district_courtyard", "district_towers",
-            "legend_bat", "legend_jelly", "legend_silk", "legend_nymph", "legend_night", "legend_wisp", "legend_sand", "legend_swan", "legend_storm", "legend_berry",
+            "phosphor_orchid", "phosphor_honey", "phosphor_moon", "phosphor_fox", "phosphor_wings", "phosphor_snow", "phosphor_violet", "phosphor_jelly", "phosphor_sun", "phosphor_ember",
             "glass_thunder", "glass_peacock", "glass_gilt", "glass_umbra",
             "glass_fern", "glass_plum", "glass_citrus", "glass_tea",
             "fable_attic", "fable_birch", "fable_hothouse", "fable_cinder", "fable_curtain",
@@ -3792,7 +3791,7 @@ class FortnoxViewModel : ViewModel() {
         EffectToolItem.INTERFERENCE,
         EffectToolItem.TRAIL,
         EffectToolItem.ASTIGMATISM,
-        EffectToolItem.GRADIENT, EffectToolItem.GLOW, EffectToolItem.SOUP -> arrayOf(tool.lab!!.key)
+        EffectToolItem.GRADIENT, EffectToolItem.GLOW -> arrayOf(tool.lab!!.key)
             EffectToolItem.CHEMICAL_BATH -> arrayOf("chemicalBath")
             EffectToolItem.LIGHT_LEAK -> arrayOf(
                 "filmLeakIntensity", "filmLeakPalette", "filmLeakAngle", "filmLeakSoftness"

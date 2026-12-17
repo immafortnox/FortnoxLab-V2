@@ -24,8 +24,6 @@ enum class LabTool(val spatial: Boolean, vararg fields: LabControl) {
         bipolar("Изгиб"), knob("Порог яркости", .36f), knob("Сохранение деталей", 0f)),
     ASTIGMATISM(true, knob("Радиус", .32f), angle(45), knob("Порог яркости", .66f),
         knob("Поворот по краям", .75f), knob("Поперечный луч", .28f), knob("Мягкость", .5f)),
-    SOUP(true, knob("Размер пятен", .38f), knob("Площадь пятен", .48f), hue("Краситель", 22),
-        knob("Контур пятен", .55f), knob("Положение пятен", .22f), knob("Разброс оттенков", .5f)),
     GRADIENT(false, hue("Тени", 255), hue("Полутона", 333), hue("Света", 42),
         knob("Центр полутонов"), knob("Насыщенность", .85f), knob("Исходные цвета", .12f)),
     GLOW(true, hue("Исходный оттенок", 25), knob("Порог яркости", .42f), knob("Радиус", .38f),

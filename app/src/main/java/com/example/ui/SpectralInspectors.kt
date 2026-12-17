@@ -153,7 +153,6 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
         LabTool.INTERFERENCE -> listOf(1, 4, 3) to listOf(2, 5, 6)
         LabTool.TRAIL -> listOf(1, 2, 3) to listOf(4, 5, 6)
         LabTool.ASTIGMATISM -> listOf(1, 2, 3) to listOf(4, 5, 6)
-        LabTool.SOUP -> listOf(3, 1, 2) to listOf(4, 5, 6)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = padding),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
