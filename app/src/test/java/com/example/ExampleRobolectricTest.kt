@@ -110,7 +110,7 @@ class ExampleRobolectricTest {
         val layers = original.editorial.lab
         assertEquals(layers, LabSettings.read(layers.json()))
         val lut = com.example.gl.Lut3dEngine.stripSpatialParamsForLutBake(original)
-        assertEquals(setOf(LabTool.CURVE, LabTool.INFRARED, LabTool.PALETTE), lut.editorial.lab.layers.keys)
+        assertEquals(setOf(LabTool.CURVE, LabTool.INFRARED, LabTool.PALETTE, LabTool.GRADIENT), lut.editorial.lab.layers.keys)
         vm.saveCurrentAsUserRecipe("Lab")
         val recipe = vm.uiState.value.userRecipes.first()
         vm.toggleAppliedEffect(EffectToolItem.SOUP)
@@ -7621,8 +7621,22 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun mythColorsKeepTheirProfileWhenEffectsAreToggled() {
-        checkDreamcoreProfiles("Небылицы", (196..205).toSet())
+    fun legendColorsKeepTheirProfileWhenEffectsAreToggled() {
+        checkDreamcoreProfiles("Легенды", (206..215).toSet())
+        val vm = FortnoxViewModel()
+        for (preset in buildLegendPresets()) {
+            vm.applyPreset(preset)
+            val full = vm.uiState.value.params.editorial.lab
+            assertEquals(2, full.layers.size)
+            vm.updateFilterIntensity(.5f)
+            for ((tool, values) in preset.params.editorial.lab.layers) {
+                assertEquals(values.first() * .5f, vm.uiState.value.params.editorial.lab[tool][0], .001f)
+            }
+            vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+            assertFalse(vm.uiState.value.params.editorial.lab.active)
+            vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
+            vm.updateFilterIntensity(1f)
+        }
     }
 
     private fun checkDreamcoreProfiles(title: String, profiles: Set<Int>) {

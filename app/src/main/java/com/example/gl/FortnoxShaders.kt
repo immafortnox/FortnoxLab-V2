@@ -605,7 +605,7 @@ object FortnoxShaders {
         uniform float uGrainMidtones;
         uniform float uGrainHighlights;
         uniform float uGrainRoughness;
-        uniform vec4 uLab[20];
+        uniform vec4 uLab[24];
         uniform vec4 uBandA, uBandB, uFluor, uBath;
         uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
@@ -2114,6 +2114,56 @@ object FortnoxShaders {
                 air = mythRamp(t, 0x161427u, 0x272337u, 0xd9d5bdu);
                 plant = mythRamp(t, 0x281805u, 0x9c723eu, 0xffffdau);
                 spark = mythInk(0x103affu);
+            } else if (profile == 206) { // Кровь дракона
+                base = mythRamp(y, 0x180c21u, 0x74304du, 0xffd2acu);
+                air = mythRamp(t, 0x530019u, 0xec0924u, 0xffac30u);
+                plant = mythRamp(t, 0x092737u, 0x127577u, 0xc3ffd5u);
+                spark = mythInk(0xffc938u);
+            } else if (profile == 207) { // Море над городом
+                base = mythRamp(y, 0x320c32u, 0xe16a5cu, 0xfff3d8u);
+                air = mythRamp(t, 0x251060u, 0x0073ccu, 0x39ffdeu);
+                plant = mythRamp(t, 0x133743u, 0x9050bcu, 0xffacd3u);
+                spark = mythInk(0x25ffcfu);
+            } else if (profile == 208) { // Пряничная луна
+                base = mythRamp(y, 0x1d1037u, 0x5958a9u, 0xffe9bbu);
+                air = mythRamp(t, 0x491945u, 0xff9145u, 0xfff9cdu);
+                plant = mythRamp(t, 0x281043u, 0xf65a24u, 0xffe860u);
+                spark = mythInk(0x52ffffu);
+            } else if (profile == 209) { // Стеклянная нимфа
+                base = mythRamp(y, 0x05212cu, 0x5ca499u, 0xffeafau);
+                air = mythRamp(t, 0x1c2358u, 0xa986eeu, 0xffffd9u);
+                plant = mythRamp(t, 0x065256u, 0x40e8b3u, 0xfffae1u);
+                spark = mythInk(0xf05178u);
+            } else if (profile == 210) { // Ночная почта
+                base = mythRamp(y, 0x170c25u, 0x653153u, 0xffb872u);
+                air = mythRamp(t, 0x060d29u, 0x123db1u, 0x47cdfdu);
+                plant = mythRamp(t, 0x141133u, 0x136383u, 0xf6a952u);
+                spark = mythInk(0xff2109u);
+            } else if (profile == 211) { // Блуждающий огонь
+                base = mythRamp(y, 0x1b0c41u, 0x6b39a0u, 0xffccebu);
+                air = mythRamp(t, 0x162d38u, 0x53f5c2u, 0xefff8au);
+                plant = mythRamp(t, 0x23073fu, 0x9722d3u, 0xf67968u);
+                spark = mythInk(0xabff0au);
+            } else if (profile == 212) { // Песочные часы
+                base = mythRamp(y, 0x210d14u, 0xad5523u, 0xfff18eu);
+                air = mythRamp(t, 0x832127u, 0xff6121u, 0xfffe93u);
+                plant = mythRamp(t, 0x130e36u, 0x333ac1u, 0x71ddebu);
+                spark = mythInk(0xff3385u);
+            } else if (profile == 213) { // Пепельная лилия
+                base = mythRamp(y, 0x171726u, 0x726478u, 0xfff2eau);
+                air = mythRamp(t, 0x151130u, 0x92acd4u, 0xffdadbu);
+                plant = mythRamp(t, 0x390f2du, 0xe52386u, 0xffe1d4u);
+                spark = mythInk(0x41fbeau);
+            } else if (profile == 214) { // Гроза в бутылке
+                base = mythRamp(y, 0x071817u, 0x087673u, 0xe7ffa2u);
+                air = mythRamp(t, 0x1c0c55u, 0x4725fbu, 0x19fcfdu);
+                plant = mythRamp(t, 0x0a1632u, 0x2580bau, 0xffff50u);
+                spark = mythInk(0xffee16u);
+            } else if (profile == 215) { // Ежевичное солнце
+                base = mythRamp(y, 0x260c30u, 0x973055u, 0xffb797u);
+                air = mythRamp(t, 0x400539u, 0xf02c70u, 0xffeabeu);
+                plant = mythRamp(t, 0x082139u, 0x07b4a1u, 0xdfff93u);
+                spark = mythInk(0xff8316u);
             } else {
                 return c;
             }
@@ -2178,6 +2228,14 @@ object FortnoxShaders {
                 float w=spectralWeight(hsl,vec4(curve.y,0.,.025+.475*curve.z,curve.x));
                 c=mix(c,labPigment(h,labY(c),stops.w),w);
             }
+            vec4 ramp=uLab[20], balance=uLab[21];
+            if (ramp.x>0.) {
+                float l=clamp(labY(c),0.,1.);
+                float mid=.16+.68*balance.x;
+                float h=l<mid ? labHue(ramp.y,ramp.z,smoothstep(0.,mid,l))
+                              : labHue(ramp.z,ramp.w,smoothstep(mid,1.,l));
+                c=mix(c,labPigment(h,l,balance.y),ramp.x*(1.-balance.z));
+            }
             // Select the developed hue, so a preset's false colours can be edited directly.
             vec4 palette=uLab[4], trim=uLab[5];
             if (palette.x>0.) {
@@ -2199,6 +2257,24 @@ object FortnoxShaders {
             float span=max(res.x,res.y);
             vec2 ratio=span/res;
             vec2 p=(uv-.5)/ratio;
+            vec4 glowBand=uLab[22], spread=uLab[23];
+            if (glowBand.x>0.) {
+                // Integrate the masked light before diffusion, never threshold the blurred colour.
+                float softness=.025+.24*spread.z;
+                float radius=.001+.031*glowBand.w*glowBand.w;
+                float energy=0., norm=0.;
+                for(int i=0;i<37;i++){
+                    float r=float(i)/37.;
+                    vec3 s=labSample(uv+ratio*radius*r*labAxis(float(i)*2.399963));
+                    float w=exp(-3.2*r*r);
+                    float light=labY(s);
+                    float mask=spectralWeight(rgbToHsl(s),vec4(glowBand.y,0.,.025+.475*spread.x,1.));
+                    energy+=w*mask*light*smoothstep(glowBand.z-softness,glowBand.z+softness,light);
+                    norm+=w;
+                }
+                vec3 tint=hslToRgb(vec3(spread.y,.92,.62));
+                c+=(1.-c)*(1.-exp(-4.2*glowBand.x*tint*energy/norm));
+            }
             vec4 film=uLab[6], trail=uLab[8], spot=uLab[10];
             if (film.x>0.) {
                 // Thin film phase varies with incidence, local density and surface relief.
@@ -4268,7 +4344,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 196 && uSpectralProfile <= 205) {
+            if (uSpectralProfile >= 196 && uSpectralProfile <= 215) {
                 graded = mythDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
             } else if (uSpectralProfile >= 188 && uSpectralProfile <= 195) {
                 graded = lookingGlassDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);
@@ -9179,9 +9255,9 @@ object FortnoxShaders {
             if (uBandA.w + uBandB.w > 0.0) {
                 combined = spectralTint(clamp(combined,0.0,1.0),clamp(baseColor,0.0,1.0));
             }
-            if (uLab[0].x+uLab[2].x+uLab[4].x>0.)
+            if (uLab[0].x+uLab[2].x+uLab[4].x+uLab[20].x>0.)
                 combined=labColor(clamp(combined,0.,1.),rawOriginalColor);
-            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[12].x>0.)
+            if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[12].x+uLab[22].x>0.)
                 combined=labOptics(combined,rawOriginalColor,uprightUv,effFrameRes);
             if (uFluor.w > 0.0) {
                 combined = fluoresce(combined,texture(uBaseTexture,stage1Uv).rgb,stage1FrameUv,

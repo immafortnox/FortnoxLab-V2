@@ -116,9 +116,9 @@ private val effectCatalog = buildList {
         .map { EffectEntry(EffectToolItem.LAB_PRINT, it) }
         .partition { it.mode == VintageOpticMode.EDGE_CORONA }
     val plume = EffectEntry(EffectToolItem.LAB_PRINT, VintageOpticMode.PLUME)
-    add("Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
+    add("Свет" to tools(EffectToolItem.GLOW, EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
         EffectToolItem.FLUORESCENCE, EffectToolItem.SPECTRAL_MASKS, EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona + plume)
-    add("Палитра" to tools(EffectToolItem.CURVE, EffectToolItem.INFRARED, EffectToolItem.PALETTE))
+    add("Палитра" to tools(EffectToolItem.GRADIENT, EffectToolItem.CURVE, EffectToolItem.INFRARED, EffectToolItem.PALETTE))
     add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.CHEMICAL_BATH, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
     add("Оптика" to tools(EffectToolItem.INTERFERENCE, EffectToolItem.TRAIL, EffectToolItem.ASTIGMATISM) + optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION))
     add("Призмы" to optics(LensOpticsGroup.PRISMS))
@@ -335,7 +335,7 @@ private fun EffectInspectorSection(
             EffectToolItem.INTERFERENCE,
             EffectToolItem.TRAIL,
             EffectToolItem.ASTIGMATISM,
-            EffectToolItem.SOUP -> LabInspector(tool.lab!!, params.editorial.lab, viewModel, hostView)
+            EffectToolItem.GRADIENT, EffectToolItem.GLOW, EffectToolItem.SOUP -> LabInspector(tool.lab!!, params.editorial.lab, viewModel, hostView)
             EffectToolItem.CHEMICAL_BATH -> ChemicalInspector(params.editorial.chemicalBath, viewModel, hostView)
             EffectToolItem.GRAIN -> GrainEffectInspector(params, viewModel, hostView)
             EffectToolItem.VHS_TAPE -> VhsTapeEffectInspector(params, viewModel, hostView)
@@ -386,6 +386,8 @@ internal fun EffectSymbol(tool: EffectToolItem, tint: Color = TextPrimary) {
                 EffectToolItem.INTERFERENCE -> Icons.Rounded.BlurCircular
                 EffectToolItem.TRAIL -> Icons.Rounded.PanoramaWideAngle
                 EffectToolItem.ASTIGMATISM -> Icons.Rounded.Flare
+                EffectToolItem.GRADIENT -> Icons.Rounded.Gradient
+                EffectToolItem.GLOW -> Icons.Rounded.Flare
                 EffectToolItem.SOUP -> Icons.Rounded.WaterDrop
                 EffectToolItem.CHEMICAL_BATH -> Icons.Rounded.BlurOn
                 EffectToolItem.GRAIN -> Icons.Rounded.Grain

@@ -893,7 +893,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uBandB = GLES30.glGetUniformLocation(prog, "uBandB")
         val uFluor = GLES30.glGetUniformLocation(prog, "uFluor")
         val labLocation = GLES30.glGetUniformLocation(prog, "uLab[0]")
-        val labValues = FloatArray(20 * 4)
+        val labValues = FloatArray(24 * 4)
         val uBath = GLES30.glGetUniformLocation(prog, "uBath")
         val uPrintOptics = GLES30.glGetUniformLocation(prog, "uPrintOptics")
         val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
@@ -3001,7 +3001,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         for (tool in LabTool.entries) {
             val values = params.editorial.lab[tool]
             val primary = min(values.size, 8)
-            for (i in 0 until primary) compU.labValues[tool.ordinal * 8 + i] = values[i]
+            // Vectors 14..19 hold the three palette slots and IR masks.
+            val start = when (tool) {
+                LabTool.GRADIENT -> 80
+                LabTool.GLOW -> 88
+                else -> tool.ordinal * 8
+            }
+            for (i in 0 until primary) compU.labValues[start + i] = values[i]
             if (tool == LabTool.PALETTE) {
                 for (i in 19..21) compU.labValues[56 + i - 19] = values[i]
                 for (i in 7..18) compU.labValues[64 + i - 7] = values[i]

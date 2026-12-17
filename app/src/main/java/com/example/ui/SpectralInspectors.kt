@@ -3,6 +3,7 @@ package com.example.ui
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.mutableStateOf
@@ -139,6 +140,8 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
     }
     val offset = slot.intValue * 6
     val (main, extra) = when (tool) {
+        LabTool.GLOW -> listOf(1, 2, 3) to listOf(4, 5, 6)
+        LabTool.GRADIENT -> listOf(1, 2, 3) to listOf(4, 5, 6)
         LabTool.CURVE -> listOf(1, 4, 5, 6) to listOf(2, 3, 7)
         LabTool.PALETTE -> listOf(offset + 1, offset + 2, 19 + slot.intValue) to (3..6).map { offset + it }
         LabTool.INFRARED -> when (slot.intValue) {
@@ -154,6 +157,13 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = padding),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (tool == LabTool.GRADIENT) {
+            val pivot = .16f + .68f * values[4]
+            fun ink(i: Int) = Color.hsv(values[i] * 360f, values[5], .95f)
+            Box(Modifier.fillMaxWidth().height(8.dp).background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0f to ink(1), pivot to ink(2), 1f to ink(3)), CircleShape))
+        }
         for (index in main) {
             if (tool == LabTool.INFRARED && index <= 4) slider(index, "Оттенок")
             else slider(index)
