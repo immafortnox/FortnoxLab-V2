@@ -143,7 +143,7 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
     }
     val offset = slot.intValue * 6
     val (main, extra) = when (tool) {
-        LabTool.GLOW -> listOf(1, 5, 2, 3) to listOf(4, 6)
+        LabTool.GLOW -> listOf(1, 5, 3) to listOf(2, 4, 6)
         LabTool.GRADIENT -> listOf(1, 2, 3) to listOf(4, 5, 6)
         LabTool.CURVE -> listOf(1, 4, 5, 6) to listOf(2, 3, 7)
         LabTool.PALETTE -> listOf(offset + 1, offset + 2, 19 + slot.intValue) to (3..6).map { offset + it }
@@ -153,9 +153,9 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
             2 -> listOf(3, 10)
             else -> listOf(4, 7)
         } to emptyList()
-        LabTool.INTERFERENCE -> listOf(1, 4, 3) to listOf(2, 5, 6)
-        LabTool.TRAIL -> listOf(1, 2, 3) to listOf(4, 5, 6)
-        LabTool.ASTIGMATISM -> listOf(1, 2, 3) to listOf(4, 5, 6)
+        LabTool.INTERFERENCE -> listOf(1, 4) to listOf(2, 3, 5, 6)
+        LabTool.TRAIL -> listOf(1, 2) to listOf(3, 4, 5, 6)
+        LabTool.ASTIGMATISM -> listOf(1, 2) to listOf(3, 4, 5, 6)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = padding),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -2014,7 +2014,7 @@ enum class SpectrumSubTag(val label: String) {
             "facade_marigold",
             "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
             "district_courtyard", "district_towers",
-            "phosphor_orchid", "phosphor_honey", "phosphor_moon", "phosphor_fox", "phosphor_wings", "phosphor_snow", "phosphor_violet", "phosphor_jelly", "phosphor_sun", "phosphor_ember",
+            "mirage_bell", "mirage_silk", "mirage_moth", "mirage_dawn", "mirage_lake", "mirage_veil",
             "glass_thunder", "glass_peacock", "glass_gilt", "glass_umbra",
             "glass_fern", "glass_plum", "glass_citrus", "glass_tea",
             "fable_attic", "fable_birch", "fable_hothouse", "fable_cinder", "fable_curtain",

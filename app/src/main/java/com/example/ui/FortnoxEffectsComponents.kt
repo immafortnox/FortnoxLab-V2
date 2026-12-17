@@ -34,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import com.example.BandSlot
 import com.example.FortnoxParams
-import com.example.LensOpticsGroup
 import com.example.VintageOpticMode
 import com.example.ui.theme.ControlSubtle
 import com.example.ui.theme.FortnoxShapes
@@ -100,7 +99,13 @@ import com.example.FortnoxViewModel
 import java.util.Locale
 
 internal data class EffectEntry(val tool: EffectToolItem, val mode: VintageOpticMode? = null) {
-    val label get() = mode?.label ?: tool.label
+    val label get() = when (mode) {
+        VintageOpticMode.SPLIT_PRISM -> "Двойное преломление"
+        VintageOpticMode.CAUSTIC -> "Блики воды"
+        VintageOpticMode.HELIOS_SWIRL -> "Вихревое боке"
+        VintageOpticMode.Y2K_LCD -> "ЖК-экран"
+        else -> mode?.label ?: tool.label
+    }
     val id get() = (mode?.name ?: tool.name).lowercase(Locale.US)
 
     fun isActive(params: FortnoxParams) =
@@ -122,28 +127,47 @@ private val families = listOf(
 
 private fun EffectEntry.family() = families.firstOrNull { this in it.layers }
 
-private val effectCatalog = buildList {
-    fun tools(vararg items: EffectToolItem) = items.map { EffectEntry(it) }
-    fun optics(group: LensOpticsGroup) = VintageOpticMode.modesForLensGroup(group).map {
-        EffectEntry(EffectToolItem.VINTAGE_OPTICS, it)
+private fun optic(mode: VintageOpticMode) = EffectEntry(
+    if (mode.isLabPrint) EffectToolItem.LAB_PRINT else EffectToolItem.VINTAGE_OPTICS, mode
+)
+
+private fun tools(vararg items: EffectToolItem) = items.map { EffectEntry(it) }
+private fun optics(vararg modes: VintageOpticMode) = modes.map(::optic)
+
+private val effectCatalog = listOf(
+    "Свет" to tools(EffectToolItem.GLOW, EffectToolItem.BLOOM, EffectToolItem.HALATION,
+        EffectToolItem.STARBURST, EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE),
+    "Цвет" to tools(EffectToolItem.PALETTE, EffectToolItem.GRADIENT, EffectToolItem.INFRARED,
+        EffectToolItem.INTERFERENCE, EffectToolItem.CHEMICAL_BATH),
+    "Оптика" to tools(EffectToolItem.GLASS, EffectToolItem.TRAIL, EffectToolItem.ASTIGMATISM) +
+        optics(VintageOpticMode.CAUSTIC, VintageOpticMode.DREAMCORE_PRISM,
+            VintageOpticMode.SPLIT_PRISM, VintageOpticMode.FISHEYE, VintageOpticMode.HELIOS_SWIRL),
+    "Ретро" to tools(EffectToolItem.GRAIN, EffectToolItem.VHS_TAPE) +
+        optics(VintageOpticMode.RISOGRAPH, VintageOpticMode.ZINE_COPY,
+            VintageOpticMode.RETRO_PIXEL, VintageOpticMode.Y2K_LCD, VintageOpticMode.SABATTIER)
+)
+
+// A saved recipe can use optics outside the short list. Keep their individual resets accessible.
+private val secondaryEffects = (VintageOpticMode.entries.filterNot { it == VintageOpticMode.FROSTED_GLASS }.map(::optic) +
+    tools(EffectToolItem.PORCELAIN_GLOSS, EffectToolItem.SPECTRAL_MASKS))
+    .minus((effectCatalog.flatMap { it.second } + families.flatMap { it.layers }).toSet())
+
+internal fun catalogEntries(group: Int, params: FortnoxParams) =
+    effectCatalog[group].second + secondaryEffects.filter { entry ->
+        val target = when {
+            entry.tool == EffectToolItem.SPECTRAL_MASKS -> 1
+            entry.tool == EffectToolItem.LAB_PRINT -> 3
+            else -> 2
+        }
+        group == target && entry.isActive(params)
     }
-    val (corona, media) = VintageOpticMode.unifiedPrintModes
-        .map { EffectEntry(EffectToolItem.LAB_PRINT, it) }
-        .partition { it.mode == VintageOpticMode.EDGE_CORONA }
-    val plume = EffectEntry(EffectToolItem.LAB_PRINT, VintageOpticMode.PLUME)
-    add("Свет" to tools(EffectToolItem.GLOW, EffectToolItem.BLOOM, EffectToolItem.HALATION, EffectToolItem.STARBURST,
-        EffectToolItem.LIGHT_LEAK, EffectToolItem.VIGNETTE) + corona + plume)
-    add("Палитра" to tools(EffectToolItem.GRADIENT, EffectToolItem.INFRARED, EffectToolItem.PALETTE))
-    add("Фактура" to tools(EffectToolItem.GRAIN, EffectToolItem.CHEMICAL_BATH, EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS))
-    add("Оптика" to tools(EffectToolItem.INTERFERENCE, EffectToolItem.TRAIL, EffectToolItem.ASTIGMATISM) + optics(LensOpticsGroup.LENS) + optics(LensOpticsGroup.MOTION).filterNot { it.mode == VintageOpticMode.SHUTTER_TRAIL })
-    add("Призмы" to optics(LensOpticsGroup.PRISMS))
-    val (screens, paper) = media.partition {
-        it.mode != VintageOpticMode.OFFSET_SCREEN && it.mode != VintageOpticMode.ZINE_COPY
-    }
-    add("Ретро" to tools(EffectToolItem.VHS_TAPE) + screens)
-    add("Печать" to paper + VintageOpticMode.labPrintModes
-        .filterNot { it in VintageOpticMode.unifiedPrintModes || it == plume.mode }
-        .map { EffectEntry(EffectToolItem.LAB_PRINT, it) })
+
+@Composable
+internal fun EffectDetails(id: String, changed: Boolean, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable(id) { androidx.compose.runtime.mutableStateOf(false) }
+    LiquidGlassChip(if (expanded) "Свернуть" else "Тонкая настройка",
+        onClick = { expanded = !expanded }, isActive = changed, testTag = "details_$id")
+    if (expanded) content()
 }
 
 @Composable
@@ -204,7 +228,7 @@ internal fun EffectsStudioSection(
     val positions = effectCatalog.map { rememberLazyListState() }
     if (selected != null) {
         Column(
-            modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            modifier.verticalScroll(androidx.compose.runtime.key(selected.id) { rememberScrollState() }).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
             selected.family()?.let { family ->
@@ -244,7 +268,7 @@ internal fun EffectsStudioSection(
             contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
-            items(effectCatalog[group].second, key = { it.id }) { root ->
+            items(catalogEntries(group, uiState.params), key = { it.id }) { root ->
                 val family = root.family()
                 val activeLayers = family?.layers.orEmpty().filter { it.isActive(uiState.params) }
                 val entry = activeLayers.firstOrNull { uiState.params.isEffectEnabled(it.tool) }

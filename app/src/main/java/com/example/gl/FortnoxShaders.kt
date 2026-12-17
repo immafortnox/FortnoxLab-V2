@@ -2052,6 +2052,60 @@ object FortnoxShaders {
             return ink*smoothstep(0.,.26,x)*.82 + x*.18;
         }
 
+        // Separate the hue of reflected light from the density of each dye.
+        vec3 mirageDyes(vec3 c, int profile) {
+            float y = dot(c, vec3(.2126,.7152,.0722));
+            float peak = max(c.r,max(c.g,c.b));
+            float chroma = peak-min(c.r,min(c.g,c.b));
+            float t = mix(y,peak,.29);
+            float sky = smoothstep(.004,.115,c.b-dot(c.rg,vec2(.55,.45)));
+            float leaf = smoothstep(.012,.145,c.g-c.b)*smoothstep(-.105,.035,c.g-c.r);
+            float red = smoothstep(.035,.32,c.r-max(c.g,c.b));
+            float skin = smoothstep(.016,.11,c.r-c.g)*smoothstep(.005,.10,c.g-c.b)
+                       *(1.-smoothstep(.34,.55,chroma));
+            float light = smoothstep(.4,.91,t);
+            float band = 4.*light*(1.-light);
+            vec3 ink;
+            if (profile == 226) {
+                ink = mythRamp(t,0x171447u,0x9875c5u,0xffe8c1u);
+                ink = mix(ink,mix(vec3(.78,.045,.21),vec3(1.,.66,.34),light),sky);
+                ink = mix(ink,vec3(.01,.93,.85)*(.42+t),leaf);
+                ink += red*vec3(.4,.12,-.17);
+            } else if (profile == 227) {
+                ink = mythRamp(t,0x3b082fu,0xb14b48u,0xffedadu);
+                ink = mix(ink,mix(vec3(.68,.16,.01),vec3(1.,.95,.28),sqrt(t)),leaf);
+                ink = mix(ink,mix(vec3(.16,.04,.35),vec3(.74,.58,1.),light),sky);
+                ink += vec3(.27,.16,-.06)*band*(1.-sky);
+            } else if (profile == 228) {
+                // Silver base. Only chromatic lights expose the violet and lime layers.
+                ink = vec3(y)*vec3(.83,1.,1.09);
+                float neon = smoothstep(.07,.31,chroma);
+                ink = mix(ink,mix(vec3(.22,.02,.73),vec3(.95,.16,1.),light),sky*neon);
+                ink = mix(ink,vec3(.72,1.,.08)*(.54+t),max(leaf,red)*neon);
+                ink += vec3(.09,-.09,.24)*band*(1.-neon);
+            } else if (profile == 229) {
+                ink = mythRamp(sqrt(t),0x294669u,0xefa1b8u,0xfff4dbu);
+                ink = mix(ink,mix(vec3(.27,.71,.91),vec3(.71,1.,.88),light),sky);
+                ink = mix(ink,mix(vec3(.49,.32,.86),vec3(1.,.71,.8),light),leaf);
+                ink += red*vec3(.17,.09,-.24);
+            } else if (profile == 230) {
+                ink = mythRamp(t,0x002639u,0x00927au,0xfaff85u);
+                ink = mix(ink,mix(vec3(.48,.13,.09),vec3(1.,.57,.22),light),sky);
+                ink = mix(ink,mix(vec3(.04,.31,.31),vec3(.25,1.,.68),light),leaf);
+                ink += vec3(.61,.27,-.12)*max(red,band*leaf);
+            } else {
+                ink = mythRamp(t,0x240d29u,0xb01456u,0xff996eu);
+                ink = mix(ink,mix(vec3(.11,.06,.21),vec3(.66,.04,.16),light),sky);
+                ink = mix(ink,vec3(.025,.64,1.)*(.44+t),max(leaf,band*(1.-sky)));
+                ink += red*vec3(.28,-.04,.24);
+            }
+            // Preserve microcontrast through hue crossings, and taper to paper white.
+            float density = mix(t,dot(ink,vec3(.2126,.7152,.0722)),.40);
+            ink += density-dot(ink,vec3(.2126,.7152,.0722));
+            float weight = smoothstep(.0,.21,t)*(1.-smoothstep(.83,1.,y))*(.87-.57*skin);
+            return mix(c,applySoftGamutProtection(ink),weight);
+        }
+
         // Fluorescent dyes respond to chroma and exposure before any lens passes.
         vec3 phosphorDyes(vec3 c, int profile) {
             float y=dot(c,vec3(.2126,.7152,.0722));
@@ -4404,7 +4458,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 216 && uSpectralProfile <= 225) {
+            if (uSpectralProfile >= 226 && uSpectralProfile <= 231) {
+                graded = mirageDyes(clamp(graded,0.,1.),uSpectralProfile);
+            } else if (uSpectralProfile >= 216 && uSpectralProfile <= 225) {
                 graded = phosphorDyes(clamp(graded,0.,1.),uSpectralProfile);
             } else if (uSpectralProfile >= 196 && uSpectralProfile <= 215) {
                 graded = mythDyes(clamp(graded, 0.0, 1.0), uSpectralProfile);

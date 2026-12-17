@@ -145,83 +145,87 @@ internal fun GrainEffectInspector(
             hostView = hostView,
             onValueChange = viewModel::updateGrainSize
         )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_grain_resolution),
-            value = params.grainResolution,
-            defaultValue = 0.65f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.grainResolution * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_grain_resolution",
-            hostView = hostView,
-            onValueChange = viewModel::updateGrainResolution
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_grain_roughness),
-            value = params.grainRoughness,
-            defaultValue = 0.35f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.grainRoughness * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_grain_roughness",
-            hostView = hostView,
-            onValueChange = viewModel::updateGrainRoughness
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_grain_chroma),
-            value = params.grainChroma,
-            defaultValue = 0.0f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.grainChroma * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_grain_chroma",
-            hostView = hostView,
-            onValueChange = viewModel::updateGrainChroma
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_emulsion_traces),
-            value = params.emulsionTraces,
-            defaultValue = 0.0f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.emulsionTraces * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_emulsion_traces",
-            hostView = hostView,
-            onValueChange = viewModel::updateEmulsionTraces
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_grain_shadows),
-            value = params.grainShadows,
-            defaultValue = 0.70f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.grainShadows * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_grain_shadows",
-            hostView = hostView,
-            onValueChange = viewModel::updateGrainShadows
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_grain_midtones),
-            value = params.grainMidtones,
-            defaultValue = 0.65f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.grainMidtones * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_grain_midtones",
-            hostView = hostView,
-            onValueChange = viewModel::updateGrainMidtones
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_grain_highlights),
-            value = params.grainHighlights,
-            defaultValue = 0.25f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.grainHighlights * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_grain_highlights",
-            hostView = hostView,
-            onValueChange = viewModel::updateGrainHighlights
-        )
+        EffectDetails("grain", params.grainResolution != .65f || params.grainRoughness != .35f ||
+            params.grainChroma != 0f || params.emulsionTraces != 0f || params.grainShadows != .70f ||
+            params.grainMidtones != .65f || params.grainHighlights != .25f) {
+            StudioParameterSlider(
+                label = stringResource(R.string.param_grain_resolution),
+                value = params.grainResolution,
+                defaultValue = 0.65f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.grainResolution * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_grain_resolution",
+                hostView = hostView,
+                onValueChange = viewModel::updateGrainResolution
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_grain_roughness),
+                value = params.grainRoughness,
+                defaultValue = 0.35f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.grainRoughness * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_grain_roughness",
+                hostView = hostView,
+                onValueChange = viewModel::updateGrainRoughness
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_grain_chroma),
+                value = params.grainChroma,
+                defaultValue = 0.0f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.grainChroma * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_grain_chroma",
+                hostView = hostView,
+                onValueChange = viewModel::updateGrainChroma
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_emulsion_traces),
+                value = params.emulsionTraces,
+                defaultValue = 0.0f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.emulsionTraces * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_emulsion_traces",
+                hostView = hostView,
+                onValueChange = viewModel::updateEmulsionTraces
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_grain_shadows),
+                value = params.grainShadows,
+                defaultValue = 0.70f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.grainShadows * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_grain_shadows",
+                hostView = hostView,
+                onValueChange = viewModel::updateGrainShadows
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_grain_midtones),
+                value = params.grainMidtones,
+                defaultValue = 0.65f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.grainMidtones * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_grain_midtones",
+                hostView = hostView,
+                onValueChange = viewModel::updateGrainMidtones
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_grain_highlights),
+                value = params.grainHighlights,
+                defaultValue = 0.25f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.grainHighlights * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_grain_highlights",
+                hostView = hostView,
+                onValueChange = viewModel::updateGrainHighlights
+            )
+        }
     }
 }
 
@@ -290,44 +294,47 @@ internal fun VhsTapeEffectInspector(
             hostView = hostView,
             onValueChange = viewModel::updateVhsLineJitter
         )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_vhs_chroma_noise),
-            value = params.vhsChromaNoise,
-            defaultValue = 0.0f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.vhsChromaNoise * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_vhs_chroma_noise",
-            hostView = hostView,
-            onValueChange = viewModel::updateVhsChromaNoise
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_vhs_tape_floor),
-            value = params.vhsTapeFloor,
-            defaultValue = 0.0f,
-            valueRange = 0.00f..1.00f,
-            formattedValue = "${(params.vhsTapeFloor * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_vhs_tape_floor",
-            hostView = hostView,
-            onValueChange = viewModel::updateVhsTapeFloor
-        )
-        val tintLabel = when {
-            params.vhsFloorTint < -0.18f -> "Холодный"
-            params.vhsFloorTint > 0.18f -> "Тёплый"
-            else -> "Нейтральный"
+        EffectDetails("vhs", params.vhsChromaNoise != 0f || params.vhsTapeFloor != 0f ||
+            params.vhsFloorTint != 0f) {
+            StudioParameterSlider(
+                label = stringResource(R.string.param_vhs_chroma_noise),
+                value = params.vhsChromaNoise,
+                defaultValue = 0.0f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.vhsChromaNoise * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_vhs_chroma_noise",
+                hostView = hostView,
+                onValueChange = viewModel::updateVhsChromaNoise
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_vhs_tape_floor),
+                value = params.vhsTapeFloor,
+                defaultValue = 0.0f,
+                valueRange = 0.00f..1.00f,
+                formattedValue = "${(params.vhsTapeFloor * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_vhs_tape_floor",
+                hostView = hostView,
+                onValueChange = viewModel::updateVhsTapeFloor
+            )
+            val tintLabel = when {
+                params.vhsFloorTint < -0.18f -> "Холодный"
+                params.vhsFloorTint > 0.18f -> "Тёплый"
+                else -> "Нейтральный"
+            }
+            StudioParameterSlider(
+                label = stringResource(R.string.param_vhs_floor_tint),
+                value = params.vhsFloorTint,
+                defaultValue = 0.0f,
+                valueRange = -1.00f..1.00f,
+                formattedValue = tintLabel,
+                accentColor = StudioAccent,
+                testTag = "slider_vhs_floor_tint",
+                hostView = hostView,
+                onValueChange = viewModel::updateVhsFloorTint
+            )
         }
-        StudioParameterSlider(
-            label = stringResource(R.string.param_vhs_floor_tint),
-            value = params.vhsFloorTint,
-            defaultValue = 0.0f,
-            valueRange = -1.00f..1.00f,
-            formattedValue = tintLabel,
-            accentColor = StudioAccent,
-            testTag = "slider_vhs_floor_tint",
-            hostView = hostView,
-            onValueChange = viewModel::updateVhsFloorTint
-        )
     }
 
 }

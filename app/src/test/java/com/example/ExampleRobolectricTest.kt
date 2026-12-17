@@ -81,6 +81,39 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun editorAuditGrainDetailsPreserveSettingsWhenCollapsed() {
+        val vm = FortnoxViewModel()
+        composeTestRule.setContent {
+            FortnoxLabTheme {
+                com.example.ui.GrainEffectInspector(vm.uiState.value.params, vm,
+                    androidx.compose.ui.platform.LocalView.current)
+            }
+        }
+        val details = composeTestRule.onNodeWithTag("details_grain")
+        val advanced = composeTestRule.onNodeWithTag("slider_grain_resolution")
+        composeTestRule.onNodeWithTag("slider_grain_size").assertIsDisplayed()
+        advanced.assertDoesNotExist()
+        details.performClick()
+        advanced.performSemanticsAction(SemanticsActions.SetProgress) { it(.39f) }
+        details.performClick()
+        advanced.assertDoesNotExist()
+        assertEquals(.39f, vm.uiState.value.params.grainResolution, .001f)
+    }
+
+    @Test
+    fun editorAuditCompactCatalogKeepsLegacyOpticsEditable() {
+        val vm = FortnoxViewModel()
+        fun catalog() = (0..3).flatMap { com.example.ui.catalogEntries(it, vm.uiState.value.params) }
+        val clean = catalog()
+        assertEquals(26, clean.distinctBy { it.id }.size)
+        vm.updateAnalogPrintIntensity(.5f, VintageOpticMode.OFFSET_SCREEN)
+        assertEquals(1, catalog().count { it.mode == VintageOpticMode.OFFSET_SCREEN })
+        vm.resetVintageOpticMode(VintageOpticMode.OFFSET_SCREEN)
+        assertEquals(clean, catalog())
+        assertFalse(vm.presets.any { it.id.startsWith("phosphor_") && it.params.spectralProfile in 216..225 })
+    }
+
+    @Test
     fun groupedLightingOpensActiveLayerAndSwitchesControls() {
         val vm = FortnoxViewModel()
         vm.updateBand(BandSlot.UV, "amount") { it.copy(amount = .42f) }
@@ -112,7 +145,7 @@ class ExampleRobolectricTest {
     @Test
     fun editorAuditStrengthAndModesPreserveManualEdits() {
         val vm = FortnoxViewModel()
-        val preset = buildPhosphorPresets().first()
+        val preset = buildMiragePresets().first()
         vm.applyPreset(preset)
         vm.updateExposure(.27f)
         vm.updateSaturation(.63f)
@@ -7612,13 +7645,13 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun phosphorColorsKeepTheirProfileWhenEffectsAreToggled() {
-        checkDreamcoreProfiles("Люминофоры", (216..225).toSet())
+    fun mirageColorsKeepTheirProfileWhenEffectsAreToggled() {
+        checkDreamcoreProfiles("Иномирье", (226..231).toSet())
         val vm = FortnoxViewModel()
-        for (preset in buildPhosphorPresets()) {
+        for (preset in buildMiragePresets()) {
             vm.applyPreset(preset)
             val full = vm.uiState.value.params
-            assertTrue(full.editorial.fluorescence.amount > 0f)
+            assertTrue(full.grainAmount > 0f)
             assertTrue(full.starburst + full.causticGlint + full.silkNetIntensity +
                 full.halationIntensity + full.haloPrism + full.dreamMist + full.prismEdgeSmear > 0f)
             vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
@@ -7844,7 +7877,7 @@ class ExampleRobolectricTest {
         assertEquals(edited.activePresetId, viewModel.uiState.value.activePresetId)
 
         composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
-        openEffectGroup("Печать")
+        composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_zine_copy"))
         composeTestRule.onNodeWithTag("open_effect_zine_copy").performClick()
         composeTestRule.waitForIdle()
         assertEquals(expectedReset, viewModel.uiState.value.params)
