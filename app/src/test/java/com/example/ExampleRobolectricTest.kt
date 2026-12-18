@@ -81,6 +81,20 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun engineParityBlurFootprintIsIndependentOfPreviewResolution() {
+        for (reference in listOf(800, 400, 184)) {
+            for (scale in listOf(1, 2, 4)) {
+                val w = reference / scale
+                val h = w / 2
+                val x = com.example.gl.FortnoxGlRenderer.blurStep(w, w, reference)
+                val y = com.example.gl.FortnoxGlRenderer.blurStep(w, h, reference)
+                assertEquals(1f / reference, x, 1e-6f)
+                assertEquals(x * w, y * h, 1e-6f)
+            }
+        }
+    }
+
+    @Test
     fun editorAuditGrainDetailsPreserveSettingsWhenCollapsed() {
         val vm = FortnoxViewModel()
         composeTestRule.setContent {

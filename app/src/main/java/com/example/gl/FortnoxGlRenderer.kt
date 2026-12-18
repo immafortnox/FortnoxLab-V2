@@ -40,6 +40,10 @@ import kotlin.math.roundToInt
 class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
     companion object {
+        // A blur step is measured in the reference pyramid, not in device pixels.
+        internal fun blurStep(longSide: Int, axis: Int, reference: Int): Float =
+            longSide.toFloat() / (reference * axis.toFloat())
+
         private const val TAG = "FortnoxGlRenderer"
         private const val INV_SQRT2 = 0.70710677f
 
@@ -1690,14 +1694,15 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         targetA: FboTarget,
         targetB: FboTarget,
         initialSourceTexId: Int,
+        referenceSide: Int,
         cardinalRadius: Float,
         diagonalRadius: Float
     ) {
         GLES30.glViewport(0, 0, targetA.width, targetA.height)
         GLES30.glUniform2f(
             blurU.uTexelSize,
-            1.0f / targetA.width.toFloat(),
-            1.0f / targetA.height.toFloat()
+            blurStep(max(targetA.width, targetA.height), targetA.width, referenceSide),
+            blurStep(max(targetA.width, targetA.height), targetA.height, referenceSide)
         )
 
         // Stage 1: Cardinal 0° (Horizontal) and 90° (Vertical)
@@ -2045,7 +2050,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         val halColor = params.halationColorMode
         // Normalize extraction texel step to 1800px reference so edge detection & pre-filtering match 1:1 on 4K export
-        val resScale = (max(imageWidth, imageHeight).toFloat() / 1800.0f).coerceIn(0.45f, 3.5f)
+        val resScale = max(imageWidth, imageHeight).toFloat() / 1800.0f
         val srcTexelW = (1.0f / imageWidth.toFloat().coerceAtLeast(1f)) * resScale
         val srcTexelH = (1.0f / imageHeight.toFloat().coerceAtLeast(1f)) * resScale
 
@@ -2184,6 +2189,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboHalationA,
+                    referenceSide = 800,
                     targetB = fboHalationB,
                     initialSourceTexId = fboHalationA.textureId,
                     cardinalRadius = max(0.4f, params.halationRadius * 0.72f * halRadiusScale),
@@ -2270,6 +2276,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboBloomHalfA,
+                    referenceSide = 800,
                     targetB = fboBloomHalfB,
                     initialSourceTexId = fboBloomHalfA.textureId,
                     cardinalRadius = max(0.55f, 0.45f + rNorm * 0.52f),
@@ -2280,6 +2287,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboBloomQuarterA,
+                    referenceSide = 400,
                     targetB = fboBloomQuarterB,
                     initialSourceTexId = fboBloomHalfA.textureId,
                     cardinalRadius = max(0.80f, 0.70f + rNorm * 0.85f),
@@ -2290,6 +2298,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboBloomEighthA,
+                    referenceSide = 184,
                     targetB = fboBloomEighthB,
                     initialSourceTexId = fboBloomQuarterA.textureId,
                     cardinalRadius = max(1.05f, 0.95f + rNorm * 1.15f),

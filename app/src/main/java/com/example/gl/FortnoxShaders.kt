@@ -283,7 +283,8 @@ object FortnoxShaders {
                 acc += s6 * w6;
             }
 
-            fragColor = acc;
+            // Unity DC gain prevents cumulative dimming across the four blur passes.
+            fragColor = acc / (w0 + 2.0*(w1+w2+w3+w4+w5+w6));
         }
     """
 
@@ -873,6 +874,49 @@ object FortnoxShaders {
                 vec2 g = (g1 * 0.34 + g2 * 0.45) * (1.0 / max(2.4, f * 0.48));
                 return vec3(h, g);
             }
+        }
+
+        // Project chroma toward the neutral axis at constant luminance. The last
+        // 6% of the available gamut is a soft knee, shared by all three channels.
+        vec3 fitChroma(vec3 rgb, float y) {
+            vec3 d = rgb - y;
+            float top = max(d.r, max(d.g,d.b)) / max(1e-6, 1.-y);
+            float bottom = -min(d.r, min(d.g,d.b)) / max(1e-6, y);
+            float used = max(top,bottom);
+            if (used <= .94) return rgb;
+            float excess = used-.94;
+            float mapped = .94 + .06 * excess / (.06+excess);
+            return clamp(y+d*(mapped/used),0.,1.);
+        }
+
+        vec3 toneExposure(vec3 rgb, float ev, float brightness) {
+            float y = clamp(dot(rgb,vec3(.2126,.7152,.0722)),0.,1.);
+            float gain = exp2(ev*.68);
+            float target = y*gain;
+            if (gain > 1. && y > .38) {
+                // Match both slope and value at the knee, reaching white only at y=1.
+                float room = 1.-.38*gain;
+                float dx = y-.38;
+                target = .38*gain + gain*dx*room/(room+(gain-1.)*dx/.62);
+            }
+            target += brightness*1.2*target*(1.-target);
+            vec3 scaled = rgb*(target/max(y,1e-6));
+            return fitChroma(scaled,target);
+        }
+
+        vec3 toneContrast(vec3 rgb, float amount) {
+            float y = clamp(dot(rgb,vec3(.2126,.7152,.0722)),0.,1.);
+            // Monotone even at maximum contrast. Fix black, middle grey and white.
+            float target = y + amount*1.48*y*(1.-y)*(2.*y-1.);
+            return fitChroma(rgb*(target/max(y,1e-6)),target);
+        }
+
+        vec3 blendGrade(vec3 base, vec3 grade, float strength) {
+            if (strength <= 1.) return clamp(mix(base, grade, strength),0.,1.);
+            // Extend the grade along its original direction without reapplying the film curve.
+            vec3 delta = (grade-base)*((strength-1.)*.45);
+            vec3 room = max(vec3(0.),mix(grade,1.-grade,step(vec3(0.),delta)));
+            return clamp(grade + delta*room/(max(room,vec3(.00001))+abs(delta)),0.,1.);
         }
 
         vec3 applySoftGamutProtection(vec3 c) {
@@ -2502,13 +2546,13 @@ object FortnoxShaders {
             float frameAspect = effFrameRes.x / max(1.0, effFrameRes.y);
             vec2 frameTexel = 1.0 / max(effFrameRes, vec2(1.0));
             float frameResScale = clamp(max(effFrameRes.x, effFrameRes.y) / 1800.0, 0.45, 3.5);
-            vec2 frameNormTexel = frameTexel * frameResScale;
+            vec2 frameNormTexel = frameTexel * (max(effFrameRes.x,effFrameRes.y)/1800.);
 
             vec2 centerVec = clampedUv - vec2(0.5);
             float radialDist = length(centerVec);
             vec2 texel = 1.0 / max(uResolution, vec2(1.0));
             // Resolution-normalized texel step so 1920px preview and 4096px export match 1:1
-            float resScale = clamp(max(uResolution.x, uResolution.y) / 1800.0, 0.45, 3.5);
+            float resScale = max(uResolution.x, uResolution.y) / 1800.0;
             vec2 normTexel = texel * resScale;
 
             vec3 rawOriginalColor = texture(uBaseTexture, safeUv).rgb;
@@ -3522,22 +3566,11 @@ object FortnoxShaders {
 
             // 2. Calibrated Color Filter Grading Pipeline (Protected Highlights, Shadows & Gamut)
             vec3 graded = baseColor;
-            float baseLuma = dot(baseColor, vec3(0.2126, 0.7152, 0.0722));
             float gradeScale = clamp(filterScale, 0.0, 1.0);
 
             // 2.1 Highlight-Safe Exposure & Midtone Brightness
             if (abs(uExposure) > 0.001 || abs(uBrightness) > 0.001) {
-                float effExp = uExposure * (0.35 + 0.65 * gradeScale);
-                float evGain = exp2(effExp * 0.68);
-                vec3 expLifted = graded * evGain;
-                if (effExp > 0.0) {
-                    graded = expLifted / (vec3(1.0) + max(vec3(0.0), expLifted - vec3(0.75)) * (effExp * 0.48));
-                } else {
-                    graded = expLifted;
-                }
-                float midBell = 4.0 * baseLuma * (1.0 - baseLuma);
-                graded += vec3(uBrightness * 0.30 * (0.45 + 0.55 * midBell));
-                graded = clamp(graded, vec3(0.0), vec3(1.0));
+                graded = toneExposure(graded, uExposure, uBrightness);
             }
 
             // 2.1b Darkroom Chemical Push / Pull Development (with toe/shoulder guard)
@@ -3601,16 +3634,7 @@ object FortnoxShaders {
             // 2.4 Balanced Filmic S-Curve Contrast (with Toe & Shoulder Protection) & Matte Fade
             float effContrast = clamp(uContrast, -0.50, 0.50);
             if (abs(effContrast) > 0.003) {
-                float cLuma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
-                vec3 sCurve = smoothstep(vec3(0.0), vec3(1.0), graded);
-                // Protect shadows (< 0.18) and highlights (> 0.78) from crushing/clipping
-                float midContrastMask = smoothstep(0.02, 0.20, cLuma) * (1.0 - 0.62 * smoothstep(0.74, 0.98, cLuma));
-                vec3 softContrast = mix(graded, sCurve, effContrast * (0.42 + 0.38 * midContrastMask));
-                vec3 pivotContrast = (softContrast - 0.48) * (1.0 + effContrast * 0.46 * (0.45 + 0.55 * midContrastMask)) + 0.48;
-                // Preserve chroma ratio so contrast does not cause neon oversaturation or color mud
-                float postCLuma = dot(pivotContrast, vec3(0.2126, 0.7152, 0.0722));
-                vec3 lumaAdjusted = graded * (postCLuma / max(1e-4, cLuma));
-                graded = clamp(mix(lumaAdjusted, pivotContrast, 0.55), vec3(0.0), vec3(1.0));
+                graded = toneContrast(graded, effContrast);
             }
             if (uFade > 0.002) {
                 float effFade = uFade * 0.68;
@@ -3660,8 +3684,10 @@ object FortnoxShaders {
                 float vibranceScale = (uSaturation > 1.0)
                     ? (1.0 + (uSaturation - 1.0) * (1.0 - currentSat * 0.56) * (0.45 + 0.55 * tonalSatGuard))
                     : uSaturation;
-                graded = mix(vec3(lumaSat), graded, max(0.0, vibranceScale));
-                graded = clamp(graded, vec3(0.0), vec3(1.0));
+                vec3 saturated = mix(vec3(lumaSat), graded, max(0.0, vibranceScale));
+                graded = vibranceScale > 1. ? mix(saturated, fitChroma(saturated,lumaSat),
+                    smoothstep(1.,1.04,vibranceScale)) : saturated;
+                graded = clamp(graded,0.,1.);
             }
 
             // Subtractive Film Dye Density (Selective Beer-Lambert Pigment Absorption — Filmbox / CinePrint benchmark)
@@ -6731,13 +6757,7 @@ object FortnoxShaders {
             if (uFilmRollOff > 0.005) {
                 graded = applyAnalogToneProtection(graded, baseColor, uFilmRollOff, gradeScale);
             }
-            if (filterScale <= 1.0) {
-                graded = clamp(mix(baseColor, graded, filterScale), vec3(0.0), vec3(1.0));
-            } else {
-                float boost = filterScale - 1.0;
-                vec3 extra = graded + (graded - baseColor) * (boost * 0.45);
-                graded = applyAnalogToneProtection(extra, baseColor, max(0.34, uFilmRollOff), 1.0);
-            }
+            graded = blendGrade(baseColor, graded, filterScale);
 
             // 2.12 Local Midtone Micro-Contrast / Clarity (Structure)
             if (abs(uClarity) > 0.005) {
