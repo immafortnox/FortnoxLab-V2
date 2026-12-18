@@ -851,6 +851,7 @@ private fun StudioTopBar(
 ) {
     val hasPhoto = uiState.bitmap != null
     val effectiveDims = remember(
+        uiState.exportQualityPreset,
         uiState.imageWidth,
         uiState.imageHeight,
         uiState.params.quarterTurns,

@@ -4908,6 +4908,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port-mdpi")
     fun galleryMatteFrame_zeroDistortionInvariant_cpuExport_andGeometryUiControls() {
         // 1. Mathematical 0.00% distortion & 0.00% crop invariant across all orientations, ratios, and Polaroid-bottom
         val photoSizes = listOf(
@@ -5015,7 +5016,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("tab_geometry").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("geom_axis_subtab_3").performClick()
+        composeTestRule.onNodeWithTag("crop_section_subtab_1").performClick()
         composeTestRule.waitForIdle()
 
         assertFalse("Crop overlay must hide automatically when entering Рамка mode", viewModel.uiState.value.params.isGeometryEditActive)
@@ -5026,16 +5027,19 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.uiState.value.params.hasGeometryAdjustments)
         assertTrue(viewModel.uiState.value.effectiveOutputWidth > viewModel.uiState.value.effectiveCroppedWidth)
 
-        composeTestRule.onNodeWithTag("frame_ratio_square_1_1").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("gallery_frame_ratio_row").performScrollTo()
+        composeTestRule.onNodeWithTag("frame_ratio_square_1_1").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals(GalleryFrameRatio.SQUARE_1_1, viewModel.uiState.value.params.frameCanvasRatio)
         assertEquals(viewModel.uiState.value.effectiveOutputWidth, viewModel.uiState.value.effectiveOutputHeight)
 
-        composeTestRule.onNodeWithTag("frame_gallery_bottom_toggle").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("gallery_frame_ratio_row").performScrollTo()
+        composeTestRule.onNodeWithTag("frame_gallery_bottom_toggle").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertTrue(viewModel.uiState.value.params.frameGalleryBottom)
 
-        composeTestRule.onNodeWithTag("frame_color_black").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("gallery_frame_color_row").performScrollTo()
+        composeTestRule.onNodeWithTag("frame_color_black").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertEquals(GalleryFrameColor.BLACK, viewModel.uiState.value.params.frameColorMode)
         composeTestRule.onNodeWithTag("slider_frame_thickness").assertIsDisplayed()

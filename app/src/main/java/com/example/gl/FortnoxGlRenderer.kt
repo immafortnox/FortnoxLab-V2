@@ -58,8 +58,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         fun renderFullResolutionExport(
             sourceBitmap: Bitmap,
             params: FortnoxParams,
-            customLut: Lut3dData? = null
+            customLut: Lut3dData? = null,
+            maxDimension: Int = 0
         ): Bitmap? {
+            val cap = com.example.io.ImageIoManager.MAX_EXPORT_DIMENSION
+            val outputLimit = if (maxDimension > 0) min(cap, maxDimension) else cap
             if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
                 return null
             }
@@ -72,12 +75,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             try {
                 eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
                 if (eglDisplay == null || eglDisplay == EGL14.EGL_NO_DISPLAY) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 val version = IntArray(2)
                 if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 val configs = arrayOfNulls<EGLConfig>(1)
@@ -104,9 +107,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     (EGL14.eglChooseConfig(eglDisplay, configAttribsEs3, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0) ||
                         (EGL14.eglChooseConfig(eglDisplay, configAttribsEs2Fallback, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0)
                 if (!choseConfig) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
-                val eglConfig = configs[0] ?: return renderCpuExportFallback(sourceBitmap, params)
+                val eglConfig = configs[0] ?: return renderCpuExportFallback(sourceBitmap, params, outputLimit)
 
                 val contextAttribs = intArrayOf(
                     EGL14.EGL_CONTEXT_CLIENT_VERSION, 3,
@@ -120,7 +123,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     0
                 )
                 if (eglContext == EGL14.EGL_NO_CONTEXT) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 val pbufferAttribs = intArrayOf(
@@ -130,26 +133,16 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
                 eglSurface = EGL14.eglCreatePbufferSurface(eglDisplay, eglConfig, pbufferAttribs, 0)
                 if (eglSurface == EGL14.EGL_NO_SURFACE) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 val maxTexSizeBuf = IntArray(1)
                 GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexSizeBuf, 0)
                 val maxTexSize = max(2048, min(maxTexSizeBuf[0].takeIf { it > 0 } ?: 4096, 4096))
-
-                val swappedAxes = (params.quarterTurns % 2) != 0
-                val baseW = if (swappedAxes) sourceBitmap.height else sourceBitmap.width
-                val baseH = if (swappedAxes) sourceBitmap.width else sourceBitmap.height
-
-                val cropNormW = (params.cropRight - params.cropLeft).coerceIn(0.1f, 1.0f)
-                val cropNormH = (params.cropBottom - params.cropTop).coerceIn(0.1f, 1.0f)
-
-                val photoW = max(16, (baseW * cropNormW).roundToInt())
-                val photoH = max(16, (baseH * cropNormH).roundToInt())
 
                 val exportParams = params.copy(
                     isSplitEnabled = false,
@@ -160,11 +153,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     panY = 0f
                 )
 
-                val framedLayout = GeometryMath.computeFramedLayout(
-                    photoWidth = photoW,
-                    photoHeight = photoH,
-                    frame = exportParams.galleryFrame,
-                    maxDimension = maxTexSize
+                val framedLayout = exportParams.exportLayout(
+                    sourceBitmap.width, sourceBitmap.height, min(maxTexSize, outputLimit)
                 )
                 val targetW = max(16, framedLayout.canvasWidth)
                 val targetH = max(16, framedLayout.canvasHeight)
@@ -175,7 +165,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                         !renderer.uploadCustomLutTexture(customLut)
                     ) return null
                     if (!renderer.uploadSourceTexture(sourceBitmap)) {
-                        return renderCpuExportFallback(sourceBitmap, params)
+                        return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                     }
                     // Halation/Bloom/Starburst FBO chains are allocated lazily inside executePipeline
                     // ONLY if those modules are active, saving VRAM on clean color/LUT exports.
@@ -185,7 +175,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     fbo.allocate(targetW, targetH)
                 }
                 if (!exportFbo.isComplete) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 val outScaleX: Float
@@ -237,7 +227,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     clearOutput = clearTarget
                 )
                 if (!drawn) {
-                    return renderCpuExportFallback(sourceBitmap, params)
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
                 if (framedLayout.isFramed && exportParams.frameColorMode.hasGateOverlay) {
@@ -301,7 +291,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 return outputBitmap
             } catch (e: Throwable) {
                 Log.e(TAG, "Full-resolution export failed, falling back to CPU crop/rotate", e)
-                return renderCpuExportFallback(sourceBitmap, params)
+                return renderCpuExportFallback(sourceBitmap, params, outputLimit)
             } finally {
                 try {
                     exportFbo?.release()
@@ -517,7 +507,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             }
         }
 
-        private fun renderCpuExportFallback(sourceBitmap: Bitmap, params: FortnoxParams): Bitmap? {
+        private fun renderCpuExportFallback(sourceBitmap: Bitmap, params: FortnoxParams, outputLimit: Int): Bitmap? {
             // The CPU path supports rectangular crops, right-angle rotations and plain mattes only.
             val look = params.normalizedForDirtyCheck()
             if (look.requiresCompositePipeline() || look.hasFisheyeActive ||
@@ -539,51 +529,31 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 val transformed = if (!matrix.isIdentity) {
                     Bitmap.createBitmap(sourceBitmap, 0, 0, sourceBitmap.width, sourceBitmap.height, matrix, true)
                 } else {
-                    sourceBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    sourceBitmap
                 }
-                val cropL = (params.cropLeft.coerceIn(0f, 0.9f) * transformed.width).roundToInt()
-                    .coerceIn(0, max(0, transformed.width - 2))
-                val cropT = (params.cropTop.coerceIn(0f, 0.9f) * transformed.height).roundToInt()
-                    .coerceIn(0, max(0, transformed.height - 2))
-                val cropR = (params.cropRight.coerceIn(0.1f, 1f) * transformed.width).roundToInt()
-                    .coerceIn(cropL + 1, transformed.width)
-                val cropB = (params.cropBottom.coerceIn(0.1f, 1f) * transformed.height).roundToInt()
-                    .coerceIn(cropT + 1, transformed.height)
-                val cropW = max(1, cropR - cropL)
-                val cropH = max(1, cropB - cropT)
-                val photoResult = if (cropL == 0 && cropT == 0 && cropW == transformed.width && cropH == transformed.height) {
-                    transformed
-                } else {
-                    val cropped = Bitmap.createBitmap(transformed, cropL, cropT, cropW, cropH)
-                    if (transformed !== sourceBitmap && transformed !== cropped && !transformed.isRecycled) {
-                        transformed.recycle()
-                    }
-                    cropped
-                }
-                if (!params.hasGalleryFrame) {
-                    photoResult
-                } else {
-                    val layout = GeometryMath.computeFramedLayout(
-                        photoWidth = photoResult.width,
-                        photoHeight = photoResult.height,
-                        frame = params.galleryFrame,
-                        maxDimension = 4096
+                try {
+                    // Round the crop span once, as the GPU does. Rounding both
+                    // endpoints separately can lose a pixel on odd-sized photos.
+                    val w = transformed.width
+                    val h = transformed.height
+                    val cropW = max(1, (w * (params.cropRight - params.cropLeft).coerceIn(.1f, 1f)).roundToInt())
+                    val cropH = max(1, (h * (params.cropBottom - params.cropTop).coerceIn(.1f, 1f)).roundToInt())
+                    val x = (params.cropLeft * w).roundToInt().coerceIn(0, w - cropW)
+                    val y = (params.cropTop * h).roundToInt().coerceIn(0, h - cropH)
+                    val src = android.graphics.Rect(x, y, x + cropW, y + cropH)
+                    val layout = params.exportLayout(sourceBitmap.width, sourceBitmap.height, outputLimit)
+                    val outW = layout.canvasWidth
+                    val outH = layout.canvasHeight
+                    val result = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                    if (layout.isFramed) result.eraseColor(params.frameColorMode.argbInt)
+                    val dst = RectF(
+                        layout.innerLeft * outW, layout.innerTop * outH,
+                        layout.innerRight * outW, layout.innerBottom * outH
                     )
-                    val framed = Bitmap.createBitmap(layout.canvasWidth, layout.canvasHeight, Bitmap.Config.ARGB_8888)
-                    framed.eraseColor(params.frameColorMode.argbInt)
-                    val canvas = Canvas(framed)
-                    val dstRect = RectF(
-                        layout.innerLeft * layout.canvasWidth,
-                        layout.innerTop * layout.canvasHeight,
-                        layout.innerRight * layout.canvasWidth,
-                        layout.innerBottom * layout.canvasHeight
-                    )
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                    canvas.drawBitmap(photoResult, null, dstRect, paint)
-                    if (photoResult !== sourceBitmap && photoResult !== framed && !photoResult.isRecycled) {
-                        photoResult.recycle()
-                    }
-                    framed
+                    Canvas(result).drawBitmap(transformed, src, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+                    result
+                } finally {
+                    if (transformed !== sourceBitmap) transformed.recycle()
                 }
             } catch (e: Throwable) {
                 Log.e(TAG, "CPU export fallback failed", e)

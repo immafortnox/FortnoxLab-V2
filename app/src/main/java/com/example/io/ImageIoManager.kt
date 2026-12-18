@@ -30,7 +30,7 @@ object ImageIoManager {
 
     private const val TAG = "ImageIoManager"
     private const val MAX_PREVIEW_DIMENSION = 1920
-    private const val MAX_EXPORT_DIMENSION = 4096
+    internal const val MAX_EXPORT_DIMENSION = 4096
 
     data class DecodedPlate(
         val bitmap: Bitmap,
@@ -273,7 +273,8 @@ object ImageIoManager {
             try {
                 Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
             } catch (_: OutOfMemoryError) {
-                bitmap
+                // Never publish a larger image than the requested format allows.
+                return@withContext null
             }
         } else {
             bitmap
@@ -306,6 +307,7 @@ object ImageIoManager {
         }
 
         var itemUri: Uri? = null
+        var published = false
         try {
             itemUri = resolver.insert(collection, contentValues) ?: return@withContext null
             val format = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
@@ -322,18 +324,19 @@ object ImageIoManager {
                 }
                 check(resolver.update(itemUri, publishValues, null, null) == 1)
             }
+            published = true
             fileName
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save exported bitmap to MediaStore", e)
-            itemUri?.let { uri ->
+            null
+        } finally {
+            if (!published) itemUri?.let { uri ->
                 try {
                     resolver.delete(uri, null, null)
                 } catch (deleteError: Exception) {
                     Log.w(TAG, "Failed to clean up pending MediaStore entry: $uri", deleteError)
                 }
             }
-            null
-        } finally {
             if (finalBitmap !== bitmap && !finalBitmap.isRecycled) {
                 finalBitmap.recycle()
             }

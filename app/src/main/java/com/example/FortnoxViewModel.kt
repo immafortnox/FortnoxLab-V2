@@ -181,7 +181,21 @@ enum class ExportQualityPreset(
 ) {
     JPG_MAX("JPG 100%", asPng = false, jpegQuality = 98, maxDimension = 0),
     PNG_LOSSLESS("PNG 100%", asPng = true, jpegQuality = 100, maxDimension = 0),
-    WEB_2K("JPG 2K", asPng = false, jpegQuality = 95, maxDimension = 2048)
+    WEB_2K("JPG 2K", asPng = false, jpegQuality = 95, maxDimension = 2048);
+
+    // The output limit applies after cropping. Decode just enough of the original
+    // to fill that output, subject to the same memory cap as full-size export.
+    internal fun decodeLimit(width: Int, height: Int, params: FortnoxParams): Int {
+        val cap = ImageIoManager.MAX_EXPORT_DIMENSION
+        if (maxDimension == 0 || width <= 0 || height <= 0) return cap
+        val swapped = params.quarterTurns % 2 != 0
+        val w = if (swapped) height else width
+        val h = if (swapped) width else height
+        val cropW = w * (params.cropRight - params.cropLeft).coerceIn(0.1f, 1f)
+        val cropH = h * (params.cropBottom - params.cropTop).coerceIn(0.1f, 1f)
+        val required = maxDimension.toDouble() * max(w, h) / max(cropW, cropH)
+        return kotlin.math.ceil(required).toInt().coerceIn(maxDimension, cap)
+    }
 }
 
 /**
@@ -1823,6 +1837,19 @@ data class FortnoxParams(
         else -> true
     }
 
+    // Shared by the format readout and the GPU target. Round at the same
+    // stages as decoding so that odd dimensions survive quarter turns.
+    internal fun exportLayout(width: Int, height: Int, limit: Int): FramedCanvasLayout {
+        val swapped = quarterTurns % 2 != 0
+        val w = if (swapped) height else width
+        val h = if (swapped) width else height
+        return GeometryMath.computeFramedLayout(
+            max(16, (w * (cropRight - cropLeft).coerceIn(.1f, 1f)).roundToInt()),
+            max(16, (h * (cropBottom - cropTop).coerceIn(.1f, 1f)).roundToInt()),
+            galleryFrame, limit
+        )
+    }
+
     fun forRendering(): FortnoxParams = if (disabledEffects.isEmpty()) this else
         disabledEffects.fold(this) { params, tool -> params.withoutEffect(tool) }
             .copy(disabledEffects = emptySet())
@@ -2239,10 +2266,14 @@ data class FortnoxUiState(
 
     val effectiveFramedLayout: FramedCanvasLayout?
         get() {
-            val w = effectiveCroppedWidth
-            val h = effectiveCroppedHeight
-            if (w <= 0 || h <= 0) return null
-            return GeometryMath.computeFramedLayout(w, h, params.galleryFrame)
+            if (imageWidth <= 0 || imageHeight <= 0) return null
+            val limit = exportQualityPreset.decodeLimit(imageWidth, imageHeight, params)
+            val scale = minOf(1f, limit.toFloat() / max(imageWidth, imageHeight))
+            return params.exportLayout(
+                max(1, (imageWidth * scale).roundToInt()),
+                max(1, (imageHeight * scale).roundToInt()),
+                exportQualityPreset.maxDimension.takeIf { it > 0 } ?: limit
+            )
         }
 
     val effectiveOutputWidth: Int
@@ -8448,18 +8479,19 @@ class FortnoxViewModel : ViewModel() {
         ShaderBinaryCache.init(app)
         val quality = snapshot.exportQualityPreset
         val source = snapshot.sourceUri
-        val needsOriginal = max(snapshot.imageWidth, snapshot.imageHeight) > max(preview.width, preview.height)
+        val params = snapshot.params.forRendering()
+        val limit = quality.decodeLimit(snapshot.imageWidth, snapshot.imageHeight, params)
+        val needsOriginal = minOf(limit, max(snapshot.imageWidth, snapshot.imageHeight)) > max(preview.width, preview.height)
         val input = if (source != null && needsOriginal) {
-            ImageIoManager.decodeHighResBitmapForExport(app, source, quality.maxDimension) ?: return null
+            ImageIoManager.decodeHighResBitmapForExport(app, source, limit) ?: return null
         } else preview
         var output: Bitmap? = null
         try {
-            val params = snapshot.params.forRendering()
             val renderParams = if (params.isEffectActive(EffectToolItem.INFRARED)) {
                 params.withPortraitRegions(PortraitRegions.detect(preview))
             } else params
             output = FortnoxGlRenderer.renderFullResolutionExport(
-                input, renderParams, snapshot.customLut
+                input, renderParams, snapshot.customLut, quality.maxDimension
             ) ?: return null
             return ImageIoManager.saveBitmapToMediaStore(
                 app, output, quality.asPng, quality.jpegQuality, quality.maxDimension

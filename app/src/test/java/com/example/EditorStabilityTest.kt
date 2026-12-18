@@ -87,6 +87,63 @@ class EditorStabilityTest {
         assertFalse(File(first.cachedPlatePath!!).exists())
     }
 
+    @Test fun exportLimitAccountsForCropAndRotatedAxes() {
+        val web = ExportQualityPreset.WEB_2K
+        val half = FortnoxParams(cropLeft = .25f, cropRight = .75f, cropTop = .25f, cropBottom = .75f)
+        assertEquals(2048, web.decodeLimit(6000, 4000, FortnoxParams()))
+        assertEquals(4096, web.decodeLimit(6000, 4000, half))
+        assertEquals(4096, web.decodeLimit(6000, 4000, half.copy(cropRight = .4f, cropBottom = .4f)))
+        val vertical = half.copy(cropTop = 0f, cropBottom = 1f)
+        assertEquals(3072, web.decodeLimit(6000, 4000, vertical))
+        assertEquals(2048, web.decodeLimit(6000, 4000, vertical.copy(quarterTurns = 1)))
+        assertEquals(4096, ExportQualityPreset.JPG_MAX.decodeLimit(6000, 4000, vertical))
+    }
+
+    @Test fun exportDimensionsFollowFormatCropAndFrame() {
+        val full = FortnoxUiState(imageWidth = 6000, imageHeight = 4000)
+        val web = full.copy(exportQualityPreset = ExportQualityPreset.WEB_2K)
+        assertEquals(4096, full.effectiveOutputWidth)
+        assertEquals(2048, web.effectiveOutputWidth)
+        assertEquals(1365, web.effectiveOutputHeight)
+        val rotated = web.copy(params = FortnoxParams(quarterTurns = 1, cropBottom = .5f))
+        assertEquals(2048, rotated.effectiveOutputWidth)
+        assertEquals(1536, rotated.effectiveOutputHeight)
+        val frame = GalleryFrameParams(colorMode = GalleryFrameColor.WHITE, galleryBottom = true)
+        val framed = rotated.copy(params = rotated.params.copy(galleryFrame = frame))
+        assertEquals(2048, framed.effectiveOutputWidth)
+        assertTrue(framed.effectiveOutputHeight > rotated.effectiveOutputHeight)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun exportOddCropMatchesReadoutWithoutMutatingSource() {
+        val source = Bitmap.createBitmap(101, 83, Bitmap.Config.ARGB_8888)
+        source.eraseColor(android.graphics.Color.RED)
+        val params = FortnoxParams(cropLeft = .5f)
+        val state = FortnoxUiState(imageWidth = 101, imageHeight = 83, params = params)
+        val image = requireNotNull(FortnoxGlRenderer.renderFullResolutionExport(source, params))
+        assertEquals(51, state.effectiveOutputWidth)
+        assertEquals(state.effectiveOutputWidth, image.width)
+        assertEquals(state.effectiveOutputHeight, image.height)
+        assertEquals(android.graphics.Color.RED, image.getPixel(20, 20))
+        assertFalse(source.isRecycled)
+    }
+
+    @Test fun exportLimitAppliesToFinalCanvasWithoutUpscaling() {
+        val source = photo()
+        fun render(params: FortnoxParams, limit: Int) =
+            requireNotNull(FortnoxGlRenderer.renderFullResolutionExport(source, params, maxDimension = limit))
+        val crop = FortnoxParams(cropRight = .5f, cropBottom = .5f)
+        val small = render(crop, 90)
+        assertEquals(60, small.width)
+        assertEquals(40, small.height)
+        val rotated = render(crop.copy(quarterTurns = 1), 48)
+        assertEquals(32, rotated.width)
+        assertEquals(48, rotated.height)
+        val framed = render(crop.copy(galleryFrame = GalleryFrameParams(colorMode = GalleryFrameColor.WHITE)), 60)
+        assertEquals(60, maxOf(framed.width, framed.height))
+        assertFalse(source.isRecycled)
+    }
+
     @Test fun cpuFallbackDoesNotSilentlyDiscardGrading() {
         val source = photo()
         val plain = FortnoxParams(galleryFrame = GalleryFrameParams(colorMode = GalleryFrameColor.WHITE))
