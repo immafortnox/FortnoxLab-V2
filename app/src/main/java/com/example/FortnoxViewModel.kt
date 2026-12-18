@@ -208,7 +208,7 @@ enum class EffectToolItem(
     LAB_PRINT("Печать", "Растр, ксерокс и фотолаборатория", 2),
     SPECTRAL_MASKS("Спектральные маски", "Два независимых цветовых диапазона", 0),
     FLUORESCENCE("Флуоресценция", "Свечение выбранного оттенка", 0),
-    CHEMICAL_BATH("Химическая эмульсия", "Кристаллы, потёки и вымывание красителя", 1),
+    CHEMICAL_BATH("Химическая эмульсия", "Кристаллы и вымывание красителя", 1),
     CURVE("Спектральные кривые", "Оттенок меняется от теней к светам", 1, LabTool.CURVE),
     INFRARED("ИК-микшер", "Имитация инфракрасной плёнки", 1, LabTool.INFRARED),
     PALETTE("Замена цвета", "Выборочная замена трёх оттенков", 1, LabTool.PALETTE),
@@ -777,6 +777,7 @@ data class EditorialEffectsParams(
     val bandB: SpectralBand = SpectralBand.Leaves,
     val fluorescence: SpectralBand = SpectralBand.UV,
     val lab: LabSettings = LabSettings(),
+    val portraitRegions: List<Float> = emptyList(),
     val chemicalBath: ChemicalBath = ChemicalBath(),
     val emulsionTraces: Float = 0.0f,
     val ortonSpillIntensity: Float = 0.0f,     // [0.00 .. 1.00] Silhouette-preserving Chromatic Orton Spill bloom (0.0 = Off)
@@ -8453,8 +8454,12 @@ class FortnoxViewModel : ViewModel() {
         } else preview
         var output: Bitmap? = null
         try {
+            val params = snapshot.params.forRendering()
+            val renderParams = if (params.isEffectActive(EffectToolItem.INFRARED)) {
+                params.withPortraitRegions(PortraitRegions.detect(preview))
+            } else params
             output = FortnoxGlRenderer.renderFullResolutionExport(
-                input, snapshot.params.forRendering(), snapshot.customLut
+                input, renderParams, snapshot.customLut
             ) ?: return null
             return ImageIoManager.saveBitmapToMediaStore(
                 app, output, quality.asPng, quality.jpegQuality, quality.maxDimension

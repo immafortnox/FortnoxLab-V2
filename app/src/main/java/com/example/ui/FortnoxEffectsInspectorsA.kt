@@ -1217,6 +1217,25 @@ private fun StarburstClassicSubInspector(
     hostView: View
 ) {
     val isStarburstOn = params.starburst > 0.002f
+    HorizontalGlassStrip {
+        listOf(
+            2 to "2 луча",
+            4 to "4 луча",
+            6 to "6 лучей",
+            8 to "8 лучей"
+        ).forEach { (rayCount, label) ->
+            LiquidGlassChip(
+                label = label,
+                isSelected = isStarburstOn && params.starburstRays == rayCount,
+                testTag = "starburst_rays_$rayCount",
+                onClick = {
+                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    viewModel.updateStarburstRays(rayCount)
+                }
+            )
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1245,46 +1264,29 @@ private fun StarburstClassicSubInspector(
             hostView = hostView,
             onValueChange = viewModel::updateStarburstLength
         )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_starburst_angle),
-            value = params.starburstAngle,
-            defaultValue = 0.0f,
-            valueRange = 0.0f..180.0f,
-            formattedValue = "${params.starburstAngle.roundToInt()}°",
-            accentColor = StudioAccent,
-            testTag = "slider_starburst_angle",
-            hostView = hostView,
-            hapticStep = 15.0f,
-            onValueChange = viewModel::updateStarburstAngle
-        )
-        StudioParameterSlider(
-            label = stringResource(R.string.param_starburst_threshold),
-            value = params.starburstThreshold,
-            defaultValue = 0.74f,
-            valueRange = 0.30f..0.98f,
-            formattedValue = "${(params.starburstThreshold * 100).roundToInt()}%",
-            accentColor = StudioAccent,
-            testTag = "slider_starburst_threshold",
-            hostView = hostView,
-            onValueChange = viewModel::updateStarburstThreshold
-        )
-    }
-
-    HorizontalGlassStrip {
-        listOf(
-            2 to "Анаморфот",
-            4 to "4 луча",
-            6 to "6 лучей",
-            8 to "8 лучей"
-        ).forEach { (rayCount, label) ->
-            LiquidGlassChip(
-                label = label,
-                isSelected = isStarburstOn && params.starburstRays == rayCount,
-                testTag = "starburst_rays_$rayCount",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.updateStarburstRays(rayCount)
-                }
+        EffectDetails("starburst", params.starburstAngle != 0f || params.starburstThreshold != .74f) {
+            StudioParameterSlider(
+                label = stringResource(R.string.param_starburst_angle),
+                value = params.starburstAngle,
+                defaultValue = 0.0f,
+                valueRange = 0.0f..180.0f,
+                formattedValue = "${params.starburstAngle.roundToInt()}°",
+                accentColor = StudioAccent,
+                testTag = "slider_starburst_angle",
+                hostView = hostView,
+                hapticStep = 15.0f,
+                onValueChange = viewModel::updateStarburstAngle
+            )
+            StudioParameterSlider(
+                label = stringResource(R.string.param_starburst_threshold),
+                value = params.starburstThreshold,
+                defaultValue = 0.74f,
+                valueRange = 0.30f..0.98f,
+                formattedValue = "${(params.starburstThreshold * 100).roundToInt()}%",
+                accentColor = StudioAccent,
+                testTag = "slider_starburst_threshold",
+                hostView = hostView,
+                onValueChange = viewModel::updateStarburstThreshold
             )
         }
     }

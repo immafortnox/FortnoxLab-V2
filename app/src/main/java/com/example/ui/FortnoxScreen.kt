@@ -180,6 +180,7 @@ import com.example.ColorSubGroup
 import com.example.CurveChannel
 import com.example.ExportQualityPreset
 import com.example.FilmPreset
+import com.example.withPortraitRegions
 import com.example.FortnoxParams
 import com.example.FortnoxUiState
 import com.example.FortnoxViewModel
@@ -1075,7 +1076,18 @@ private fun OpenGlViewportCanvas(
 
     val changeComparison by rememberUpdatedState(onHoldOriginalChanged)
     val currentParams by rememberUpdatedState(uiState.params)
-    val renderingParams = remember(uiState.params) { uiState.params.forRendering() }
+    val baseParams = remember(uiState.params) { uiState.params.forRendering() }
+    val plate = uiState.bitmap
+    var portraits by remember(plate) { mutableStateOf(emptyList<Float>()) }
+    val infrared = baseParams.isEffectActive(EffectToolItem.INFRARED)
+    LaunchedEffect(plate, infrared) {
+        if (plate != null && infrared) {
+            portraits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.example.PortraitRegions.detect(plate)
+            }
+        }
+    }
+    val renderingParams = remember(baseParams, portraits) { baseParams.withPortraitRegions(portraits) }
     val currentImageW by rememberUpdatedState(uiState.imageWidth)
     val currentImageH by rememberUpdatedState(uiState.imageHeight)
     val hasBitmap by rememberUpdatedState(uiState.bitmap != null)
@@ -3358,6 +3370,7 @@ private fun CurvesInteractiveEditor(
     }
 
     val currentUpdatePoint by rememberUpdatedState(onUpdatePoint)
+    val currentPoints by rememberUpdatedState(activePts)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -3457,10 +3470,13 @@ private fun CurvesInteractiveEditor(
                             val downPos = down.position
                             val normXDown = (downPos.x / canvasW.toFloat()).coerceIn(0f, 1f)
                             val idx = (normXDown * 4f).roundToInt().coerceIn(0, 4)
+                            val startY = currentPoints[idx]
+                            val nearNode = hypot(downPos.x - idx * .25f * canvasW,
+                                downPos.y - (1f - startY) * canvasH) <= 22.dp.toPx()
                             activeDragNode = idx
                             var dragged = false
                             var lastPos = downPos
-                            lastCurveHapticY = (1f - (downPos.y / canvasH.toFloat())).coerceIn(0f, 1f)
+                            lastCurveHapticY = startY
 
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -3475,7 +3491,9 @@ private fun CurvesInteractiveEditor(
                                     FortnoxHaptics.apertureDetent(hostView)
                                 }
                                 if (dragged) {
-                                    val rawY = (1f - (lastPos.y / canvasH.toFloat())).coerceIn(0f, 1f)
+                                    // Grab anywhere inside the touch target without jumping to the fingertip.
+                                    val rawY = (if (nearNode) startY - (lastPos.y - downPos.y) / canvasH
+                                        else 1f - lastPos.y / canvasH).coerceIn(0f, 1f)
                                     val neutralY = idx * 0.25f
                                     val prevY = if (lastCurveHapticY >= 0f) lastCurveHapticY else rawY
                                     val crossedNeutral = (prevY < neutralY && rawY >= neutralY) ||
@@ -3497,9 +3515,11 @@ private fun CurvesInteractiveEditor(
 
                             activeDragNode = -1
                             lastCurveHapticY = -1f
-                            if (!dragged) {
+                            if (dragged) {
+                                lastTapUpTimeMs = 0L
+                            } else {
                                 val now = SystemClock.uptimeMillis()
-                                val isDoubleTap = (now - lastTapUpTimeMs) <= doubleTapTimeout &&
+                                val isDoubleTap = lastTapUpTimeMs > 0L && (now - lastTapUpTimeMs) <= doubleTapTimeout &&
                                     hypot(lastPos.x - lastTapOffset.x, lastPos.y - lastTapOffset.y) <= slop * 3f
                                 if (isDoubleTap) {
                                     lastTapUpTimeMs = 0L
@@ -3509,9 +3529,11 @@ private fun CurvesInteractiveEditor(
                                 } else {
                                     lastTapUpTimeMs = now
                                     lastTapOffset = lastPos
-                                    val newY = (1f - (lastPos.y / canvasH.toFloat())).coerceIn(0f, 1f)
-                                    FortnoxHaptics.apertureDetent(hostView)
-                                    currentUpdatePoint(selectedChannel, idx, newY)
+                                    if (!nearNode) {
+                                        val newY = (1f - lastPos.y / canvasH).coerceIn(0f, 1f)
+                                        FortnoxHaptics.apertureDetent(hostView)
+                                        currentUpdatePoint(selectedChannel, idx, newY)
+                                    }
                                 }
                             }
                         }
@@ -3582,6 +3604,10 @@ private fun CurvesInteractiveEditor(
                 for (i in 0..4) {
                     val nx = (i * 0.25f) * w
                     val ny = (1f - activePts[i]) * h
+                    if (activeDragNode == i) {
+                        drawCircle(channelAccent.copy(alpha = .25f), 13.dp.toPx(), Offset(nx, ny))
+                        drawLine(channelAccent.copy(alpha = .55f), Offset(0f, ny), Offset(w, ny), 1.dp.toPx())
+                    }
                     drawCircle(
                         color = CarbonVoid,
                         radius = 6.5.dp.toPx(),

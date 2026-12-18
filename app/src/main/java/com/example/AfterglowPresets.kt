@@ -11,7 +11,7 @@ internal fun buildAfterglowPresets(): List<FilmPreset> = listOf(
             editorial = EditorialEffectsParams(
                 bandA = SpectralBand(104f, 347f, 73f, 0.33f),
                 bandB = SpectralBand(211f, 183f, 52f, 0.26f),
-                chemicalBath = ChemicalBath(crystals = 0.26f, runs = 0.09f, scale = 0.31f)
+                chemicalBath = ChemicalBath(crystals = 0.26f, scale = 0.31f)
             )
         )),
     afterglow("salt", "Соляное солнце", "Абрикосовое небо и ультрамариновые тени", "AG02", 0xFFFFAA64,

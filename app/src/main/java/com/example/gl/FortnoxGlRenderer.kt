@@ -894,6 +894,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uFluor = GLES30.glGetUniformLocation(prog, "uFluor")
         val labLocation = GLES30.glGetUniformLocation(prog, "uLab[0]")
         val labValues = FloatArray(24 * 4)
+        val uPortraits = GLES30.glGetUniformLocation(prog, "uPortraits[0]")
+        val portraitData = FloatArray(16)
         val uBath = GLES30.glGetUniformLocation(prog, "uBath")
         val uPrintOptics = GLES30.glGetUniformLocation(prog, "uPrintOptics")
         val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
@@ -3016,11 +3018,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             }
         }
         GLES30.glUniform4fv(compU.labLocation, compU.labValues.size / 4, compU.labValues, 0)
+        compU.portraitData.fill(0f)
+        params.editorial.portraitRegions.forEachIndexed { i, value -> compU.portraitData[i] = value }
+        GLES30.glUniform4fv(compU.uPortraits, 4, compU.portraitData, 0)
         uploadBand(compU.uBandA, params.editorial.bandA)
         uploadBand(compU.uBandB, params.editorial.bandB)
         uploadBand(compU.uFluor, params.editorial.fluorescence)
         with(params.editorial.chemicalBath) {
-            GLES30.glUniform4f(compU.uBath, crystals, runs, erosion, scale)
+            GLES30.glUniform4f(compU.uBath, crystals, 0f, erosion, scale)
         }
         GLES30.glUniform1f(compU.uGrainRoughness, params.grainRoughness)
         GLES30.glUniform1f(compU.uSeed, params.grainSeed)

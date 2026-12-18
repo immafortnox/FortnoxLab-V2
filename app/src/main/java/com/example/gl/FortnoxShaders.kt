@@ -606,6 +606,7 @@ object FortnoxShaders {
         uniform float uGrainHighlights;
         uniform float uGrainRoughness;
         uniform vec4 uLab[24];
+        uniform vec4 uPortraits[4];
         uniform vec4 uBandA, uBandB, uFluor, uBath;
         uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
@@ -1674,12 +1675,12 @@ object FortnoxShaders {
             vec2 p = uv * resolution * (scale/span);
             float y = dot(c,vec3(0.2126,0.7152,0.0722));
             float guard = smoothstep(0.01,0.14,y)*(1.0-smoothstep(0.79,0.995,y));
-            // A shared flow field bends the wash boundary, deposits and developer trails.
+            // A shared flow field bends the wash boundary and crystal deposits.
             vec2 flow = vec2(organicGrainCluster(p*5.1,31.7),organicGrainCluster(p*6.3,19.4)) - 0.5;
             vec2 q = p + flow*0.044;
             float wet = organicGrainCluster(q*9.4,41.0);
             float fine = organicGrainCluster(q*38.0,12.6);
-            float density = 0.74*wet + 0.26*fine;
+            float density = 0.63*wet + 0.23*fine + 0.14*y;
             vec3 pigment = mix(vec3(0.94,0.34,-0.49),vec3(-0.42,0.48,0.86),
                                smoothstep(0.24,0.76,wet + flow.y*0.48));
             vec3 change = vec3(0.0);
@@ -1689,25 +1690,15 @@ object FortnoxShaders {
                 change += uBath.z * (wash*(0.44 + 0.38*pigment + 0.7*(y-c))
                                     - edge*(0.13 + 0.16*pigment));
             }
-            if (uBath.y > 0.0) {
-                float lane = 17.0*p.x + flow.x*0.32 + 0.055*fine;
-                float id = floor(lane);
-                float seed = hash12(vec2(id,7.6));
-                float along = organicGrainCluster(vec2(id*3.4,p.y*6.8),57.0);
-                float d = abs(fract(lane) - (0.19+0.62*seed));
-                float width = 0.012 + 0.044*along*along + 0.011*fine;
-                float aa = max(0.004,9.0*scale/span);
-                float trail = 1.0-smoothstep(width-aa,width+aa,d);
-                float rim = 1.0-smoothstep(0.0,aa+0.009,abs(d-width));
-                change += uBath.y * smoothstep(0.27,0.79,along+0.22*(density-0.5))
-                    * (trail*(0.34 + 0.53*pigment) - 0.38*rim);
-            }
             if (uBath.x > 0.0) {
-                vec2 grid = q*112.0;
+                vec2 grid = mat2(.8,.6,-.6,.8)*q*112.0;
                 float px = 112.0*scale/span;
                 float coarse = bathCrystal(grid,px,density);
                 float dust = bathCrystal(mat2(1.48,1.17,-1.17,1.48)*grid+41.6,px*1.89,density);
-                change += uBath.x * (coarse*(1.25+1.67*pigment) + dust*(0.89-1.22*pigment));
+                // Taper deposits smaller than one pixel and keep fine colour near neutral.
+                float detail = 1.-smoothstep(.22,.72,px*1.89);
+                vec3 deposit = coarse*(1.25+1.67*pigment) + detail*dust*(.89-1.22*pigment);
+                change += uBath.x * (deposit-.32*dot(deposit,vec3(.2126,.7152,.0722))) * (.7+.6*density);
             }
             // Bounded channel response leaves blacks, whites and local detail intact.
             return c + guard*c*(1.0-c)*change/(1.0+abs(change));
@@ -1722,13 +1713,9 @@ object FortnoxShaders {
             float r = length(fract(grid) - (0.18 + 0.64*offset));
             float dotMask = smoothstep(0.69,0.91,seed) * (1.0-smoothstep(0.025,0.155,r));
             vec3 pigment = mix(vec3(0.88,0.025,0.14),vec3(1.0,0.92,0.48),step(0.51,offset.x));
-            float x = p.x*23.0 + 0.16*sin(11.0*p.y) + 0.024*sin(51.0*p.y);
-            float phase = hash12(vec2(floor(x),17.9));
-            float trail = (1.0-smoothstep(0.003,0.047,abs(fract(x)-0.5))) *
-                smoothstep(0.55,0.99,sin(p.y*14.0+phase*41.0))*smoothstep(0.39,0.85,phase);
             float y = dot(c,vec3(0.2126,0.7152,0.0722));
             float weight = amount*smoothstep(0.035,0.21,y)*(1.0-smoothstep(0.78,0.97,y));
-            return mix(mix(c,pigment,dotMask*weight),vec3(1.0,0.76,0.34),trail*weight*0.48);
+            return mix(c,pigment,dotMask*weight);
         }
 
         // Hue-selective dye response. Match the target's luminance to the source before mixing.
@@ -2318,7 +2305,7 @@ object FortnoxShaders {
             return smoothstep(.008,.125,src.r-src.g)*smoothstep(-.016,.075,src.g-src.b)
                 *(1.-smoothstep(.30,.55,src.r-src.b))*smoothstep(.03,.24,labY(src));
         }
-        vec3 labColor(vec3 c, vec3 src) {
+        vec3 labColor(vec3 c, vec3 src, vec2 sourceUv) {
             vec4 curve=uLab[0], stops=uLab[1], ir=uLab[2], stock=uLab[3];
             vec3 hsl=rgbToHsl(src);
             float y=labY(src);
@@ -2327,12 +2314,22 @@ object FortnoxShaders {
                 // for pale skies, warm skin and yellow-green foliage.
                 float green=smoothstep(.002,.115,src.g-src.b)*smoothstep(-.09,.036,src.g-src.r);
                 float blue=smoothstep(.006,.135,src.b-src.r)*smoothstep(-.066,.024,src.b-src.g);
+                float portrait=0.;
+                for (int i=0;i<4;i++) {
+                    vec4 f=uPortraits[i];
+                    if (f.z<=0.) break;
+                    vec2 d=(sourceUv-f.xy)/f.zw;
+                    portrait=max(portrait,1.-smoothstep(.28,1.,dot(d,d)));
+                }
                 float skin=labSkin(src);
                 float chroma=hsl.y*(1.-abs(2.*hsl.z-1.));
                 float neutral=1.-smoothstep(.014,.102,chroma);
                 float colored=(1.-neutral)*smoothstep(.012,.095,y);
                 vec3 masks=vec3(green*(1.-skin),blue,skin);
                 masks*=colored/max(1.,dot(masks,vec3(1.)));
+                // Route colored light on faces away from foliage and sky, preserving
+                // neutral eyes, catchlights and dark detail inside the soft ellipse.
+                masks=mix(masks,vec3(0.,0.,colored),portrait);
                 float l=clamp(labY(c),0.,1.);
                 // Preserve local shading while lifting leaves and deepening sky.
                 float reflected=l/(1.-.81*stock.y*(1.-l));
@@ -9387,14 +9384,14 @@ object FortnoxShaders {
                 combined = spectralTint(clamp(combined,0.0,1.0),clamp(baseColor,0.0,1.0));
             }
             if (uLab[0].x+uLab[2].x+uLab[4].x+uLab[20].x>0.)
-                combined=labColor(clamp(combined,0.,1.),rawOriginalColor);
+                combined=labColor(clamp(combined,0.,1.),rawOriginalColor,safeUv);
             if (uLab[6].x+uLab[8].x+uLab[10].x+uLab[22].x>0.)
                 combined=labOptics(combined,rawOriginalColor,uprightUv,effFrameRes);
             if (uFluor.w > 0.0) {
                 combined = fluoresce(combined,texture(uBaseTexture,stage1Uv).rgb,stage1FrameUv,
                     vec2(1.0)/max(effFrameRes,vec2(1.0)) * (max(effFrameRes.x,effFrameRes.y)/1800.0));
             }
-            if (uBath.x + uBath.y + uBath.z > 0.0) {
+            if (uBath.x + uBath.z > 0.0) {
                 combined = chemicalBath(combined,uprightUv,effFrameRes);
             }
             if (uPrintOptics.x > 0.001) {
@@ -9465,7 +9462,7 @@ object FortnoxShaders {
                 // Irregular organic emulsion clumping envelope + roughness
                 float clumpEnvelope = organicGrainCluster(grainCoord * 0.43 + vec2(17.3, 9.1), uSeed * 1.37);
                 float crystalRough = clamp(uGrainRoughness + max(0.0, uPushProcess) * 0.12, 0.0, 1.0);
-                float clumpMod = mix(0.84, 1.24, clumpEnvelope);
+                float clumpMod = 1.0 + (clumpEnvelope-.5)*mix(.16,.92,crystalRough);
                 float roughBoost = mix(1.0, 1.26, crystalRough);
 
                 float microGain = mix(0.62, 1.48, grainSharp);
@@ -9491,14 +9488,15 @@ object FortnoxShaders {
                     float bIso = (grainCellField(pA * 1.08 + vec2(21.4, 9.5), uSeed + 67.3, edgeSteep) - 0.5) * 2.0;
                     // Zero-mean chroma speckle weighted into shadows & low-midtones (ISO 3200 / 6400 night emulsion physics)
                     vec3 isoRgb = vec3(rIso, gIso, bIso);
-                    isoRgb -= vec3(dot(isoRgb, vec3(0.3333)));
+                    isoRgb -= vec3(dot(isoRgb, vec3(.2126,.7152,.0722)));
                     float isoShadowWeight = smoothstep(0.008, 0.10, luma + 0.03) * (1.0 - 0.52 * smoothstep(0.42, 0.92, luma));
                     float chromaAmp = gChroma * effectiveGrain * (0.145 + 0.085 * crystalRough) * isoShadowWeight;
                     combined = clamp(combined + isoRgb * chromaAmp, vec3(0.0), vec3(1.0));
                 }
-                vec3 silverEmulsion = combined * (vec3(1.0) + grainSignal * densityMod * 0.66)
-                                    + grainSignal * densityMod * 0.48;
-                combined = clamp(silverEmulsion, vec3(0.0), vec3(1.0));
+                // Compress only the tail of the grain distribution near the channel limits.
+                vec3 grainDelta = grainSignal * densityMod * (.48 + .66 * combined);
+                vec3 room = max(vec3(0.), mix(combined, 1.-combined, step(vec3(0.),grainDelta)));
+                combined += grainDelta * room / (max(room,vec3(.0001)) + abs(grainDelta));
             }
 
             // 6. Final Stage: Dehancer Optical Vignette (Exposure, Size, Aspect Ratio, Feather)

@@ -25,17 +25,17 @@ data class SpectralBand(val source: Float, val target: Float, val width: Float, 
 
 @Immutable
 data class ChemicalBath(
-    val crystals: Float = 0f, val runs: Float = 0f, val erosion: Float = 0f, val scale: Float = 0.45f
+    val crystals: Float = 0f, val erosion: Float = 0f, val scale: Float = 0.45f
 ) {
-    val strength get() = maxOf(crystals, runs, erosion)
+    val strength get() = maxOf(crystals, erosion)
     fun scaled(k: Float) = copy(crystals = (crystals*k).coerceIn(0f, 1f),
-        runs = (runs*k).coerceIn(0f, 1f), erosion = (erosion*k).coerceIn(0f, 1f))
-    internal fun json() = JSONObject().put("crystals", crystals.toDouble()).put("runs", runs.toDouble())
+        erosion = (erosion*k).coerceIn(0f, 1f))
+    internal fun json() = JSONObject().put("crystals", crystals.toDouble())
         .put("erosion", erosion.toDouble()).put("scale", scale.toDouble())
 
     companion object {
         internal fun read(o: JSONObject?) = if (o == null) ChemicalBath() else ChemicalBath(
-            o.number("crystals", 0f), o.number("runs", 0f), o.number("erosion", 0f), o.number("scale", 0.45f)
+            o.number("crystals", 0f), o.number("erosion", 0f), o.number("scale", 0.45f)
         )
     }
 }

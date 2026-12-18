@@ -101,11 +101,44 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun editorAuditCurveHandleTouchKeepsValueAndDoubleTapResets() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888), "CURVE.JPG")
+        vm.selectLightSubGroup(LightSubGroup.CURVES)
+        vm.updateCurvePoint(CurveChannel.MASTER, 2, .6f)
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(vm) } }
+        composeTestRule.onNodeWithTag("tab_light").performClick()
+        val canvas = composeTestRule.onNodeWithTag("curves_canvas").performScrollTo()
+        canvas.performTouchInput { click(center) }
+        assertEquals(.6f, vm.uiState.value.params.curveMasterMidtones, .001f)
+        canvas.performTouchInput { click(center) }
+        assertEquals(.5f, vm.uiState.value.params.curveMasterMidtones, .001f)
+    }
+
+    @Test
+    fun editorAuditPortraitRegionsStayOutOfLutsAndSavedSettings() {
+        val vm = FortnoxViewModel()
+        val regions = listOf(.5f,.4f,.15f,.2f)
+        val original = vm.uiState.value.params
+        assertEquals(original, original.withPortraitRegions(regions))
+        vm.applyLabLook(infraredLooks.first())
+        val active = vm.uiState.value.params
+        val preview = active.withPortraitRegions(regions)
+        assertEquals(regions, preview.editorial.portraitRegions)
+        assertTrue(active.editorial.portraitRegions.isEmpty())
+        assertTrue(com.example.gl.Lut3dEngine.stripSpatialParamsForLutBake(preview).editorial.portraitRegions.isEmpty())
+        val old = ChemicalBath.read(org.json.JSONObject().put("runs", .8).put("crystals", .25))
+        assertEquals(.25f, old.strength, .001f)
+        assertFalse(old.json().has("runs"))
+    }
+
+    @Test
     fun editorAuditCompactCatalogKeepsLegacyOpticsEditable() {
         val vm = FortnoxViewModel()
         fun catalog() = (0..3).flatMap { com.example.ui.catalogEntries(it, vm.uiState.value.params) }
         val clean = catalog()
-        assertEquals(23, clean.distinctBy { it.id }.size)
+        assertEquals(20, clean.distinctBy { it.id }.size)
+        assertFalse(clean.any { it.mode == VintageOpticMode.ZINE_COPY })
         assertEquals(listOf(LabTool.INFRARED, LabTool.INTERFERENCE), clean.mapNotNull { it.tool.lab })
         vm.updateAnalogPrintIntensity(.5f, VintageOpticMode.OFFSET_SCREEN)
         assertEquals(1, catalog().count { it.mode == VintageOpticMode.OFFSET_SCREEN })
@@ -401,8 +434,9 @@ class ExampleRobolectricTest {
         assertEquals(collapsedHeight, photoHeight())
 
         composeTestRule.onNodeWithTag("tab_effects").performClick()
-        composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_halation"))
-        composeTestRule.onNodeWithTag("open_effect_halation").performClick()
+        composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_bloom"))
+        composeTestRule.onNodeWithTag("open_effect_bloom").performClick()
+        composeTestRule.onNodeWithTag("layer_halation").performClick()
         val reset = composeTestRule.onNodeWithTag("reset_single_effect_halation")
         val resetBounds = reset.assertIsDisplayed().getUnclippedBoundsInRoot()
         composeTestRule.onNodeWithTag("slider_halation_smoothness").performScrollTo().assertIsDisplayed()
@@ -1724,7 +1758,7 @@ class ExampleRobolectricTest {
                 1e-5f
             )
         }
-        val neonStar = viewModel.presets.first { it.id == "shibuya_cyber_rain" }
+        val neonStar = viewModel.presets.first { it.id == "mirage_bell" }
         assertTrue(neonStar.params.starburst > 0.20f)
         assertTrue(neonStar.params.requiresCompositePipeline())
     }
@@ -7788,7 +7822,7 @@ class ExampleRobolectricTest {
         vm.updateBand(BandSlot.A, "amount") { it.copy(amount = 0.6f, target = 338f) }
         vm.updateBand(BandSlot.B, "amount") { it.copy(amount = 0.8f) }
         vm.updateBand(BandSlot.UV, "amount") { it.copy(amount = 0.45f) }
-        vm.updateBath("runs") { it.copy(runs = 0.4f, crystals = 0.6f, erosion = 0.2f) }
+        vm.updateBath("crystals") { it.copy(crystals = 0.6f, erosion = 0.2f) }
         val layers = vm.uiState.value.params.editorial
         assertEquals(layers.bandA, SpectralBand.Sky.read(layers.bandA.json()))
         assertEquals(layers.chemicalBath, ChemicalBath.read(layers.chemicalBath.json()))
@@ -7861,8 +7895,9 @@ class ExampleRobolectricTest {
         openEffectGroup("Ретро")
 
         fun selectMode(mode: String, slider: String, otherSlider: String, value: Float) {
-            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_$mode"))
-            composeTestRule.onNodeWithTag("open_effect_$mode").performClick()
+            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_retro_pixel"))
+            composeTestRule.onNodeWithTag("open_effect_retro_pixel").performClick()
+            composeTestRule.onNodeWithTag("layer_$mode").performClick()
             composeTestRule.waitForIdle()
             composeTestRule.onAllNodesWithTag(otherSlider).assertCountEquals(0)
             composeTestRule.onAllNodesWithTag(slider).assertCountEquals(1)
@@ -7904,10 +7939,12 @@ class ExampleRobolectricTest {
         assertEquals(edited.activePresetId, viewModel.uiState.value.activePresetId)
 
         composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
+        composeTestRule.runOnIdle { viewModel.updateAnalogPrintIntensity(.4f, VintageOpticMode.ZINE_COPY) }
+        val legacy = viewModel.uiState.value.params
         composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_zine_copy"))
         composeTestRule.onNodeWithTag("open_effect_zine_copy").performClick()
         composeTestRule.waitForIdle()
-        assertEquals(expectedReset, viewModel.uiState.value.params)
+        assertEquals(legacy, viewModel.uiState.value.params)
 
         composeTestRule.runOnIdle {
             viewModel.selectZineColorMode(ZineColorMode.COBALT_CREAM)
@@ -7936,8 +7973,9 @@ class ExampleRobolectricTest {
             Triple("retro_pixel", "slider_fx_retro_pixel_scale", defaults.retroPixelScale),
             Triple("y2k_lcd", "slider_fx_y2k_lcd_scale", defaults.y2kLcdScale)
         ).forEach { (mode, tag, default) ->
-            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_$mode"))
-            composeTestRule.onNodeWithTag("open_effect_$mode").performClick()
+            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_retro_pixel"))
+            composeTestRule.onNodeWithTag("open_effect_retro_pixel").performClick()
+            composeTestRule.onNodeWithTag("layer_$mode").performClick()
             val slider = composeTestRule.onNodeWithTag(tag).performScrollTo()
             slider.performTouchInput { doubleClick(center) }
             composeTestRule.waitForIdle()

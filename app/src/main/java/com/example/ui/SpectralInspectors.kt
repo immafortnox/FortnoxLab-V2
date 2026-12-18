@@ -80,7 +80,6 @@ internal fun ChemicalInspector(bath: ChemicalBath, vm: FortnoxViewModel, host: V
             ) { v -> vm.updateBath(id) { change(it, v) } }
         }
         control("Цветные кристаллы", "crystals", bath.crystals) { b, v -> b.copy(crystals = v) }
-        control("Потёки", "runs", bath.runs) { b, v -> b.copy(runs = v) }
         control("Вымывание красителя", "erosion", bath.erosion) { b, v -> b.copy(erosion = v) }
         control("Масштаб фактуры", "scale", bath.scale, ChemicalBath().scale) { b, v -> b.copy(scale = v) }
     }
