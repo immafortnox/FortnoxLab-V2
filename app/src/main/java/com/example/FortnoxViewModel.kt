@@ -2039,6 +2039,7 @@ enum class SpectrumSubTag(val label: String) {
             "vhs_cassette_1994", "vhs_night_broadcast"
         )
         private val DREAMCORE_IDS = setOf(
+            "lantern_pollen", "lantern_honey", "lantern_ribbon", "lantern_salt", "lantern_mulberry", "lantern_firefly",
             "facade_marigold",
             "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
             "district_courtyard", "district_towers",

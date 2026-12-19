@@ -2083,6 +2083,78 @@ object FortnoxShaders {
             return ink*smoothstep(0.,.26,x)*.82 + x*.18;
         }
 
+        // Gardens of Light. Separate reflected colour from illumination so that
+        // pale skies, saturated objects and neutral surfaces expose different inks.
+        vec3 lanternDyes(vec3 c, int profile) {
+            const vec3 luma = vec3(.2126,.7152,.0722);
+            float y = dot(c,luma);
+            float peak = max(c.r,max(c.g,c.b));
+            float chroma = peak-min(c.r,min(c.g,c.b));
+            float t = mix(y,peak,.22);
+            float light = smoothstep(.24,.86,t);
+            float leaf = smoothstep(.012,.14,c.g-c.b)*smoothstep(-.065,.055,c.g-c.r);
+            float blue = smoothstep(.008,.13,c.b-dot(c.rg,vec2(.6,.4)));
+            float warm = smoothstep(.015,.24,c.r-c.b);
+            float red = smoothstep(.035,.3,c.r-max(c.g,c.b));
+            float neutral = 1.-smoothstep(.025,.24,chroma);
+            // Broad orange guard also catches low-key complexions. Let vivid signs
+            // and saturated flowers break through the guard.
+            float warmth = (c.r-c.b)/max(.08,peak);
+            float orange = (c.g-c.b)/max(.04,c.r-c.b);
+            float skin = smoothstep(.025,.16,warmth)*(1.-smoothstep(.62,.92,warmth))
+                       * smoothstep(-.38,.045,orange)*(1.-smoothstep(.56,.84,orange));
+            vec3 ink;
+            float depth = .0;
+            float strength = .83;
+            if (profile == 232) {
+                vec3 petals = mix(mythInk(0x3430c7u),mythInk(0xff9a69u),smoothstep(.29,.65,t));
+                ink = mix(mythInk(0x32285cu),mythInk(0xffc7b5u),light);
+                ink = mix(ink,mix(mythInk(0x124491u),mythInk(0x63ecf3u),light),blue);
+                ink = mix(ink,petals,leaf);
+                depth = .09*leaf;
+            } else if (profile == 233) {
+                float haze = blue*(1.-smoothstep(.19,.48,chroma));
+                ink = mix(mythInk(0x133d34u),mythInk(0xffdc98u),light);
+                ink = mix(ink,mythInk(0x087865u),leaf);
+                ink = mix(ink,mythInk(0x1a47bcu),blue);
+                ink = mix(ink,mix(mythInk(0xc05513u),mythInk(0xffcf53u),light),haze);
+                depth = .055*haze-.07*leaf;
+            } else if (profile == 234) {
+                float signal = max(red,warm*.68)*smoothstep(.04,.34,chroma);
+                ink = mix(mythInk(0x103536u),mythInk(0xa1e2ccu),light);
+                ink = mix(ink,mythInk(0x526fa4u),blue);
+                ink = mix(ink,mix(mythInk(0xfa061eu),mythInk(0xff639eu),light),signal);
+                depth = .1*signal-.055*neutral;
+                strength = .93;
+            } else if (profile == 235) {
+                ink = mix(mythInk(0x7755a3u),mythInk(0xfffb96u),smoothstep(.45,.85,t));
+                ink = mix(ink,mix(mythInk(0x168cabu),mythInk(0x78ffccu),light),leaf);
+                ink = mix(ink,mix(mythInk(0x9587f6u),mythInk(0xbfffd2u),light),blue);
+                ink = mix(ink,mythInk(0xff9676u),warm);
+                depth = .09;
+                strength = .68;
+            } else if (profile == 236) {
+                ink = mix(mythInk(0x810e54u),mythInk(0xf6a353u),light);
+                ink = mix(ink,mythInk(0xb51b56u),leaf);
+                ink = mix(ink,mix(mythInk(0x57579cu),mythInk(0x65e8ffu),light),blue);
+                ink = mix(ink,mythInk(0xffcbc0u),neutral*light);
+                depth = -.04+.08*light;
+                strength = .72;
+            } else {
+                float fire = max(leaf, warm*(1.-red));
+                ink = mix(mythInk(0x043463u),mythInk(0x16c3a4u),light);
+                ink = mix(ink,mythInk(0xc044f9u),max(red,blue*light));
+                ink = mix(ink,mix(mythInk(0x00827du),mythInk(0xd4ff29u),smoothstep(.17,.58,t)),fire);
+                depth = .18*fire-.105*(1.-fire);
+            }
+            // Remove ink luminance before mixing. Keep fine texture, black and
+            // paper white while allowing a modest midtone lift for luminous dyes.
+            float weight = strength*(1.-.93*skin)*smoothstep(.01,.18,peak)*(1.-smoothstep(.82,1.,y));
+            float density = y + weight*depth*4.*y*(1.-y);
+            vec3 tint = mix(c-y, ink-dot(ink,luma), weight);
+            return fitChroma(density+tint,density);
+        }
+
         // Separate the hue of reflected light from the density of each dye.
         vec3 mirageDyes(vec3 c, int profile) {
             float y = dot(c, vec3(.2126,.7152,.0722));
@@ -4494,7 +4566,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 226 && uSpectralProfile <= 231) {
+            if (uSpectralProfile >= 232 && uSpectralProfile <= 237) {
+                graded = lanternDyes(clamp(graded,0.,1.),uSpectralProfile);
+            } else if (uSpectralProfile >= 226 && uSpectralProfile <= 231) {
                 graded = mirageDyes(clamp(graded,0.,1.),uSpectralProfile);
             } else if (uSpectralProfile >= 216 && uSpectralProfile <= 225) {
                 graded = phosphorDyes(clamp(graded,0.,1.),uSpectralProfile);

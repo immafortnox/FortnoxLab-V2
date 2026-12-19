@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 205
+    private val catalogSize = 211
     @Test
     fun labToolsPaletteKeepsDetailsCollapsedAndSlotsIndependent() {
         val vm = FortnoxViewModel()
@@ -7718,6 +7718,18 @@ class ExampleRobolectricTest {
         val catalog = FortnoxPresetCatalog.presets
         for (preset in buildLookingGlassPresets()) {
             assertEquals(1, catalog.count { it.id == preset.id })
+            assertEquals(1, catalog.count { it.stockCode == preset.stockCode })
+            assertEquals(1, catalog.count { it.params.spectralProfile == preset.params.spectralProfile })
+        }
+    }
+
+    @Test
+    fun lanternColorsKeepTheirProfileWhenEffectsAreToggled() {
+        checkDreamcoreProfiles("Сады света", (232..237).toSet())
+        val catalog = FortnoxPresetCatalog.presets
+        for (preset in buildLanternPresets()) {
+            assertEquals(1, catalog.count { it.id == preset.id })
+            assertEquals(1, catalog.count { it.name == preset.name })
             assertEquals(1, catalog.count { it.stockCode == preset.stockCode })
             assertEquals(1, catalog.count { it.params.spectralProfile == preset.params.spectralProfile })
         }
