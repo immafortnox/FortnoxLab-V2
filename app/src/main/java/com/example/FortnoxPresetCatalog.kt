@@ -8,6 +8,7 @@ object FortnoxPresetCatalog {
         buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildMiragePresets() + buildLanternPresets()
 
     private val retiredPresetIds = setOf(
+        "solaris_copper_teal",
         "fable_lantern", "fable_aurora", "fable_rowan", "fable_tide",
         "fable_curtain", "fable_hothouse", "fable_birch", "district_octane",
         "district_snow", "afterglow_pool", "afterglow_iris", "afterglow_gum",

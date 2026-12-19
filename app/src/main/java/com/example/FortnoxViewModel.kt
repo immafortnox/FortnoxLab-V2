@@ -2284,16 +2284,6 @@ data class FortnoxUiState(
         get() = effectiveFramedLayout?.canvasHeight ?: effectiveCroppedHeight
 }
 
-private data class UndoHistoryEntry(
-    val params: FortnoxParams,
-    val mode: FilterApplyMode,
-    val upright: UprightMode?,
-    val activeFilterId: String,
-    val activePresetId: String,
-    val overriddenParams: Set<String> = emptySet(),
-    val customLut: Lut3dData? = null
-)
-
 class FortnoxViewModel : ViewModel() {
 
     companion object {
@@ -2302,6 +2292,8 @@ class FortnoxViewModel : ViewModel() {
         private const val KEY_ARCHIVED_PRESETS = "archived_preset_ids"
         private const val KEY_USER_RECIPES_JSON = "user_recipes_json_v1"
         private const val MAX_UNDO_STEPS = 30
+        private val recentIo = Dispatchers.IO.limitedParallelism(1)
+        private val draftScope = kotlinx.coroutines.CoroutineScope(recentIo + kotlinx.coroutines.SupervisorJob())
     }
 
     private val _uiState = MutableStateFlow(FortnoxUiState())
@@ -2310,7 +2302,6 @@ class FortnoxViewModel : ViewModel() {
     private var bannerDismissJob: Job? = null
     private var loadImageJob: Job? = null
     private var importLutJob: Job? = null
-    private val recentIo = Dispatchers.IO.limitedParallelism(1)
     private var recentRevision = 0L
     private var favoritesInitialized = false
 
@@ -2384,7 +2375,8 @@ class FortnoxViewModel : ViewModel() {
     }
 
     private fun FortnoxUiState.snapshot(upright: UprightMode? = activeUprightMode) = UndoHistoryEntry(
-        params, filterApplyMode, upright, activeFilterId, activePresetId, overriddenParams, customLut
+        params, filterApplyMode, upright, activeFilterId, activePresetId, overriddenParams, customLut,
+        if (activeTab == LabControlTab.EFFECTS) selectedEffectTool.label else activeTab.title
     )
 
     private fun recordUndoSnapshot(
@@ -2411,72 +2403,100 @@ class FortnoxViewModel : ViewModel() {
         undoStack.addLast(snapshot)
     }
 
-    fun undoLastAction() {
-        val previous = undoStack.removeLastOrNull() ?: return
+    internal fun history(): EditProject = EditProject(
+        undoStack.toList() + _uiState.value.snapshot() + redoStack.reversed(), undoStack.size
+    )
+
+    internal fun historyLabels(project: EditProject) = project.steps.indices.map { i ->
+        project.label(i) { findLook(it, _uiState.value)?.name }
+    }
+
+    private fun restore(project: EditProject) {
+        val entry = project.current
         lastContinuousEditKey = null
         bannerDismissJob?.cancel()
-        val currentSnapshot = _uiState.value.snapshot()
-        if (redoStack.size >= MAX_UNDO_STEPS) {
-            redoStack.removeFirst()
-        }
-        redoStack.addLast(currentSnapshot)
-
+        stopPerspectiveAnalysis()
+        undoStack.clear()
+        undoStack.addAll(project.steps.take(project.index))
+        redoStack.clear()
+        redoStack.addAll(project.steps.drop(project.index + 1).asReversed())
         _uiState.update { state ->
             state.copy(
-                filterApplyMode = previous.mode,
-                activeUprightMode = previous.upright,
-                params = previous.params.copy(
-                    diagnosticMode = 0,
-                    isSplitEnabled = false,
-                    splitPosition = 0.5f,
+                filterApplyMode = entry.mode,
+                activeUprightMode = entry.upright,
+                params = entry.params.normalizedForDirtyCheck().copy(
                     isGeometryEditActive = state.params.isGeometryEditActive,
-                    zoom = state.params.zoom,
-                    panX = state.params.panX,
-                    panY = state.params.panY
+                    zoom = state.params.zoom, panX = state.params.panX, panY = state.params.panY
                 ),
-                activeFilterId = restoredPresetId(previous.activeFilterId, state.userRecipes),
-                activePresetId = restoredPresetId(previous.activePresetId, state.userRecipes),
-                overriddenParams = previous.overriddenParams,
-                customLut = previous.customLut,
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = redoStack.isNotEmpty()
+                activeFilterId = restoredPresetId(entry.activeFilterId, state.userRecipes),
+                activePresetId = restoredPresetId(entry.activePresetId, state.userRecipes),
+                overriddenParams = entry.overriddenParams,
+                customLut = entry.customLut,
+                canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(),
+                statusBannerMessage = null
             )
         }
+    }
+
+    fun jumpToEdit(index: Int) {
+        val project = history()
+        if (index !in project.steps.indices || index == project.index) return
+        restore(project.copy(index = index))
+    }
+
+    fun undoLastAction() {
+        if (undoStack.isEmpty()) return
+        jumpToEdit(undoStack.size - 1)
         postTransientBanner("Действие отменено", 1300L)
     }
 
     fun redoLastAction() {
-        val next = redoStack.removeLastOrNull() ?: return
-        lastContinuousEditKey = null
-        bannerDismissJob?.cancel()
-        val currentSnapshot = _uiState.value.snapshot()
-        if (undoStack.size >= MAX_UNDO_STEPS) {
-            undoStack.removeFirst()
-        }
-        undoStack.addLast(currentSnapshot)
-
-        _uiState.update { state ->
-            state.copy(
-                filterApplyMode = next.mode,
-                activeUprightMode = next.upright,
-                params = next.params.copy(
-                    diagnosticMode = 0,
-                    isSplitEnabled = false,
-                    splitPosition = 0.5f,
-                    isGeometryEditActive = state.params.isGeometryEditActive,
-                    zoom = state.params.zoom,
-                    panX = state.params.panX,
-                    panY = state.params.panY
-                ),
-                activeFilterId = restoredPresetId(next.activeFilterId, state.userRecipes),
-                activePresetId = restoredPresetId(next.activePresetId, state.userRecipes),
-                overriddenParams = next.overriddenParams,
-                customLut = next.customLut,
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = redoStack.isNotEmpty()
-            )
-        }
+        if (redoStack.isEmpty()) return
+        jumpToEdit(undoStack.size + 1)
         postTransientBanner("Действие повторено", 1300L)
+    }
+
+    private var draftDelay: Job? = null
+    private var projectId: String? = null
+    private var draftContext: Context? = null
+    private var lastQueued: Pair<String, EditProject>? = null
+
+    // Capture on Main and serialize on the same queue as recent-photo changes.
+    internal fun flushDraft(context: Context) {
+        draftDelay?.cancel()
+        val id = projectId ?: return
+        val state = _uiState.value
+        val session = geometryEditSession
+        val project = if (session == null) history() else EditProject(
+            session.undo + state.snapshot(session.uprightMode).copy(params = session.params) +
+                session.redo.reversed(), session.undo.size
+        )
+        if (project.steps.size == 1 && !state.hasUnsavedChanges && lastQueued?.first != id) return
+        val key = id to project.copy(steps = project.steps.map {
+            it.copy(params = it.params.normalizedForDirtyCheck())
+        })
+        if (lastQueued == key) return
+        lastQueued = key
+        val app = context.applicationContext
+        // Complete a queued write even if finishing the activity clears the ViewModel.
+        draftScope.launch {
+            try {
+                if (RecentPlatesStore.loadRecent(app).none { it.id == id }) return@launch
+                DraftStore.write(app, id, project)
+                withContext(Dispatchers.Main) {
+                    _uiState.update { s -> s.copy(recentPlates = s.recentPlates.map {
+                        if (it.id == id) it.copy(hasDraft = true) else it
+                    }) }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (lastQueued == key) {
+                        lastQueued = null
+                        postTransientBanner("Не удалось сохранить черновик", 2600L)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -2507,7 +2527,24 @@ class FortnoxViewModel : ViewModel() {
                 // Ignore preference read issues in restricted test environments
             }
             val appCtx = context.applicationContext
+            draftContext = appCtx
             updateRecent { RecentPlatesStore.loadRecent(appCtx) }
+            viewModelScope.launch {
+                var previous: UndoHistoryEntry? = null
+                var editingCrop = false
+                uiState.collect { state ->
+                    val current = state.snapshot().copy(params = state.params.normalizedForDirtyCheck(), section = "")
+                    if (current != previous || editingCrop != state.params.isGeometryEditActive) {
+                        previous = current
+                        editingCrop = state.params.isGeometryEditActive
+                        draftDelay?.cancel()
+                        if (projectId != null) draftDelay = viewModelScope.launch {
+                            delay(700)
+                            flushDraft(appCtx)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -3477,6 +3514,7 @@ class FortnoxViewModel : ViewModel() {
         loadPhoto(context.applicationContext, item.sourceUriString?.let { Uri.parse(it) }, item)
 
     private fun loadPhoto(context: Context, original: Uri?, recent: RecentPlateItem? = null) {
+        flushDraft(context)
         loadImageJob?.cancel()
         loadImageJob = viewModelScope.launch {
             bannerDismissJob?.cancel()
@@ -3501,12 +3539,34 @@ class FortnoxViewModel : ViewModel() {
                         ?.substringAfterLast(':')
                         ?.uppercase(Locale.US)
                         ?: "КАДР ГАЛЕРЕИ"
-                    applyDecodedPlate(decoded, label, uri)
-                    updateRecent {
-                        RecentPlatesStore.recordRecent(
-                            context, uri, decoded.bitmap, label, decoded.originalWidth, decoded.originalHeight,
-                            reopenedId = recent?.id
+                    val known = recent ?: withContext(recentIo) {
+                        RecentPlatesStore.loadRecent(context).firstOrNull { it.sourceUriString == uri.toString() }
+                    }
+                    val id = known?.id ?: "plate_${java.util.UUID.randomUUID()}"
+                    val draft = withContext(recentIo) { DraftStore.read(context, id) }
+                    applyDecodedPlate(decoded, known?.displayName ?: label, uri)
+                    projectId = id
+                    if (draft != null) {
+                        restore(draft)
+                        lastQueued = id to draft
+                        postTransientBanner("Черновик восстановлен", 1600L)
+                    }
+                    val revision = ++recentRevision
+                    val app = context.applicationContext
+                    draftScope.launch {
+                        val items = RecentPlatesStore.recordRecent(
+                            app, uri, decoded.bitmap, label, decoded.originalWidth, decoded.originalHeight,
+                            reopenedId = id
                         )
+                        withContext(Dispatchers.Main) {
+                            if (revision == recentRevision) {
+                                _uiState.update { it.copy(recentPlates = items) }
+                                if (items.none { it.id == id } && projectId == id) {
+                                    projectId = null
+                                    postTransientBanner("Не удалось сохранить рабочую копию", 2600L)
+                                }
+                            }
+                        }
                     }
                 } else {
                     _uiState.update { it.copy(isLoadingImage = false) }
@@ -3528,11 +3588,12 @@ class FortnoxViewModel : ViewModel() {
 
     fun clearRecentPlates(context: Context) {
         val appCtx = context.applicationContext
+        projectId = null
+        lastQueued = null
+        draftDelay?.cancel()
         _uiState.update { it.copy(recentPlates = emptyList()) }
-        updateRecent {
-            RecentPlatesStore.clearAll(appCtx)
-            emptyList()
-        }
+        recentRevision++
+        draftScope.launch { RecentPlatesStore.clearAll(appCtx) }
         postTransientBanner("История открытых фото очищена", 1400L)
     }
 
@@ -3549,6 +3610,9 @@ class FortnoxViewModel : ViewModel() {
         label: String,
         sourceUri: Uri? = null
     ) {
+        projectId = null
+        lastQueued = null
+        draftDelay?.cancel()
         bannerDismissJob?.cancel()
         importLutJob?.cancel()
         geometryEditSession = null
@@ -7520,6 +7584,7 @@ class FortnoxViewModel : ViewModel() {
                 )
             )
         }
+        draftContext?.let(::flushDraft)
         val msg = if (w > 0 && h > 0) "Кадр применён · $w × $h" else "Кадр применён"
         postTransientBanner(msg, 1600L)
     }

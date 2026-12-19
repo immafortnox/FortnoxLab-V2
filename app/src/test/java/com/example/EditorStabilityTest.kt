@@ -22,6 +22,121 @@ import org.robolectric.annotation.Config
 class EditorStabilityTest {
     private fun photo() = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
 
+    @Test fun timelineJumpPreservesRedoUntilNewEdit() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(photo(), "A")
+        vm.updateExposure(.2f)
+        vm.updateBrightness(.3f)
+        vm.updateSaturation(1.3f)
+        val last = vm.uiState.value.params
+        assertEquals(listOf("Оригинал", "Экспозиция", "Яркость", "Насыщенность"), vm.historyLabels(vm.history()))
+        vm.jumpToEdit(0)
+        assertFalse(vm.uiState.value.canUndo)
+        vm.jumpToEdit(3)
+        assertEquals(last, vm.uiState.value.params)
+        vm.jumpToEdit(1)
+        vm.redoLastAction()
+        assertEquals(.3f, vm.uiState.value.params.brightness, .001f)
+        vm.updateContrast(.14f)
+        assertFalse(vm.uiState.value.canRedo)
+        repeat(40) { if (it % 2 == 0) vm.updateExposure(it / 50f) else vm.updateBrightness(it / 100f) }
+        assertEquals(31, vm.history().steps.size)
+    }
+
+    @Test fun draftKeepsLayersCropLutAndTimelineAcrossReload() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val p = FortnoxParams(exposure = .4f, quarterTurns = 1, cropLeft = .2f,
+            disabledEffects = setOf(EffectToolItem.BLOOM), zoom = 3f,
+            editorial = EditorialEffectsParams(lab = LabSettings(mapOf(LabTool.INFRARED to LabTool.INFRARED.defaults))))
+        val lut = com.example.gl.Lut3dData("test", "LUT", 2, rgbData = FloatArray(24) { it / 24f })
+        val a = UndoHistoryEntry(p, FilterApplyMode.COLOR_ONLY, null, "bypass_raw", "bypass_raw",
+            setOf("exposure"), lut)
+        val project = EditProject(listOf(a, a.copy(params = p.copy(exposure = .7f))), 0)
+        DraftStore.write(app, "test_image", project)
+        val restored = requireNotNull(DraftStore.read(app, "test_image"))
+        assertEquals(a.copy(params = p.normalizedForDirtyCheck()), restored.current)
+        assertEquals(.7f, restored.steps.last().params.exposure, .001f)
+        assertSame(restored.current.customLut, restored.steps.last().customLut)
+        assertArrayEquals(lut.rgbData, restored.current.customLut!!.rgbData, .00001f)
+        RecentPlatesStore.clearAll(app)
+        assertNull(DraftStore.read(app, "test_image"))
+    }
+
+    @Test fun glowPrecisionRequiresCapabilityAndMemory() {
+        val extension = listOf("GL_EXT_color_buffer_half_float")
+        assertFalse(FortnoxGlRenderer.supportsFloatGlow(emptyList(), 512L shl 20))
+        assertFalse(FortnoxGlRenderer.supportsFloatGlow(extension, 128L shl 20))
+        assertTrue(FortnoxGlRenderer.supportsFloatGlow(extension, 256L shl 20))
+    }
+
+    @Test fun draftsSurviveRecentPhotoEviction() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        RecentPlatesStore.clearAll(app)
+        val first = RecentPlatesStore.recordRecent(app, null, photo(), "Test", 120, 80).first()
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(photo(), "Test")
+        vm.updateExposure(.3f)
+        DraftStore.write(app, first.id, vm.history())
+        repeat(12) { RecentPlatesStore.recordRecent(app, null, photo(), "Next", 120, 80) }
+        val recent = RecentPlatesStore.loadRecent(app)
+        assertTrue(recent.single { it.id == first.id }.hasDraft)
+        assertEquals(10, recent.count { !it.hasDraft })
+        assertEquals(vm.history(), DraftStore.read(app, first.id))
+        RecentPlatesStore.clearAll(app)
+    }
+
+    @Test fun commonShaderExcludesOnlyLegacyProfileBranches() {
+        val common = com.example.gl.FortnoxShaders.STANDARD_FRAG
+        val full = com.example.gl.FortnoxShaders.COMPOSITE_GRAIN_FRAG
+        assertTrue(common.length < full.length * .85)
+        assertFalse(common.contains("uSpectralProfile == 83)"))
+        assertTrue(full.contains("uSpectralProfile == 83)"))
+        assertTrue(common.contains("uSpectralProfile >= 84"))
+        assertTrue(common.contains("perceptualVibrance"))
+        assertEquals(206, FortnoxPresetCatalog.presets.size)
+        assertFalse(FortnoxPresetCatalog.presets.any { it.id == "solaris_copper_teal" })
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun autosaveRestoresOnReopeningRecentAfterViewModelReplacement() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        RecentPlatesStore.clearAll(app)
+        val file = File.createTempFile("draft", ".png", app.cacheDir)
+        file.outputStream().use { photo().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        fun awaitState(ready: () -> Boolean) {
+            repeat(250) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                if (ready()) return
+                Thread.sleep(20)
+            }
+            fail("Photo or autosave did not finish")
+        }
+        try {
+            val vm = FortnoxViewModel()
+            vm.ensureInitialPlateLoaded(app)
+            vm.loadFromUri(app, Uri.fromFile(file))
+            awaitState { vm.uiState.value.recentPlates.isNotEmpty() }
+            vm.updateExposure(.35f)
+            vm.updateBrightness(.1f)
+            vm.undoLastAction()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(java.time.Duration.ofMillis(800))
+            awaitState { vm.uiState.value.recentPlates.first().hasDraft }
+            val second = FortnoxViewModel()
+            second.ensureInitialPlateLoaded(app)
+            second.openRecentPlate(app, vm.uiState.value.recentPlates.first())
+            awaitState { second.uiState.value.bitmap != null }
+            assertEquals(.35f, second.uiState.value.params.exposure, .001f)
+            assertEquals(0f, second.uiState.value.params.brightness, .001f)
+            assertTrue(second.uiState.value.canRedo)
+            second.redoLastAction()
+            assertEquals(.1f, second.uiState.value.params.brightness, .001f)
+        } finally {
+            file.delete()
+            RecentPlatesStore.clearAll(app)
+        }
+    }
+
     @Test fun historyRestoresBothModesAndIgnoresDuplicateSliderEvents() {
         val vm = FortnoxViewModel()
         vm.setDecodedPlate(photo(), "A")

@@ -135,8 +135,8 @@
     <string name="cd_confirm_crop">Применить кадрирование</string>
     <string name="cd_flip_crop_orientation">Сменить ориентацию обрезки</string>
     <string name="cd_reset_tab">Сбросить настройки раздела</string>
-    <string name="dialog_unsaved_title">Выйти без сохранения?</string>
-    <string name="dialog_unsaved_message">Несохранённые правки будут потеряны.</string>
+    <string name="dialog_unsaved_title">Закрыть редактор?</string>
+    <string name="dialog_unsaved_message">Снимок ещё не экспортирован. Черновики хранятся в недавних фото на этом устройстве.</string>
     <string name="param_aura_halo_intensity">Сила ауры</string>
     <string name="param_aura_halo_radius">Радиус ореола</string>
     <string name="param_aura_halo_softness">Мягкость размытия</string>

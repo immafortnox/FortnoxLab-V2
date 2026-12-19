@@ -86,6 +86,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -259,6 +261,15 @@ fun FortnoxScreen(
 
     LaunchedEffect(viewModel) {
         viewModel.ensureInitialPlateLoaded(context)
+    }
+
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) viewModel.flushDraft(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
     // Native visual Gallery / Albums launcher (ACTION_PICK -> Google Photos / Samsung Gallery, zero permissions)
@@ -530,6 +541,7 @@ fun FortnoxScreen(
             openingPhoto = pendingExitAction == PendingExitAction.OPEN_GALLERY,
             onCancel = { pendingExitAction = null },
             onConfirmExit = {
+                viewModel.flushDraft(context)
                 val action = pendingExitAction
                 pendingExitAction = null
                 when (action) {
@@ -666,6 +678,41 @@ fun FortnoxScreen(
             }
         }
 
+        var historyOpen by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
+        val openHistory = { historyOpen = true }
+        if (historyOpen) {
+            val project = remember { viewModel.history() }
+            val labels = remember { viewModel.historyLabels(project) }
+            Dialog(onDismissRequest = { historyOpen = false }) {
+                Column(Modifier.widthIn(max = 420.dp).fillMaxWidth()
+                    .liquidGlassSurface(FortnoxShapes.Panel, isElevated = true).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("История", Modifier.weight(1f), color = TextPrimary,
+                            style = MaterialTheme.typography.titleMedium)
+                        LiquidGlassIconButton(icon = Icons.Rounded.Close, contentDescription = "Закрыть",
+                            isActive = false, onClick = { historyOpen = false })
+                    }
+                    LazyColumn(Modifier.heightIn(max = 380.dp).testTag("edit_history"),
+                        state = rememberLazyListState((labels.lastIndex - project.index - 2).coerceAtLeast(0))) {
+                        items(labels.size) { position ->
+                            val index = labels.lastIndex - position
+                            val selected = index == project.index
+                            Row(Modifier.fillMaxWidth().clip(FortnoxShapes.InnerTile)
+                                .background(if (selected) ControlActive else Color.Transparent)
+                                .testTag("history_step_$index").clickable {
+                                    viewModel.jumpToEdit(index)
+                                    historyOpen = false
+                                }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (selected) "✓" else index.toString(), Modifier.width(30.dp),
+                                    color = if (selected) StudioAccent else TextSecondary)
+                                Text(labels[index], color = if (index > project.index) TextSecondary else TextPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         val undo = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             viewModel.undoLastAction()
@@ -696,6 +743,7 @@ fun FortnoxScreen(
                 onResetZoom = resetZoom,
                 onCycleDiagnostic = cycleDiagnostic,
                 onResetAll = resetAll,
+                onHistory = openHistory,
                 onUndo = undo,
                 onRedo = redo,
                 modifier = hudModifier
@@ -715,7 +763,7 @@ fun FortnoxScreen(
                 preview(Modifier.fillMaxSize())
                 if (isPanelOpen && (showAppliedEdits || uiState.activeTab != LabControlTab.GEOMETRY)) {
                     HistoryCapsule(
-                        uiState, undo, redo, resetAll,
+                        uiState, undo, redo, resetAll, openHistory,
                         Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp - panelGap)
                     )
                 }
@@ -1696,6 +1744,7 @@ private fun CollapsedCanvasLiquidHudRow(
     onResetAll: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -1719,7 +1768,7 @@ private fun CollapsedCanvasLiquidHudRow(
                 testTag = "diagnostic_mode_chip"
             )
         }
-        HistoryCapsule(uiState, onUndo, onRedo, onResetAll)
+        HistoryCapsule(uiState, onUndo, onRedo, onResetAll, onHistory)
     }
 }
 
@@ -1729,6 +1778,7 @@ private fun HistoryCapsule(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onResetAll: () -> Unit,
+    onHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val canReset = canResetPreview(uiState)
@@ -1754,6 +1804,12 @@ private fun HistoryCapsule(
             enabled = uiState.canRedo,
             onClick = onRedo,
             testTag = "redo_button"
+        )
+        LiquidGlassIconButton(
+            icon = Icons.Rounded.History, contentDescription = "История правок",
+            isActive = false, modifier = Modifier.size(44.dp, FortnoxGlassMetrics.OrbSize),
+            enabled = uiState.canUndo || uiState.canRedo,
+            onClick = onHistory, testTag = "history_button"
         )
         Box(Modifier.width(1.dp).height(16.dp).background(HudScrimBorder))
         LiquidGlassIconButton(

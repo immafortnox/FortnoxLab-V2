@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 211
+    private val catalogSize = 206
     @Test
     fun labToolsPaletteKeepsDetailsCollapsedAndSlotsIndependent() {
         val vm = FortnoxViewModel()
@@ -78,6 +78,24 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Цвет 1").performClick()
         composeTestRule.onAllNodesWithTag("slider_lab_PALETTE_3").assertCountEquals(1)
         composeTestRule.onAllNodesWithTag("slider_lab_PALETTE_9").assertCountEquals(0)
+    }
+
+    @Test
+    fun projectTimelineChoosesAnEarlierEditAndKeepsRedo() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888), "EDIT")
+        vm.updateExposure(.2f)
+        vm.updateBrightness(.1f)
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(vm) } }
+        composeTestRule.onNodeWithTag("history_button").performClick()
+        composeTestRule.onNodeWithTag("history_step_0").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0f, vm.uiState.value.params.exposure, .001f)
+        assertTrue(vm.uiState.value.canRedo)
+        composeTestRule.onNodeWithTag("history_button").performClick()
+        composeTestRule.onNodeWithTag("history_step_2").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(.1f, vm.uiState.value.params.brightness, .001f)
     }
 
     @Test

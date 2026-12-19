@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <files-path name="working_plates" path="fortnox_recent_plates/" />
     <cache-path
         name="recent_plates"
         path="fortnox_recent_plates/" />

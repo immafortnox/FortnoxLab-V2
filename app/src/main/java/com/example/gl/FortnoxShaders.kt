@@ -451,6 +451,7 @@ object FortnoxShaders {
      * Pass 4: Final Studio Composite Shader.
      */
     private const val COMPOSITE_GRAIN_FRAG_PART_1 = """#version 300 es
+        #define LEGACY_DYES
         precision highp float;
 
         in vec2 vTexCoord;
@@ -474,7 +475,6 @@ object FortnoxShaders {
 
         // Halation & Bloom Uniforms
         uniform float uHalationIntensity;
-        uniform float uHalationWarmth;
         uniform float uHalationSmoothness;
         uniform vec3 uHalationColor;
         uniform float uBloomIntensity;
@@ -531,9 +531,6 @@ object FortnoxShaders {
         uniform float uShutterTrail;
         uniform float uStarburst;
         uniform int uStarburstRays;
-        uniform float uStarburstLength;
-        uniform float uStarburstAngle;
-        uniform float uStarburstThreshold;
         uniform int uStarburstColorMode;
         uniform float uHeliosSwirl;
         uniform float uLomoAstigmatism;
@@ -887,6 +884,32 @@ object FortnoxShaders {
             float excess = used-.94;
             float mapped = .94 + .06 * excess / (.06+excess);
             return clamp(y+d*(mapped/used),0.,1.);
+        }
+
+        // OKLab chroma scaling in linear sRGB. The inverse is only evaluated
+        // for positive vibrance adjustments. Preserve the original neutral axis.
+        vec3 perceptualVibrance(vec3 rgb, float gain) {
+            vec3 linear = mix(rgb/12.92, pow((rgb+.055)/1.055,vec3(2.4)),step(.04045,rgb));
+            vec3 lms = mat3(.41222147,.21190350,.08830246,
+                            .53633254,.68069955,.28171884,
+                            .05144599,.10739696,.62997870)*linear;
+            vec3 root = pow(max(lms,vec3(0.)),vec3(1./3.));
+            float L = dot(root,vec3(.21045426,.79361779,-.00407205));
+            // At constant L, multiplying a and b by gain is equivalent to
+            // scaling the three cube roots about L. Skip two matrix products.
+            vec3 expanded = mix(vec3(L),root,gain);
+            vec3 wide = mat3(4.07674166,-1.268438,-.00419609,
+                             -3.30771159,2.6097574,-.70341861,
+                             .23096993,-.3413194,1.70761470)*(expanded*expanded*expanded);
+            // Intersect the ray from the input with the RGB cube. The same
+            // compression factor applies to each channel, including near black.
+            vec3 d = wide-linear;
+            vec3 room = mix(linear,1.-linear,step(vec3(0.),d));
+            vec3 useRatio = abs(d)/max(room,vec3(1e-6));
+            float peak = max(useRatio.r,max(useRatio.g,useRatio.b));
+            float limit = 1./sqrt(1.+peak*peak);
+            vec3 safe = clamp(linear+d*limit,0.,1.);
+            return mix(safe*12.92,1.055*pow(safe,vec3(1./2.4))-.055,step(.0031308,safe));
         }
 
         vec3 toneExposure(vec3 rgb, float ev, float brightness) {
@@ -3756,9 +3779,11 @@ object FortnoxShaders {
                 float vibranceScale = (uSaturation > 1.0)
                     ? (1.0 + (uSaturation - 1.0) * (1.0 - currentSat * 0.56) * (0.45 + 0.55 * tonalSatGuard))
                     : uSaturation;
-                vec3 saturated = mix(vec3(lumaSat), graded, max(0.0, vibranceScale));
-                graded = vibranceScale > 1. ? mix(saturated, fitChroma(saturated,lumaSat),
-                    smoothstep(1.,1.04,vibranceScale)) : saturated;
+                if (vibranceScale > 1. && currentSat > .0001) {
+                    graded = perceptualVibrance(clamp(graded,0.,1.),vibranceScale);
+                } else {
+                    graded = mix(vec3(lumaSat), graded, max(0.0,vibranceScale));
+                }
                 graded = clamp(graded,0.,1.);
             }
 
@@ -3826,7 +3851,7 @@ object FortnoxShaders {
                     float greenDominance = clamp((graded.g - max(graded.r * 0.84, graded.b * 0.80)) * 2.25, 0.0, 1.0);
                     float brightGrassGate = greenDominance * smoothstep(0.32, 0.78, lumC) * smoothstep(0.28, 0.86, clampedUv.y);
                     float canopyGate = clamp(greenDominance - brightGrassGate * 0.72, 0.0, 1.0);
-                    float upperSkyOrCanopy = smoothstep(0.66, 0.10, clampedUv.y) * (1.0 - brightGrassGate);
+                    float upperSkyOrCanopy = (1.0 - smoothstep(0.10, 0.66, clampedUv.y)) * (1.0 - brightGrassGate);
 
                     vec3 roseCanopy = vec3(
                         clamp(graded.g * 1.10 + graded.r * 0.30 + 0.03, 0.0, 0.94),
@@ -3905,7 +3930,7 @@ object FortnoxShaders {
                     float redWoodDom = clamp((graded.r - max(graded.g * 0.78, graded.b * 0.80)) * 2.25, 0.0, 1.0);
                     float yellowPetalDom = clamp(min(graded.r, graded.g * 1.08) - graded.b * 1.10, 0.0, 1.0) * 2.15;
                     float greenStemDom = clamp((graded.g - max(graded.r * 0.88, graded.b * 0.86)) * 2.2, 0.0, 1.0);
-                    float coolSkyDom = clamp((graded.b - graded.r * 0.78) * 2.0 + smoothstep(0.55, 0.10, clampedUv.y) * (1.0 - redWoodDom - greenStemDom) * 0.48, 0.0, 1.0);
+                    float coolSkyDom = clamp((graded.b - graded.r * 0.78) * 2.0 + (1.0 - smoothstep(0.10, 0.55, clampedUv.y)) * (1.0 - redWoodDom - greenStemDom) * 0.48, 0.0, 1.0);
 
                     // Deep subtractive crimson-vermilion (rich & dark, never neon)
                     vec3 crimsonVelvet = vec3(
@@ -4038,7 +4063,7 @@ object FortnoxShaders {
                     float warmTimberDom = clamp((graded.r - graded.b * 0.92) * 2.1, 0.0, 1.0) * smoothstep(0.10, 0.82, lumC);
                     float crimsonRoofDom = clamp((graded.r - max(graded.g * 1.12, graded.b * 1.10)) * 2.5, 0.0, 1.0);
                     float coolSnowOrSky = clamp(1.0 - warmTimberDom * 0.88, 0.0, 1.0);
-                    float upperPetrolSky = smoothstep(0.55, 0.08, clampedUv.y) * coolSnowOrSky;
+                    float upperPetrolSky = (1.0 - smoothstep(0.08, 0.55, clampedUv.y)) * coolSnowOrSky;
 
                     vec3 petrolSky = vec3(
                         graded.r * 0.56 + 0.02,
@@ -4223,7 +4248,7 @@ object FortnoxShaders {
                     float minChAcid = min(graded.r, min(graded.g, graded.b));
                     float lowSatSky = 1.0 - smoothstep(0.18, 0.55, maxChAcid - minChAcid);
                     float blueOrNeutralSky = clamp((graded.b - graded.r * 0.72) * 1.85 + lowSatSky * 0.65, 0.0, 1.0);
-                    float acidSkyGate = smoothstep(0.56, 0.88, lumC) * smoothstep(0.62, 0.12, clampedUv.y) * blueOrNeutralSky * (1.0 - crimsonAccentDom);
+                    float acidSkyGate = smoothstep(0.56, 0.88, lumC) * (1.0 - smoothstep(0.12, 0.62, clampedUv.y)) * blueOrNeutralSky * (1.0 - crimsonAccentDom);
                     float cyanArchitectureGate = clamp(1.0 - crimsonAccentDom * 0.92 - acidSkyGate * 0.90, 0.0, 1.0);
 
                     vec3 deepPetrolShadow = vec3(0.02, 0.18, 0.28);
@@ -4281,7 +4306,7 @@ object FortnoxShaders {
                     chemResult = clamp(neonRes, vec3(0.0), vec3(1.0));
                 } else if (uFilmChemistry < 1.57) {
                     // 1.54 = Маджента Аура (Ref photo_2026-02-14_15-50-13_0eb85f95.jpg: Pale Cyan Subject, Vivid Hot-Pink Contour Aura, Magenta IR Sky & Warm-Brown Shadows)
-                    float upperSkyRegion = smoothstep(0.68, 0.12, clampedUv.y);
+                    float upperSkyRegion = (1.0 - smoothstep(0.12, 0.68, clampedUv.y));
                     float lowerSubjectRegion = smoothstep(0.24, 0.78, clampedUv.y);
                     float brightSubjectMask = smoothstep(0.46, 0.84, lumC) * lowerSubjectRegion;
                     float skyCloudMask = smoothstep(0.32, 0.86, lumC) * upperSkyRegion * (1.0 - brightSubjectMask * 0.75);
@@ -4592,7 +4617,9 @@ object FortnoxShaders {
                 graded = vividPrintColor(graded, uSpectralProfile);
             } else if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
                 graded = curatedColor(graded, uSpectralProfile);
-            } else if (uSpectralProfile > 0) {
+            }
+            #ifdef LEGACY_DYES
+            else if (uSpectralProfile > 0) {
                 float spLum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
                 float spMax = max(graded.r, max(graded.g, graded.b));
                 float spMin = min(graded.r, min(graded.g, graded.b));
@@ -4628,7 +4655,7 @@ object FortnoxShaders {
                 } else if (uSpectralProfile == 2) {
                     // Profile 2 = Янтарный Смог (Dense Cadmium-Amber Atmosphere vs Cool Dusty Slate-Lavender Concrete & Silhouettes)
                     float neutralCoolMask = (1.0 - smoothstep(0.14, 0.46, spChroma)) + clamp((graded.b - graded.r * 0.85) * 1.8, 0.0, 1.0);
-                    float skyUpperMask = smoothstep(0.76, 0.14, clampedUv.y) * smoothstep(0.42, 0.84, spLum) * clamp(neutralCoolMask * 0.72 + 0.32, 0.0, 1.0);
+                    float skyUpperMask = (1.0 - smoothstep(0.14, 0.76, clampedUv.y)) * smoothstep(0.42, 0.84, spLum) * clamp(neutralCoolMask * 0.72 + 0.32, 0.0, 1.0);
                     float warmMidMask = clamp((min(graded.r, graded.g * 1.10) - graded.b * 0.92) * 2.0, 0.0, 1.0) * (1.0 - skyUpperMask * 0.6);
                     float coolShadowSlate = (1.0 - smoothstep(0.06, 0.56, spLum)) * (1.0 - warmMidMask * 0.75);
 
@@ -4717,7 +4744,7 @@ object FortnoxShaders {
                     spOut = mix(spOut, hotFuchsia, fuchsiaPeakGate * 0.78);
                 } else if (uSpectralProfile == 5) {
                     // Profile 5 = Терракота Ночь (Burnt Terracotta-Crimson Night Sky, Periwinkle-Indigo Facades, Peach Tungsten Windows & Copper Foliage)
-                    float upperSkyBand = smoothstep(0.66, 0.10, clampedUv.y);
+                    float upperSkyBand = (1.0 - smoothstep(0.10, 0.66, clampedUv.y));
                     float lowSatRegion = 1.0 - smoothstep(0.12, 0.42, spChroma);
                     float darkSkyGate = upperSkyBand * lowSatRegion * smoothstep(0.02, 0.18, spLum) * (1.0 - smoothstep(0.56, 0.88, spLum));
                     float warmWindowGate = smoothstep(0.54, 0.94, spLum) * clamp((graded.r - graded.b * 0.78) * 1.9 + 0.35, 0.0, 1.0);
@@ -6657,6 +6684,7 @@ object FortnoxShaders {
                 float spMix = isPosterRampProfile ? 0.94 : 0.88;
                 graded = clamp(mix(graded, spOut, spMix), vec3(0.0), vec3(1.0));
             }
+            #endif
     """
 
     private const val COMPOSITE_GRAIN_FRAG_PART_3A = """
@@ -6948,7 +6976,10 @@ object FortnoxShaders {
             vec3 shapedBloom = bloomCombined;
             vec3 mistTint = vec3(1.02, 0.98, 1.02);
 
-            if (uBloomMode == 9) {
+            if (uBloomIntensity <= .0 && uDreamMist <= .001) {
+                // Other optics can use the raw pyramid without shaping a bloom.
+                shapedBloom = vec3(0.);
+            } else if (uBloomMode == 9) {
                 float core = emberEnergy(bloomNear);
                 float spread = emberEnergy(bloomWide);
                 float warmth = emberEnergy(bloomCombined);
@@ -6974,7 +7005,7 @@ object FortnoxShaders {
                 float fogMin = min(rawFog.r, min(rawFog.g, rawFog.b));
                 float fogSat = (fogMax - fogMin) / max(fogMax, 1e-4);
                 vec3 pureFogHue = rawFog / max(fogMax, 1e-4);
-                vec3 hyperChroma = mix(vec3(fogLum), pureFogHue * fogMax, 1.90 + 0.95 * fogSat);
+                vec3 hyperChroma = mix(vec3(fogLum), rawFog, 1.90 + 0.95 * fogSat);
                 shapedBloom = clamp(hyperChroma, vec3(0.0), vec3(1.60)) * (0.86 + 0.46 * fogSat);
                 mistTint = mix(vec3(1.0), clamp(pureFogHue * 1.20, vec3(0.62), vec3(1.38)), 0.58);
             } else if (uBloomMode == 0) {
@@ -7071,7 +7102,7 @@ object FortnoxShaders {
                 // At default gelSoft=0.50: spreadLo=0.22, spreadHi=0.44 (100% identical to original math!)
                 float spreadLo = mix(0.06, 0.38, gelSoft);
                 float spreadHi = mix(0.24, 0.64, gelSoft);
-                float zoneA = smoothstep(spreadLo, -spreadHi, axisProj + crossWave);
+                float zoneA = 1.0 - smoothstep(-spreadHi, spreadLo, axisProj + crossWave);
                 float zoneB = smoothstep(-spreadLo, spreadHi, axisProj - crossWave);
                 float zoneC = 0.0;
 
@@ -9627,6 +9658,15 @@ object FortnoxShaders {
             fragColor = vec4(combined, 1.0);
         }
     """
+
+    // Keep historic profiles available to saved looks without compiling all
+    // 83 branches for standard editing. Each variant has its own binary cache key.
+    internal val STANDARD_FRAG: String by lazy {
+        val start = COMPOSITE_GRAIN_FRAG.indexOf("#ifdef LEGACY_DYES")
+        val end = COMPOSITE_GRAIN_FRAG.indexOf("#endif", start)
+        COMPOSITE_GRAIN_FRAG.removeRange(start, end + "#endif".length)
+            .replace("#define LEGACY_DYES", "")
+    }
 
     val COMPOSITE_GRAIN_FRAG: String = listOf(
         COMPOSITE_GRAIN_FRAG_PART_1,

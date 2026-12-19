@@ -77,6 +77,17 @@ internal fun StudioGallerySourceDialog(
     onClearRecent: () -> Unit,
     onOpenVisualGallery: () -> Unit
 ) {
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Удалить недавние фото и черновики?") },
+            text = { Text("История правок будет удалена. Оригиналы и экспортированные снимки останутся в галерее.") },
+            confirmButton = { TextButton(onClick = onClearRecent) { Text("Удалить") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+        )
+        return
+    }
     Dialog(onDismissRequest = onDismiss) {
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
@@ -171,7 +182,7 @@ internal fun StudioGallerySourceDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(
-                                    onClick = onClearRecent,
+                                    onClick = { confirmClear = true },
                                     modifier = Modifier.testTag("gallery_clear_recent_button")
                                 ) {
                                     Text(
@@ -255,7 +266,7 @@ private fun RecentPlateRow(
                 )
             if (item.width > 0 && item.height > 0) {
                 Text(
-                    "${item.width} × ${item.height}",
+                    (if (item.hasDraft) "Черновик · " else "") + "${item.width} × ${item.height}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = TextSecondary
                 )

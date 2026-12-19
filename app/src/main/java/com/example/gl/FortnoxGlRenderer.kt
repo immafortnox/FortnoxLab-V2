@@ -44,6 +44,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         internal fun blurStep(longSide: Int, axis: Int, reference: Int): Float =
             longSide.toFloat() / (reference * axis.toFloat())
 
+        internal fun supportsFloatGlow(extensions: Collection<String>, heap: Long): Boolean =
+            heap >= 256L * 1024 * 1024 && ("GL_EXT_color_buffer_half_float" in extensions ||
+                "GL_EXT_color_buffer_float" in extensions)
+
         private const val TAG = "FortnoxGlRenderer"
         private const val INV_SQRT2 = 0.70710677f
 
@@ -630,11 +634,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
 
-            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) {
-                // Drain any driver error if half-float FBO is unsupported
+            var failed = false
+            for (i in 0 until 16) {
+                if (GLES30.glGetError() == GLES30.GL_NO_ERROR) break
+                failed = true
             }
-
-            isComplete = (status == GLES30.GL_FRAMEBUFFER_COMPLETE)
+            isComplete = !failed && status == GLES30.GL_FRAMEBUFFER_COMPLETE
             if (!isComplete) {
                 if (!useFloat) {
                     Log.w(TAG, "FBO incomplete (${safeW}x${safeH}), status=$status")
@@ -746,7 +751,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uCropRect = GLES30.glGetUniformLocation(prog, "uCropRect")
         val uApplyCropViewport = GLES30.glGetUniformLocation(prog, "uApplyCropViewport")
         val uHalationIntensity = GLES30.glGetUniformLocation(prog, "uHalationIntensity")
-        val uHalationWarmth = GLES30.glGetUniformLocation(prog, "uHalationWarmth")
         val uHalationSmoothness = GLES30.glGetUniformLocation(prog, "uHalationSmoothness")
         val uHalationColor = GLES30.glGetUniformLocation(prog, "uHalationColor")
         val uBloomIntensity = GLES30.glGetUniformLocation(prog, "uBloomIntensity")
@@ -763,9 +767,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uShutterTrail = GLES30.glGetUniformLocation(prog, "uShutterTrail")
         val uStarburst = GLES30.glGetUniformLocation(prog, "uStarburst")
         val uStarburstRays = GLES30.glGetUniformLocation(prog, "uStarburstRays")
-        val uStarburstLength = GLES30.glGetUniformLocation(prog, "uStarburstLength")
-        val uStarburstAngle = GLES30.glGetUniformLocation(prog, "uStarburstAngle")
-        val uStarburstThreshold = GLES30.glGetUniformLocation(prog, "uStarburstThreshold")
         val uStarburstColorMode = GLES30.glGetUniformLocation(prog, "uStarburstColorMode")
         val uHeliosSwirl = GLES30.glGetUniformLocation(prog, "uHeliosSwirl")
         val uLomoAstigmatism = GLES30.glGetUniformLocation(prog, "uLomoAstigmatism")
@@ -927,6 +928,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var progSeparableBlur: Int = 0
     private var progStarburstExtract: Int = 0
     private var progStarburstStreak: Int = 0
+    private data class GradeProgram(val id: Int, val uniforms: CompositeUniforms)
+    private var standardProgram: GradeProgram? = null
+    private var legacyProgram: GradeProgram? = null
     private var progComposite: Int = 0
 
     private var uPassthrough: PassthroughUniforms? = null
@@ -968,8 +972,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private val fboStarPing = FboTarget()
     private val fboStarPong = FboTarget()
     private val fboStarAcc = FboTarget()
-    private var fboSourceWidth: Int = 0
-    private var fboSourceHeight: Int = 0
     private var sourceTextureGeneration: Int = 0
     private var fisheyeOutputGeneration: Int = 0
 
@@ -1213,9 +1215,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         onFrameRenderedListener?.invoke(rendered)
     }
 
+    private var floatGlow = false
+
     private fun initGlResources(warmPreview: Boolean = false) {
         releaseGlResources()
         drainGlErrors()
+
+        val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty().split(' ')
+        floatGlow = supportsFloatGlow(extensions, Runtime.getRuntime().maxMemory())
 
         // Warm the main preview shader in the GL thread. Exporters only need their active passes.
         if (warmPreview) ensureCompositeProgram()
@@ -1255,13 +1262,23 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindVertexArray(0)
     }
 
-    private fun ensureCompositeProgram() {
-        if (progComposite != 0) return
-        progComposite = createProgram(FortnoxShaders.VERTEX_SHADER, FortnoxShaders.COMPOSITE_GRAIN_FRAG)
-        if (progComposite != 0) {
-            uComposite = CompositeUniforms(progComposite)
+    private fun ensureCompositeProgram(legacy: Boolean = false) {
+        val cached = if (legacy) legacyProgram else standardProgram
+        val chosen = cached ?: run {
+            val source = if (legacy) FortnoxShaders.COMPOSITE_GRAIN_FRAG else FortnoxShaders.STANDARD_FRAG
+            val program = createProgram(FortnoxShaders.VERTEX_SHADER, source)
+            if (program == 0) {
+                progComposite = 0
+                uComposite = null
+                return
+            }
             ensureIdentityLut3dTexture()
+            GradeProgram(program, CompositeUniforms(program)).also {
+                if (legacy) legacyProgram = it else standardProgram = it
+            }
         }
+        progComposite = chosen.id
+        uComposite = chosen.uniforms
     }
 
     private fun ensureOpticalPrograms(halation: Boolean, bloom: Boolean, stars: Boolean) {
@@ -1572,11 +1589,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
     }
 
-    internal fun allocateFboChains(srcW: Int, srcH: Int) {
-        ensureHalationFbo(srcW, srcH)
-        ensureBloomFbo(srcW, srcH)
-    }
-
     private fun ensureHalationFbo(srcW: Int, srcH: Int): Boolean {
         val maxFboDim = 1600
         val scale = if (max(srcW, srcH) > maxFboDim) {
@@ -1591,10 +1603,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         ) {
             return true
         }
-        fboSourceWidth = max(1, srcW)
-        fboSourceHeight = max(1, srcH)
         lastHalationKey = null
-        val ok = fboHalationA.allocate(halfW, halfH) && fboHalationB.allocate(halfW, halfH)
+        val ok = fboHalationA.allocate(halfW, halfH, preferFloat = floatGlow) && fboHalationB.allocate(halfW, halfH, preferFloat = floatGlow)
         drainGlErrors()
         return ok
     }
@@ -1619,15 +1629,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         ) {
             return true
         }
-        fboSourceWidth = max(1, srcW)
-        fboSourceHeight = max(1, srcH)
         lastBloomKey = null
-        val ok = fboBloomHalfA.allocate(halfW, halfH) &&
-            fboBloomHalfB.allocate(halfW, halfH) &&
-            fboBloomQuarterA.allocate(quarterW, quarterH) &&
-            fboBloomQuarterB.allocate(quarterW, quarterH) &&
-            fboBloomEighthA.allocate(eighthW, eighthH) &&
-            fboBloomEighthB.allocate(eighthW, eighthH)
+        val ok = fboBloomHalfA.allocate(halfW, halfH, preferFloat = floatGlow) &&
+            fboBloomHalfB.allocate(halfW, halfH, preferFloat = floatGlow) &&
+            fboBloomQuarterA.allocate(quarterW, quarterH, preferFloat = floatGlow) &&
+            fboBloomQuarterB.allocate(quarterW, quarterH, preferFloat = floatGlow) &&
+            fboBloomEighthA.allocate(eighthW, eighthH, preferFloat = floatGlow) &&
+            fboBloomEighthB.allocate(eighthW, eighthH, preferFloat = floatGlow)
         drainGlErrors()
         return ok
     }
@@ -2002,7 +2010,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             )
         }
 
-        ensureCompositeProgram()
+        ensureCompositeProgram(!params.bypassFilmProfile && params.spectralProfile in 1..83)
         val compU = uComposite
         if (progComposite == 0 || compU == null) {
             if (checkGlErrors) return false
@@ -2577,7 +2585,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             )
 
         GLES30.glUniform1f(compU.uHalationIntensity, effHalIntensity)
-        GLES30.glUniform1f(compU.uHalationWarmth, params.halationWarmth)
         GLES30.glUniform1f(compU.uHalationSmoothness, params.halationSmoothness)
         GLES30.glUniform3f(compU.uHalationColor, halColor.r, halColor.g, halColor.b)
         GLES30.glUniform1f(compU.uBloomIntensity, effBloomIntensity)
@@ -2595,9 +2602,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(compU.uShutterTrail, effShutterTrail)
         GLES30.glUniform1f(compU.uStarburst, effStarburst)
         GLES30.glUniform1i(compU.uStarburstRays, params.starburstRays)
-        GLES30.glUniform1f(compU.uStarburstLength, params.starburstLength)
-        GLES30.glUniform1f(compU.uStarburstAngle, params.starburstAngle)
-        GLES30.glUniform1f(compU.uStarburstThreshold, params.starburstThreshold)
         GLES30.glUniform1i(compU.uStarburstColorMode, params.starburstColorMode.shaderCode)
         GLES30.glUniform1f(compU.uHeliosSwirl, params.heliosSwirl)
         GLES30.glUniform1f(compU.uLomoAstigmatism, params.lomoAstigmatism)
@@ -3048,8 +3052,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     fun releaseGlResources() {
-        fboSourceWidth = 0
-        fboSourceHeight = 0
         lastFisheyeKey = null
         lastHalationKey = null
         lastBloomKey = null
@@ -3132,10 +3134,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glDeleteProgram(progStarburstStreak)
             progStarburstStreak = 0
         }
-        if (progComposite != 0) {
-            GLES30.glDeleteProgram(progComposite)
-            progComposite = 0
-        }
+        standardProgram?.let { GLES30.glDeleteProgram(it.id) }
+        legacyProgram?.let { GLES30.glDeleteProgram(it.id) }
+        standardProgram = null
+        legacyProgram = null
+        progComposite = 0
         uPassthrough = null
         uSolidMatte = null
         uFisheyeOptics = null
@@ -3150,7 +3153,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private fun drainGlErrors(): Int {
         var firstError = GLES30.GL_NO_ERROR
         var err = GLES30.glGetError()
-        while (err != GLES30.GL_NO_ERROR) {
+        var remaining = 16
+        while (err != GLES30.GL_NO_ERROR && remaining-- > 0) {
             if (firstError == GLES30.GL_NO_ERROR) {
                 firstError = err
             }

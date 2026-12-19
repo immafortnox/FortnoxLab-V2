@@ -1,5 +1,6 @@
 package com.example.io
 
+import com.example.DraftStore
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -29,7 +30,8 @@ data class RecentPlateItem(
     val thumbPath: String,
     val width: Int,
     val height: Int,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val hasDraft: Boolean = false
 )
 
 /**
@@ -65,7 +67,8 @@ object RecentPlatesStore {
                         thumbPath = thumbPath,
                         width = o.optInt("width", 0),
                         height = o.optInt("height", 0),
-                        timestampMs = o.optLong("timestampMs", 0L)
+                        timestampMs = o.optLong("timestampMs", 0L),
+                        hasDraft = DraftStore.exists(context, o.optString("id", "recent_$i"))
                     )
                 )
             }
@@ -88,7 +91,7 @@ object RecentPlatesStore {
         var partialThumb: File? = null
         var partialPlate: File? = null
         return try {
-            val dir = File(context.cacheDir, DIR_RECENT).apply { mkdirs() }
+            val dir = File(context.filesDir, DIR_RECENT).apply { mkdirs() }
             val now = System.currentTimeMillis()
             val existing = loadRecent(context).toMutableList()
             val uriString = sourceUri?.toString()
@@ -117,7 +120,7 @@ object RecentPlatesStore {
                 }
             }
 
-            val id = "plate_${UUID.randomUUID()}"
+            val id = reopenedId?.takeIf { it.matches(Regex("plate_[a-zA-Z0-9_-]+")) } ?: "plate_${UUID.randomUUID()}"
             val thumbFile = File(dir, "${id}_thumb.jpg")
             val plateFile = File(dir, "${id}_plate.jpg")
 
@@ -161,8 +164,9 @@ object RecentPlatesStore {
             )
 
             existing.add(0, newItem)
-            while (existing.size > MAX_RECENT_ITEMS) {
-                val removed = existing.removeAt(existing.lastIndex)
+            // Only disposable previews count towards the recent-photo limit.
+            while (existing.count { !it.hasDraft } > MAX_RECENT_ITEMS) {
+                val removed = existing.removeAt(existing.indexOfLast { !it.hasDraft })
                 runCatching { File(removed.thumbPath).delete() }
                 removed.cachedPlatePath?.let { p -> runCatching { File(p).delete() } }
             }
@@ -177,6 +181,8 @@ object RecentPlatesStore {
 
     fun clearAll(context: Context) {
         try {
+            DraftStore.clear(context)
+            File(context.filesDir, DIR_RECENT).deleteRecursively()
             // Also remove orphaned copies if Android evicted only the thumbnail.
             File(context.cacheDir, DIR_RECENT).listFiles()?.forEach { file ->
                 if (file.isFile) runCatching { file.delete() }

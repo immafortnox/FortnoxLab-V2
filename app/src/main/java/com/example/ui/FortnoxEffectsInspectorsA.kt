@@ -695,6 +695,19 @@ internal fun BloomEffectInspector(
                 hostView = hostView,
                 onValueChange = viewModel::updateBloomThreshold
             )
+            if (baseActive) {
+                StudioParameterSlider(
+                    label = stringResource(R.string.param_bloom_save_lights),
+                    value = params.bloomSaveLights,
+                    defaultValue = 0.70f,
+                    valueRange = 0.00f..1.00f,
+                    formattedValue = "${(params.bloomSaveLights * 100).roundToInt()}%",
+                    accentColor = StudioAccent,
+                    testTag = "slider_bloom_save_lights",
+                    hostView = hostView,
+                    onValueChange = viewModel::updateBloomSaveLights
+                )
+            }
         }
         1 -> Column(
             modifier = Modifier.fillMaxWidth(),
@@ -719,28 +732,19 @@ internal fun BloomEffectInspector(
                     hostView = hostView,
                     onValueChange = viewModel::updateDreamMist
                 )
-                StudioParameterSlider(
-                    label = stringResource(R.string.param_mist_scatter),
-                    value = params.mistScatter,
-                    defaultValue = 0.0f,
-                    valueRange = 0.00f..1.00f,
-                    formattedValue = "${(params.mistScatter * 100).roundToInt()}%",
-                    accentColor = StudioAccent,
-                    testTag = "slider_mist_scatter",
-                    hostView = hostView,
-                    onValueChange = viewModel::updateMistScatter
-                )
-                StudioParameterSlider(
-                    label = stringResource(R.string.param_bloom_save_lights),
-                    value = params.bloomSaveLights,
-                    defaultValue = 0.70f,
-                    valueRange = 0.00f..1.00f,
-                    formattedValue = "${(params.bloomSaveLights * 100).roundToInt()}%",
-                    accentColor = StudioAccent,
-                    testTag = "slider_bloom_save_lights",
-                    hostView = hostView,
-                    onValueChange = viewModel::updateBloomSaveLights
-                )
+                if (params.dreamMist > .001f) {
+                    StudioParameterSlider(
+                        label = stringResource(R.string.param_mist_scatter),
+                        value = params.mistScatter,
+                        defaultValue = 0.0f,
+                        valueRange = 0.00f..1.00f,
+                        formattedValue = "${(params.mistScatter * 100).roundToInt()}%",
+                        accentColor = StudioAccent,
+                        testTag = "slider_mist_scatter",
+                        hostView = hostView,
+                        onValueChange = viewModel::updateMistScatter
+                    )
+                }
                 StudioParameterSlider(
                     label = stringResource(R.string.param_orton_spill_intensity),
                     value = params.ortonSpillIntensity,
@@ -753,7 +757,7 @@ internal fun BloomEffectInspector(
                     onValueChange = viewModel::updateOrtonSpillIntensity
                 )
             }
-            HorizontalGlassStrip(stripTestTag = "orton_spill_tone_strip") {
+            if (params.ortonSpillIntensity > .002f) HorizontalGlassStrip(stripTestTag = "orton_spill_tone_strip") {
                 OrtonSpillTone.entries.forEach { tone ->
                     LiquidGlassSwatchChip(
                         label = tone.label,
@@ -772,7 +776,12 @@ internal fun BloomEffectInspector(
             }
             if (tab == 0) {
                 HorizontalGlassStrip {
-                    BloomGlowMode.entries.forEach { mode ->
+                    // Keep legacy selections editable without duplicating the cool and warm families.
+                    BloomGlowMode.entries.filter { mode ->
+                        mode == params.bloomGlowMode ||
+                            (mode != BloomGlowMode.CYBER_NEON && mode != BloomGlowMode.PEARL_OPAL &&
+                                mode != BloomGlowMode.GILT_EDGE)
+                    }.forEach { mode ->
                         val modeBrush = remember(mode) {
                             when (mode) {
                                 BloomGlowMode.SPECTRAL_BLEED -> Brush.linearGradient(
