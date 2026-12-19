@@ -2,18 +2,6 @@ package com.example
 
 internal fun buildAfterglowPresets(): List<FilmPreset> = listOf(
     // False colour landscapes. Bind the two inks to source hues, independent of framing.
-    afterglow("dahlia", "Чёрный георгин", "Вишнёвая листва под ледяным небом", "AG01", 0xFFB51649,
-        FortnoxParams(
-            spectralProfile = 161,
-            exposure = -0.16f, contrast = 0.21f, highlights = -0.14f, filmRollOff = 0.20f,
-            hslGreenLum = -0.27f, hslBlueLum = 0.18f, hslBlueHue = -0.31f,
-            shadowTintR = 0.06f, shadowTintB = 0.04f, grainAmount = 0.19f, grainSize = 0.28f,
-            editorial = EditorialEffectsParams(
-                bandA = SpectralBand(104f, 347f, 73f, 0.33f),
-                bandB = SpectralBand(211f, 183f, 52f, 0.26f),
-                chemicalBath = ChemicalBath(crystals = 0.26f, scale = 0.31f)
-            )
-        )),
     afterglow("salt", "Соляное солнце", "Абрикосовое небо и ультрамариновые тени", "AG02", 0xFFFFAA64,
         FortnoxParams(
             spectralProfile = 162,
@@ -40,19 +28,6 @@ internal fun buildAfterglowPresets(): List<FilmPreset> = listOf(
             )
         )),
     // Night lights and compact-camera optics.
-    afterglow("laser", "Лазерный шёлк", "Алый луч в сине-чёрном стекле", "AG04", 0xFFFD2544,
-        FortnoxParams(
-            spectralProfile = 164,
-            contrast = 0.24f, shadows = -0.12f, highlights = -0.19f, colorDensity = 0.12f,
-            hslOrangeHue = -0.39f, hslBlueLum = -0.22f, shadowTintB = 0.11f,
-            starDiffIntensity = 0.40f, starDiffThreshold = 0.11f, starDiffAngle = 9f,
-            editorial = EditorialEffectsParams(
-                starDiffShape = 1, starDiffTone = 2, starDiffSoftness = 0.22f,
-                bandA = SpectralBand(18f, 355f, 43f, 0.27f),
-                bandB = SpectralBand(182f, 229f, 60f, 0.25f),
-                fluorescence = SpectralBand(7f, 352f, 28f, 0.43f)
-            )
-        )),
     afterglow("disc", "Жидкий диск", "Серебро, сирень и бензиновые блики", "AG05", 0xFFC09BFF,
         FortnoxParams(
             spectralProfile = 165,

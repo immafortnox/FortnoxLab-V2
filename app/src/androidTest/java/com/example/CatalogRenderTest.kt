@@ -23,9 +23,9 @@ class CatalogRenderTest {
         val source = requireNotNull(BitmapFactory.decodeFile(input.path))
         val output = File(cache, "catalog-review").apply { mkdirs() }
         val priority = listOf(
-            "prism_tide", "prism_corridor", "prism_walnut", "amber_prism_editorial",
+            "prism_corridor", "prism_walnut",
             "copper_icm_dusk", "editorial_opal_sparkles", "cobalt_anamorphic_streak",
-            "porcelain_azure", "lacquer_room", "dry_gold_chrome", "sodium_blue_hour"
+            "sodium_blue_hour"
         )
         val catalog = FortnoxPresetCatalog.presets.associateBy { it.id }
         val order = priority.filter { it in catalog } + (catalog.keys - priority.toSet())

@@ -39,15 +39,6 @@ internal fun buildLanternPresets() = listOf(
         )
     ),
     FilmPreset(
-        id = "lantern_mulberry", name = "Ягодный бархат", subtitle = "Сады света",
-        filterSubtitle = "Ягодный бархат, янтарные полутона и голубой перламутр",
-        stockCode = "LS236", accentHex = 0xFFAF386F, category = PresetCategory.EXPERIMENTAL,
-        params = FortnoxParams(
-            spectralProfile = 236, highlights = -.07f, shadows = .035f, grainAmount = .12f,
-            silkNetIntensity = .21f, halationIntensity = .12f, halationRadius = 1.9f
-        )
-    ),
-    FilmPreset(
         id = "lantern_firefly", name = "Час светлячков", subtitle = "Сады света",
         filterSubtitle = "Сине-зелёная ночь, светящаяся груша и орхидеи",
         stockCode = "LS237", accentHex = 0xFFACF853, category = PresetCategory.EXPERIMENTAL,

@@ -1418,7 +1418,7 @@ private fun OpenGlViewportCanvas(
             }
     ) {
         val fallbackBmp = uiState.bitmap
-        if (fallbackBmp != null && !fallbackBmp.isRecycled && (!hasRenderedGlFrame || glInitFailed)) {
+        if (fallbackBmp != null && !fallbackBmp.isRecycled && !hasRenderedGlFrame && !glInitFailed) {
             Image(
                 bitmap = fallbackBmp.asImageBitmap(),
                 contentDescription = null,
@@ -1461,6 +1461,35 @@ private fun OpenGlViewportCanvas(
                 .wrapContentSize(Alignment.Center, unbounded = true)
                 .size(surfaceWidth, surfaceHeight)
         )
+
+        // A failed window can still contain the previous filter. Cover it and try
+        // the offscreen pipeline once. Keep the window attached for recovery.
+        if (glInitFailed && plate != null && !plate.isRecycled) {
+            val grade = renderingParams.normalizedForDirtyCheck()
+            val lut = uiState.customLut
+            val worker = remember { kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1) }
+            var recovered by remember(plate, grade, lut) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            LaunchedEffect(plate, grade, lut) {
+                recovered = kotlinx.coroutines.withContext(worker) {
+                    FortnoxGlRenderer.renderFullResolutionExport(plate, grade, lut, maxDimension = 1280)
+                }
+            }
+            val original = renderingParams.isSplitEnabled && renderingParams.splitPosition >= 0.995f
+            val image = if (original || renderingParams.isGeometryEditActive) plate else recovered ?: plate
+            Box(Modifier.fillMaxSize().background(EditorField).graphicsLayer { clip = true }) {
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = renderingParams.zoom
+                        scaleY = renderingParams.zoom
+                        translationX = renderingParams.panX * size.width / 2f
+                        translationY = -renderingParams.panY * size.height / 2f
+                    }
+                )
+            }
+        }
 
         if (uiState.params.isGeometryEditActive && currentImageW > 0 && currentImageH > 0) {
             CropAndPerspectiveOverlay(

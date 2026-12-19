@@ -22,13 +22,6 @@ internal fun buildLookingGlassPresets() = listOf(
             bloomGlowMode = BloomGlowMode.GILT_EDGE, bloomIntensity = 0.19f, bloomThreshold = 0.72f,
             bloomRadius = 3.2f, bloomSaveLights = 0.94f, grainAmount = 0.13f, grainSize = 0.22f
         )),
-    lookingGlass("umbra", "Чёрная радуга", "Чернильное небо, фуксия и слоновая кость", 0xFFAB28D3,
-        FortnoxParams(
-            spectralProfile = 191, shadows = 0.055f, highlights = -0.06f, filmRollOff = 0.14f,
-            halationColorMode = HalationColorMode.DREAM_VIOLET, halationThreshold = 0.74f,
-            halationIntensity = 0.18f, halationRadius = 6.4f, dreamMist = 0.06f,
-            grainAmount = 0.16f, grainSize = 0.24f, vignette = -0.15f
-        )),
     lookingGlass("fern", "Цветок папоротника", "Морская ночь и светящиеся розовые листья", 0xFFFF609E,
         FortnoxParams(
             spectralProfile = 192, contrast = 0.055f, highlights = -0.08f, filmRollOff = 0.15f,

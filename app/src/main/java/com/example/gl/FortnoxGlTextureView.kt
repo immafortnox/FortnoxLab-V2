@@ -15,6 +15,25 @@ import android.view.TextureView
 import com.example.FortnoxParams
 import kotlin.math.max
 
+// Access under the view lock. A failed swap is not a displayed preview.
+// Retry a transient failure once per request, including failures during EGL setup.
+internal class PreviewDelivery {
+    private var retried: FortnoxGlRenderer.PreviewFrame? = null
+    var failed = false
+        private set
+
+    fun retry(frame: FortnoxGlRenderer.PreviewFrame): Boolean {
+        failed = retried === frame
+        retried = frame
+        return !failed
+    }
+
+    fun reset() {
+        retried = null
+        failed = false
+    }
+}
+
 /**
  * Hardware-accelerated OpenGL ES 3.0 viewport built on [TextureView] + [EGL14].
  *
@@ -45,6 +64,7 @@ class FortnoxGlTextureView(
     private var previewHeight: Int = 1
     private var surfaceAvailable: Boolean = false
     private var paused: Boolean = false
+    private val delivery = PreviewDelivery()
     private var renderRequested: Boolean = false
     private var sizeChanged: Boolean = false
     private var isShutDown: Boolean = false
@@ -70,7 +90,8 @@ class FortnoxGlTextureView(
     fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams, customLut: Lut3dData? = null): Boolean {
         synchronized(lock) {
             if (isShutDown || bitmap?.isRecycled == true) return false
-            if (!renderer.submitPreview(bitmap, params, customLut)) return false
+            if (!renderer.submitPreview(bitmap, params, customLut) && !delivery.failed) return false
+            delivery.reset()
             scheduleLocked()
             return true
         }
@@ -88,10 +109,6 @@ class FortnoxGlTextureView(
         lock.notifyAll()
     }
 
-    private fun requestRender() = synchronized(lock) {
-        if (!isShutDown) scheduleLocked()
-    }
-
     fun setPreviewSize(width: Int, height: Int) {
         synchronized(lock) {
             if (isShutDown || (previewWidth == width && previewHeight == height)) return
@@ -106,6 +123,7 @@ class FortnoxGlTextureView(
         synchronized(lock) {
             if (isShutDown) return
             paused = false
+            delivery.reset()
             scheduleLocked()
         }
     }
@@ -135,6 +153,7 @@ class FortnoxGlTextureView(
             surfaceWidth = max(1, width)
             surfaceHeight = max(1, height)
             surfaceAvailable = true
+            delivery.reset()
             sizeChanged = true
             scheduleLocked()
         }
@@ -177,8 +196,7 @@ class FortnoxGlTextureView(
         private var initializedProgramSurface = false
 
         override fun run() {
-            var retrying = false
-            var failedFrame: FortnoxGlRenderer.PreviewFrame? = null
+
             try {
                 ShaderBinaryCache.init(context)
                 while (true) {
@@ -227,80 +245,46 @@ class FortnoxGlTextureView(
                         continue
                     }
                     val surfaceTex = currentSt ?: continue
-                    if (eglContext == EGL14.EGL_NO_CONTEXT) {
-                        if (!initEglContext()) {
-                            reportHealth(false)
-                            return
-                        }
-                    }
-
-                    if (eglSurface == EGL14.EGL_NO_SURFACE) {
-                        if (!createEglSurface(surfaceTex)) {
-                            destroyEglSurfaceOnly()
-                            reportHealth(false)
-                            // Wait for a fresh render request instead of spinning on a bad window.
-                            continue
-                        }
-                        if (!initializedProgramSurface) {
-                            renderer.onSurfaceCreated(null, null)
-                            initializedProgramSurface = true
-                        }
-                        doSizeChanged = true
-                    }
-
-                    // createEglSurface binds this context on this dedicated thread.
-                    if (doSizeChanged) {
-                        renderer.setPreviewViewport(
-                            width = visibleWidth,
-                            height = visibleHeight,
-                            x = (w - visibleWidth) / 2,
-                            y = (h - visibleHeight + 1) / 2
-                        )
-                    }
-
-                    // Coalesce selections made during EGL setup. Never hold the UI
-                    // lock while drawing or waiting for the display at swap.
-                    val frame = synchronized(lock) {
-                        if (!paused && pendingSurfaceTexture === surfaceTex) {
-                            renderRequested = false
-                            renderer.latestPreview()
-                        } else null
-                    } ?: continue
-                    val rendered = renderer.drawPreview(frame)
-                    val present = synchronized(lock) {
-                        !isShutDown && !paused && pendingSurfaceTexture === surfaceTex &&
-                            renderer.isCurrent(frame)
-                    }
-                    if (!present) continue
-
-                    if (!rendered && failedFrame !== frame) {
-                        // Rebuild a lost context once. Never loop on an unsupported driver.
-                        failedFrame = frame
-                        teardownAllEgl()
-                        requestRender()
-                        continue
-                    }
-                    failedFrame = null
-                    if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
-                        val swapErr = EGL14.eglGetError()
-                        Log.w(TAG, "eglSwapBuffers failed: $swapErr")
-                        reportHealth(false)
-                        if (swapErr == EGL14.EGL_CONTEXT_LOST) {
-                            teardownAllEgl()
+                    val frame = renderer.latestPreview() ?: continue
+                    val success = try {
+                        val newWindow = eglSurface == EGL14.EGL_NO_SURFACE
+                        if (!prepareWindow(surfaceTex)) {
+                            false
                         } else {
-                            destroyEglSurfaceOnly()
+                            if (newWindow || doSizeChanged) {
+                                renderer.setPreviewViewport(
+                                    visibleWidth, visibleHeight,
+                                    (w - visibleWidth) / 2, (h - visibleHeight + 1) / 2
+                                )
+                            }
+                            // Compilation and drawing can take longer than a selection.
+                            // Keep newer requests pending, even when this one fails.
+                            if (!canPresent(surfaceTex, frame)) continue
+                            if (!renderer.drawPreview(frame)) false
+                            else if (!canPresent(surfaceTex, frame)) continue
+                            else EGL14.eglSwapBuffers(eglDisplay, eglSurface)
                         }
-                        // One retry per failed frame. A persistent EGL failure must sleep.
-                        if (!retrying) requestRender()
-                        retrying = true
-                    } else {
-                        if (renderer.isCurrent(frame)) reportHealth(rendered)
-                        retrying = false
+                    } catch (e: RuntimeException) {
+                        Log.e(TAG, "Preview frame failed", e)
+                        false
+                    }
+                    if (!success) {
+                        Log.w(TAG, "Preview delivery failed, EGL error ${EGL14.eglGetError()}")
+                        teardownAllEgl()
+                    }
+                    synchronized(lock) {
+                        if (canPresent(surfaceTex, frame)) {
+                            if (success) {
+                                delivery.reset()
+                                reportHealth(true)
+                            } else if (delivery.retry(frame)) {
+                                scheduleLocked()
+                            } else {
+                                reportHealth(false)
+                            }
+                        }
                     }
                 }
-            } catch (t: Throwable) {
-                Log.e(TAG, "Fatal error in FortnoxGlTextureView render thread", t)
-                reportHealth(false)
             } finally {
                 try {
                     teardownAllEgl()
@@ -314,6 +298,21 @@ class FortnoxGlTextureView(
                     remaining.forEach { it.release() }
                 }
             }
+        }
+
+        private fun canPresent(surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame) =
+            synchronized(lock) {
+                !isShutDown && !paused && pendingSurfaceTexture === surface && renderer.isCurrent(frame)
+            }
+
+        private fun prepareWindow(surface: SurfaceTexture): Boolean {
+            if (eglContext == EGL14.EGL_NO_CONTEXT && !initEglContext()) return false
+            if (eglSurface == EGL14.EGL_NO_SURFACE && !createEglSurface(surface)) return false
+            if (!initializedProgramSurface) {
+                renderer.onSurfaceCreated(null, null)
+                initializedProgramSurface = true
+            }
+            return true
         }
 
         private fun initEglContext(): Boolean {

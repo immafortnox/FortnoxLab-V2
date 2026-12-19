@@ -11,8 +11,6 @@ internal fun buildPrismPresets(): List<FilmPreset> {
     return listOf(
         grade("orchard", "Яблочное небо", "Зелёный воздух и синяя листва", 238, 0xFF88E36B, PresetCategory.EXPERIMENTAL),
         grade("fossil", "Меловой берег", "Белая листва и красная глина", 239, 0xFFE58060, PresetCategory.EXPERIMENTAL),
-        grade("sulfur", "Лунный крокус", "Ультрафиолет и лимонная пыльца", 240, 0xFF9854EC, PresetCategory.EXPERIMENTAL),
-        grade("tide", "Прилив чернил", "Синие тени и светящийся лёд", 241, 0xFF419AFF, PresetCategory.EXPERIMENTAL),
         grade("linen", "Льняное лето", "Персиковая кожа и сухие травы", 242, 0xFFECC0A4, PresetCategory.SLIDE_COLOR),
         grade("fern", "Хвойная роса", "Розовый румянец и хвойная зелень", 243, 0xFF42815C, PresetCategory.SLIDE_COLOR, "Пихта 100"),
         grade("walnut", "Ореховая бронза", "Бронзовая кожа и табачная зелень", 244, 0xFFAB7044, PresetCategory.SLIDE_COLOR, "Орех 400"),

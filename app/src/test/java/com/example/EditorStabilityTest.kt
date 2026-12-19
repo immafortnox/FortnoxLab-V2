@@ -111,7 +111,7 @@ class EditorStabilityTest {
 
     @Test fun prismCatalogKeepsUniqueGradesInBothModes() {
         val grades = buildPrismPresets()
-        assertEquals(mapOf(PresetCategory.EXPERIMENTAL to 4, PresetCategory.SLIDE_COLOR to 3,
+        assertEquals(mapOf(PresetCategory.EXPERIMENTAL to 2, PresetCategory.SLIDE_COLOR to 3,
             PresetCategory.CINE_FILM to 3), grades.groupingBy { it.category }.eachCount())
         val vm = FortnoxViewModel()
         for (grade in grades) {
@@ -140,7 +140,7 @@ class EditorStabilityTest {
         assertTrue(full.contains("uSpectralProfile == 83)"))
         assertTrue(common.contains("uSpectralProfile >= 84"))
         assertTrue(common.contains("perceptualVibrance"))
-        assertEquals(216, FortnoxPresetCatalog.presets.size)
+        assertEquals(198, FortnoxPresetCatalog.presets.size)
         assertFalse(FortnoxPresetCatalog.presets.any { it.id == "solaris_copper_teal" })
     }
 
@@ -349,6 +349,24 @@ class EditorStabilityTest {
         }
     }
 
+    @Test fun previewFailureRecoveryIsBoundedPerSelection() {
+        val renderer = FortnoxGlRenderer()
+        val delivery = com.example.gl.PreviewDelivery()
+        renderer.submitPreview(null, FortnoxParams(spectralProfile = 190), null)
+        val first = requireNotNull(renderer.latestPreview())
+        assertTrue(delivery.retry(first))
+        assertFalse(delivery.retry(first))
+        assertTrue(delivery.failed)
+
+        renderer.submitPreview(null, FortnoxParams(), null)
+        val original = requireNotNull(renderer.latestPreview())
+        assertFalse(renderer.isCurrent(first))
+        assertTrue(delivery.retry(original))
+        assertFalse(delivery.failed)
+        delivery.reset()
+        assertTrue(delivery.retry(original))
+    }
+
     @Test fun previewLatestSelectionWinsAcrossTabsOriginalAndRepeatedTaps() {
         val vm = FortnoxViewModel()
         val renderer = FortnoxGlRenderer()
@@ -372,7 +390,7 @@ class EditorStabilityTest {
                 val first = select("glass_gilt")
                 view.onPause()
                 val pending = List(60) { i ->
-                    select(listOf("amber_prism_editorial", "prism_walnut", "prism_corridor")[i % 3])
+                    select(listOf("cobalt_anamorphic_streak", "prism_walnut", "prism_corridor")[i % 3])
                 }
                 view.onResume()
                 val latest = select("glass_gilt")

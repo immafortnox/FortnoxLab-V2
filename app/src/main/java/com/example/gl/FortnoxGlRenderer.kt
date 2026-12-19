@@ -1216,7 +1216,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 clearOutput = true
             )
         }
-        return rendered
+        // A successful buffer swap says nothing about the preceding GL draw.
+        val error = drainGlErrors()
+        if (error != GLES30.GL_NO_ERROR) Log.w(TAG, "Preview draw GL error: $error")
+        return rendered && error == GLES30.GL_NO_ERROR
     }
 
     private var floatGlow = false
@@ -1229,7 +1232,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         floatGlow = supportsFloatGlow(extensions, Runtime.getRuntime().maxMemory())
 
         // Warm the main preview shader in the GL thread. Exporters only need their active passes.
-        if (warmPreview) ensureCompositeProgram()
+        if (warmPreview) {
+            val requested = latestPreview()?.params
+            ensureCompositeProgram(requested != null && !requested.bypassFilmProfile && requested.spectralProfile in 1..83)
+        }
 
         val vaos = IntArray(1)
         val vbos = IntArray(1)
@@ -1267,7 +1273,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     private fun ensureCompositeProgram(legacy: Boolean = false) {
-        val cached = if (legacy) legacyProgram else standardProgram
+        val cached = if (legacy) legacyProgram else standardProgram ?: legacyProgram
         val chosen = cached ?: run {
             val source = if (legacy) FortnoxShaders.COMPOSITE_GRAIN_FRAG else FortnoxShaders.STANDARD_FRAG
             val program = createProgram(FortnoxShaders.VERTEX_SHADER, source)
@@ -2016,15 +2022,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         ensureCompositeProgram(!params.bypassFilmProfile && params.spectralProfile in 1..83)
         val compU = uComposite
         if (progComposite == 0 || compU == null) {
-            if (checkGlErrors) return false
-            Log.w(TAG, "Composite shader unavailable; rolling back to clean passthrough frame")
-            drawPassthrough(
-                outputFboId, outputWidth, outputHeight,
-                quadScaleX, quadScaleY, quadTransX, quadTransY,
-                flipFinalY, homography, params,
-                inputTextureId = effectiveSourceTexId,
-                clearOutput = clearOutput
-            )
             return false
         }
 
