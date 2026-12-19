@@ -22,6 +22,30 @@ import org.robolectric.annotation.Config
 class EditorStabilityTest {
     private fun photo() = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
 
+    @Test fun selectableChemistrySkipsStageButDraftRetainsExactRecipe() {
+        val vm = FortnoxViewModel()
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        vm.setDecodedPlate(photo(), "Legacy")
+        vm.selectChannelShiftMode(ChannelShiftMode.STAGE_AURA)
+        vm.updateChannelShiftIntensity(.63f)
+        val original = vm.uiState.value.params
+        DraftStore.write(app, "stage", vm.history())
+        val restored = requireNotNull(DraftStore.read(app, "stage")).current.params
+        assertEquals(original.normalizedForDirtyCheck(), restored)
+        assertEquals(.48f, restored.filmChemistry, 0f)
+        assertEquals(ChannelShiftMode.STAGE_AURA,
+            ChannelShiftMode.fromChemistry(restored.filmChemistry, restored.channelShiftIntensity))
+        CrossChemCategory.entries.forEach { category ->
+            val modes = ChannelShiftMode.selectable(category)
+            assertFalse(ChannelShiftMode.STAGE_AURA in modes)
+            vm.selectCrossChemCategory(category)
+            repeat(modes.size + 1) {
+                vm.stepChannelShiftMode(1)
+                assertTrue(vm.uiState.value.params.filmChemistry in modes.map { it.chemistryCode })
+            }
+        }
+    }
+
     @Test fun timelineJumpPreservesRedoUntilNewEdit() {
         val vm = FortnoxViewModel()
         vm.setDecodedPlate(photo(), "A")

@@ -13,17 +13,6 @@ internal fun buildReagentPresets(): List<FilmPreset> = listOf(
                 chemicalBath = ChemicalBath(crystals = 0.31f, scale = 0.24f)
             )
         )),
-    reagent("press", "Жар тиража", "Киноварная печать и индиго", "RX03", 0xFFFF5924,
-        FortnoxParams(
-            contrast = 0.21f, colorDensity = 0.15f, hslOrangeHue = -0.21f,
-            shadowTintB = 0.10f, highlightTintR = 0.06f, highlights = -0.12f,
-            risographPrint = 0.49f, risographPalette = RisographPalette.ORANGE_INDIGO,
-            printScale = 0.36f, grainAmount = 0.19f, grainSize = 0.32f,
-            editorial = EditorialEffectsParams(
-                risoMisregistration = 0.26f, bandA = SpectralBand(85f, 13f, 60f, 0.68f),
-                chemicalBath = ChemicalBath(crystals = 0.15f, erosion = 0.36f, scale = 0.58f)
-            )
-        )),
     reagent("lichen", "Светящийся мох", "Фосфорная зелень и сливовые тени", "RX06", 0xFFBCEB45,
         FortnoxParams(
             exposure = -0.16f, colorDensity = 0.12f, shadows = -0.07f, highlights = -0.11f,

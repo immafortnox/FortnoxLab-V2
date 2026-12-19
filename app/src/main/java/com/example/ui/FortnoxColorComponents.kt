@@ -75,12 +75,7 @@ fun CrossChemistryStudioSection(
         )
 
         // 2. Однорядная лента эмульсий без лишнего чипа «Выкл» (повторный тап отключает эффект)
-        val filteredModes = remember(selectedCategory) {
-            ChannelShiftMode.entries.filter { mode ->
-                mode != ChannelShiftMode.OFF &&
-                    (selectedCategory == CrossChemCategory.ALL || mode.category == selectedCategory)
-            }
-        }
+        val filteredModes = ChannelShiftMode.selectable(selectedCategory)
 
         EdgeFadedStripContainer(
             modifier = Modifier

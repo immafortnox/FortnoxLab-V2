@@ -636,6 +636,14 @@ enum class ChannelShiftMode(
     CHROME_VELVET_50("Слайд Вельвет", 2.14f, 0xFFFF6E40, CrossChemCategory.LAB_TONING, "Плотный обращаемый слайд", 0xFF5E35B1);
 
     companion object {
+        // Keep STAGE_AURA in the decoder for existing recipes, outside both pickers.
+        private val choices = CrossChemCategory.entries.associateWith { category ->
+            entries.filter { it != OFF && it != STAGE_AURA &&
+                (category == CrossChemCategory.ALL || it.category == category) }
+        }
+
+        fun selectable(category: CrossChemCategory) = choices.getValue(category)
+
         fun fromChemistry(code: Float, intensity: Float): ChannelShiftMode {
             if (code < 0.05f || intensity < 0.02f) return OFF
             return entries.drop(1).minByOrNull { abs(it.chemistryCode - code) } ?: OFF
@@ -2007,99 +2015,6 @@ enum class LabControlTab(val title: String) {
     GEOMETRY("Кадр")
 }
 
-enum class SpectrumSubTag(val label: String) {
-    ALL("Все"),
-    IR("ИК"),
-    Y2K("2000-е"),
-    VHS("Видео"),
-    DREAMCORE("Дримкор"),
-    OPTICS("Оптика"),
-    ART("Арт");
-
-    companion object {
-        private val IR_IDS = setOf(
-            "facade_eclipse",
-            "afterglow_dahlia", "afterglow_salt", "afterglow_lagoon",
-            "kodak_aerochrome_ir", "lomochrome_turquoise", "lomochrome_purple", "redscale_xr_50",
-            "infrared_gold_720nm", "ultraviolet_moon_ir", "thermal_neon_flame",
-            "crimson_cyan_garden", "crimson_dusk_canopy", "chartreuse_sunset_stairs",
-            "solaris_copper_teal", "acid_cross_cyan", "crimson_ir_sakura",
-            "scarlet_garden_bicycle", "reference_vermilion_canopy", "ember_wings", "garnet_herbarium"
-        )
-        private val Y2K_IDS = setOf(
-            "facade_atrium",
-            "afterglow_disc", "afterglow_flash", "district_pool",
-            "y2k_cobalt_flash", "y2k_cyber_gloss", "y2k_porcelain_sakura", "y2k_chrome_star",
-            "y2k_neon_editorial", "y2k_holo_cd_2001",
-            "cyber_sakura_800", "tangerine_cyan_gel",
-            "shibuya_cyber_rain", "acid_night_push_3200",
-            "digicam_subpixel_matrix"
-        )
-        private val VHS_IDS = setOf(
-            "vhs_cassette_1994", "vhs_night_broadcast"
-        )
-        private val DREAMCORE_IDS = setOf(
-            "lantern_pollen", "lantern_honey", "lantern_ribbon", "lantern_salt", "lantern_mulberry", "lantern_firefly",
-            "facade_marigold",
-            "afterglow_porcelain", "afterglow_iris", "afterglow_pool",
-            "district_courtyard", "district_towers",
-            "mirage_bell", "mirage_silk", "mirage_moth", "mirage_dawn", "mirage_lake", "mirage_veil",
-            "glass_thunder", "glass_peacock", "glass_gilt", "glass_umbra",
-            "glass_fern", "glass_plum", "glass_citrus", "glass_tea",
-            "fable_attic", "fable_birch", "fable_hothouse", "fable_cinder", "fable_curtain",
-            "fable_tide", "fable_rowan", "fable_aurora", "fable_lantern", "fable_kite",
-            "dreamcore_ghost_veil", "dreamcore_liminal_portal", "dreamcore_domestic_prism",
-            "dreamcore_retro_radar", "dreamcore_surreal_jungle",
-            "dreamy_pastel_mirage",
-            "fairy_stained_glass", "stage_halo_dream",
-            "amethyst_gold_mirage", "violet_prism_dusk",
-            "velvet_sunset_haze",
-            "editorial_angelic_aura", "editorial_scarlet_veil",
-            "golden_orton_grove",
-            "pearl_lace_sky_portrait",
-            "domestic_window_spectrum", "acid_lacquer_portrait"
-        )
-        private val OPTICS_IDS = setOf(
-            "facade_arcade",
-            "afterglow_laser", "district_snow", "district_octane",
-            "frosted_amber_glass",
-            "helios_dream_swirl",
-            "amber_prism_editorial", "emerald_prism_edge", "chartreuse_fractal_echo",
-            "copper_icm_dusk", "fjord_prismatic_chrome",
-            "amber_cyber_chrome", "aurora_prism_refraction",
-            "editorial_acid_chrome", "editorial_opal_sparkles",
-            "fluted_gallery_glass",
-            "reference_cobalt_grove", "reference_neon_snow", "glacial_fern"
-        )
-        private val ART_IDS = setOf(
-            "facade_oxide",
-            "afterglow_gum", "afterglow_atlas", "afterglow_corona",
-            "sun_cyanotype_art", "editorial_gloss_98",
-            "cross_process_e6", "nordic_pine_cabin", "cobalt_lime_nocturne",
-            "aquamarine_marquee_800",
-            "harbor_neon_cross", "terracotta_night_1600",
-            "iridescent_pearl_xr", "botanica_70s_greenpeak", "synthwave_horizon_84",
-            "cobalt_copper_alchemist", "editorial_cobalt_ruby_gel",
-            "twilight_coral_neon", "riso_vermilion_cyan",
-            "indigo_peach_ink", "jade_carmine_stage"
-        )
-
-        fun forPreset(preset: FilmPreset): SpectrumSubTag = when {
-            preset.id in IR_IDS -> IR
-            preset.id in Y2K_IDS -> Y2K
-            preset.id in VHS_IDS -> VHS
-            preset.id in DREAMCORE_IDS -> DREAMCORE
-            preset.id in OPTICS_IDS -> OPTICS
-            preset.id in ART_IDS -> ART
-            preset.params.vhsChromaSmear > 0.05f || preset.params.vhsTapeFloor > 0.05f -> VHS
-            preset.params.dreamcorePrismIntensity > 0.05f || preset.params.dreamcoreAuraIntensity > 0.05f -> DREAMCORE
-            preset.params.porcelainGloss > 0.05f || preset.params.hologramIntensity > 0.05f || preset.params.ccdFlashIntensity > 0.05f -> Y2K
-            preset.params.rainyGlassIntensity > 0.05f || preset.params.liquidChromeIntensity > 0.05f || preset.params.frostedGlass > 0.05f || preset.params.heliosSwirl > 0.05f || preset.params.hasFisheyeActive -> OPTICS
-            else -> ART
-        }
-    }
-}
-
 enum class FilterApplyMode(val label: String) {
     WITH_EFFECTS("Пресет"),
     COLOR_ONLY("Цвет")
@@ -2165,7 +2080,6 @@ data class FortnoxUiState(
     val activeTab: LabControlTab = LabControlTab.FILTERS,
     val filterApplyMode: FilterApplyMode = FilterApplyMode.WITH_EFFECTS,
     val selectedPresetCategory: PresetCategory = PresetCategory.ALL,
-    val selectedSpectrumSubTag: SpectrumSubTag = SpectrumSubTag.ALL,
     val selectedLightSubGroup: LightSubGroup = LightSubGroup.TONE,
     val selectedColorSubGroup: ColorSubGroup = ColorSubGroup.BALANCE,
     val selectedEffectTool: EffectToolItem = EffectToolItem.HALATION,
@@ -3682,10 +3596,6 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { it.copy(selectedPresetCategory = category) }
     }
 
-    fun selectSpectrumSubTag(tag: SpectrumSubTag) {
-        _uiState.update { it.copy(selectedSpectrumSubTag = tag) }
-    }
-
     fun togglePresetSearch() {
         _uiState.update { state ->
             val nextVisible = !state.isPresetSearchVisible
@@ -5046,7 +4956,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     /**
-     * Canonical list of presets visible in the current category, Spectrum sub-tag, and search query.
+     * Canonical list of presets visible in the current category and search query.
      * Shared by the preset grid, auto-scroll synchronization, and prev/next preset stepping.
      */
     fun visiblePresetsFor(state: FortnoxUiState = _uiState.value): List<FilmPreset> {
@@ -6668,10 +6578,7 @@ class FortnoxViewModel : ViewModel() {
     fun stepChannelShiftMode(delta: Int) {
         val state = _uiState.value
         val curMode = ChannelShiftMode.fromChemistry(state.params.filmChemistry, state.params.channelShiftIntensity)
-        val filtered = ChannelShiftMode.entries.filter { mode ->
-            mode != ChannelShiftMode.OFF &&
-                (state.selectedCrossChemCategory == CrossChemCategory.ALL || mode.category == state.selectedCrossChemCategory)
-        }
+        val filtered = ChannelShiftMode.selectable(state.selectedCrossChemCategory)
         if (filtered.isEmpty()) return
         val curIdx = filtered.indexOf(curMode)
         val nextIdx = if (curIdx < 0) {

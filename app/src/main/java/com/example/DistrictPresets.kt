@@ -2,15 +2,6 @@ package com.example
 
 // The palette lives in the spectral profile. Texture and light scatter are optional.
 internal fun buildDistrictPresets(): List<FilmPreset> = listOf(
-    district("snow", "Рубиновый снег", "Петрольная ночь и рубиновые рефлексы", "DS01", 0xFFD62345,
-        FortnoxParams(
-            spectralProfile = 173, contrast = 0.09f, highlights = -0.11f, filmRollOff = 0.23f,
-            bloomGlowMode = BloomGlowMode.NATIVE_LIGHT, bloomIntensity = 0.20f,
-            bloomThreshold = 0.63f, bloomRadius = 4.1f, bloomSaveLights = 0.90f,
-            halationColorMode = HalationColorMode.CLASSIC_RUBY, halationIntensity = 0.22f,
-            halationThreshold = 0.57f, halationRadius = 3.4f,
-            editorial = EditorialEffectsParams(fluorescence = SpectralBand(353f, 351f, 27f, 0.32f))
-        )),
     district("pool", "Аквапарк", "Лавандовая дымка и изумрудная эмаль", "DS02", 0xFFAD9DD9,
         FortnoxParams(
             spectralProfile = 174, shadows = 0.07f, highlights = -0.10f, fade = 0.025f,
@@ -25,14 +16,6 @@ internal fun buildDistrictPresets(): List<FilmPreset> = listOf(
             bloomThreshold = 0.55f, bloomRadius = 6.5f, bloomDetails = 0.82f, bloomSaveLights = 0.87f,
             grainAmount = 0.11f, grainSize = 0.23f,
             editorial = EditorialEffectsParams(fluorescence = SpectralBand(169f, 161f, 32f, 0.24f))
-        )),
-    district("octane", "Высокий октан", "Кобальт, янтарь и раскалённый алый", "DS04", 0xFFFF4719,
-        FortnoxParams(
-            spectralProfile = 176, contrast = 0.10f, highlights = -0.15f, filmRollOff = 0.28f,
-            halationColorMode = HalationColorMode.PHOENIX_ORANGE, halationIntensity = 0.38f,
-            halationThreshold = 0.52f, halationRadius = 5.4f, halationBackgroundGain = 0.28f,
-            grainAmount = 0.23f, grainSize = 0.29f, grainRoughness = 0.48f,
-            editorial = EditorialEffectsParams(fluorescence = SpectralBand(9f, 7f, 22f, 0.37f))
         )),
     district("towers", "Башни из льда", "Барвинковая лазурь и лимонная листва", "DS05", 0xFF7193FF,
         FortnoxParams(

@@ -165,13 +165,29 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun selectiveGlowOpensOnCleanPhoto() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(Bitmap.createBitmap(360, 540, Bitmap.Config.ARGB_8888), "Clean")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(vm) } }
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_glow"))
+        composeTestRule.onNodeWithTag("open_effect_glow").performClick()
+        assertFalse(vm.uiState.value.params.isEffectActive(EffectToolItem.GLOW))
+        composeTestRule.onNodeWithTag("slider_lab_GLOW_0").performSemanticsAction(SemanticsActions.SetProgress) { it(.6f) }
+        composeTestRule.runOnIdle {
+            assertTrue(vm.uiState.value.params.isEffectActive(EffectToolItem.GLOW))
+            assertFalse(vm.uiState.value.params.isEffectActive(EffectToolItem.BLOOM))
+        }
+    }
+
+    @Test
     fun editorAuditCompactCatalogKeepsLegacyOpticsEditable() {
         val vm = FortnoxViewModel()
         fun catalog() = (0..3).flatMap { com.example.ui.catalogEntries(it, vm.uiState.value.params) }
         val clean = catalog()
-        assertEquals(20, clean.distinctBy { it.id }.size)
+        assertEquals(21, clean.distinctBy { it.id }.size)
         assertFalse(clean.any { it.mode == VintageOpticMode.ZINE_COPY })
-        assertEquals(listOf(LabTool.INFRARED, LabTool.INTERFERENCE), clean.mapNotNull { it.tool.lab })
+        assertEquals(listOf(LabTool.GLOW, LabTool.INFRARED, LabTool.INTERFERENCE), clean.mapNotNull { it.tool.lab })
         vm.updateAnalogPrintIntensity(.5f, VintageOpticMode.OFFSET_SCREEN)
         assertEquals(1, catalog().count { it.mode == VintageOpticMode.OFFSET_SCREEN })
         vm.resetVintageOpticMode(VintageOpticMode.OFFSET_SCREEN)
@@ -328,24 +344,23 @@ class ExampleRobolectricTest {
     private data class ReferencePreset(
         val profile: Int,
         val category: PresetCategory,
-        val spectrumTag: SpectrumSubTag = SpectrumSubTag.ALL
     )
 
     private val referencePresets = mapOf(
-        "reference_cobalt_grove" to ReferencePreset(69, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
+        "reference_cobalt_grove" to ReferencePreset(69, PresetCategory.EXPERIMENTAL),
         "reference_veranda_twilight" to ReferencePreset(70, PresetCategory.SLIDE_COLOR),
-        "reference_neon_snow" to ReferencePreset(71, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
-        "reference_vermilion_canopy" to ReferencePreset(72, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
+        "reference_neon_snow" to ReferencePreset(71, PresetCategory.EXPERIMENTAL),
+        "reference_vermilion_canopy" to ReferencePreset(72, PresetCategory.EXPERIMENTAL),
         "reference_cross_screen_avenue" to ReferencePreset(73, PresetCategory.CINE_FILM),
         "porcelain_neon" to ReferencePreset(97, PresetCategory.SLIDE_COLOR),
-        "domestic_window_spectrum" to ReferencePreset(98, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "acid_lacquer_portrait" to ReferencePreset(99, PresetCategory.EXPERIMENTAL, SpectrumSubTag.DREAMCORE),
-        "ember_wings" to ReferencePreset(100, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
+        "domestic_window_spectrum" to ReferencePreset(98, PresetCategory.EXPERIMENTAL),
+        "acid_lacquer_portrait" to ReferencePreset(99, PresetCategory.EXPERIMENTAL),
+        "ember_wings" to ReferencePreset(100, PresetCategory.EXPERIMENTAL),
         "amber_violet_city" to ReferencePreset(102, PresetCategory.CINE_FILM),
-        "garnet_herbarium" to ReferencePreset(103, PresetCategory.EXPERIMENTAL, SpectrumSubTag.IR),
-        "glacial_fern" to ReferencePreset(104, PresetCategory.EXPERIMENTAL, SpectrumSubTag.OPTICS),
-        "indigo_peach_ink" to ReferencePreset(105, PresetCategory.EXPERIMENTAL, SpectrumSubTag.ART),
-        "jade_carmine_stage" to ReferencePreset(106, PresetCategory.EXPERIMENTAL, SpectrumSubTag.ART),
+        "garnet_herbarium" to ReferencePreset(103, PresetCategory.EXPERIMENTAL),
+        "glacial_fern" to ReferencePreset(104, PresetCategory.EXPERIMENTAL),
+        "indigo_peach_ink" to ReferencePreset(105, PresetCategory.EXPERIMENTAL),
+        "jade_carmine_stage" to ReferencePreset(106, PresetCategory.EXPERIMENTAL),
         "copper_asphalt" to ReferencePreset(107, PresetCategory.CINE_FILM),
         "honey_veil" to ReferencePreset(108, PresetCategory.SLIDE_COLOR),
         "plum_sage_album" to ReferencePreset(109, PresetCategory.SLIDE_COLOR)
@@ -691,7 +706,6 @@ class ExampleRobolectricTest {
             "cinema_push_3200",
             "sovcolor_co32d",
             "dual_gel_neonoir",
-            "nordic_pine_cabin",
             "thermal_neon_flame",
             "crimson_dusk_canopy",
             "chartreuse_sunset_stairs",
@@ -2756,7 +2770,7 @@ class ExampleRobolectricTest {
         )
         val batch9SpectralIds = setOf(
             "amethyst_gold_mirage",
-            "shibuya_cyber_rain", "synthwave_horizon_84", "amber_cyber_chrome", "violet_prism_dusk",
+            "synthwave_horizon_84", "amber_cyber_chrome", "violet_prism_dusk",
             "crimson_ir_sakura", "aurora_prism_refraction", "velvet_sunset_haze", "cobalt_copper_alchemist",
             "editorial_angelic_aura", "editorial_scarlet_veil", "editorial_cobalt_ruby_gel",
             "editorial_acid_chrome", "editorial_opal_sparkles"
@@ -2769,7 +2783,6 @@ class ExampleRobolectricTest {
             "riso_vermilion_cyan", "acid_night_push_3200", "golden_orton_grove",
         )
         val batch12OpticsIds = setOf(
-            "fluted_gallery_glass",
             "cobalt_anamorphic_streak",
             "scarlet_garden_bicycle", "parisian_bistro_terrace",
             "pearl_lace_sky_portrait", "garland_lilac_bedroom"
@@ -2845,8 +2858,6 @@ class ExampleRobolectricTest {
                 "pink_discharge", "fire_ink" -> 0.32f
                 "neon_saffron" -> 0.15f
                 "cobalt_stamp" -> 0.29f
-                "reagent_press" -> 0.49f
-                "afterglow_gum" -> 0.58f
                 "fable_kite" -> 0.32f
                 else -> 0f
             }
@@ -3575,8 +3586,7 @@ class ExampleRobolectricTest {
         assertTrue(copperIcm.params.icmShutterBlur >= 0.60f && copperIcm.params.grainAmount >= 0.30f)
 
         // 4. Strict safety rule: ALL 155 non-Batch-V presets MUST have 0.0f on all 4 new optical intensities & no spectralProfile 20..23
-        val batch12GlassIds = setOf("fluted_gallery_glass")
-        val previous124 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expectedBatch5.keys || it.id in batch12GlassIds }
+        val previous124 = viewModel.presets.filterNot { it.id in referencePresets || it.id in expectedBatch5.keys }
         assertEquals(152, previous124.size)
         previous124.forEach { preset ->
             val p = preset.params
@@ -3800,14 +3810,11 @@ class ExampleRobolectricTest {
             assertEquals("Preset ${preset.id} must keep zineCopyPrint=0", 0.0f, preset.params.zineCopyPrint, 1e-5f)
             val litho = when (preset.id) {
                 "sun_cyanotype_art" -> 0.34f
-                "afterglow_atlas" -> 0.62f
                 else -> 0f
             }
             assertEquals("Unexpected litho on ${preset.id}", litho, preset.params.lithoPrint, 1e-5f)
             val scale = when (preset.id) {
                 "indigo_peach_ink" -> 0.40f
-                "reagent_press" -> 0.36f
-                "afterglow_gum" -> 0.42f
                 else -> 0.50f
             }
             val usesIndigoPrint = preset.id == "indigo_peach_ink"
@@ -4654,9 +4661,7 @@ class ExampleRobolectricTest {
         assertTrue(defaults.copy(rainyGlassIntensity = 0.25f).requiresCompositePipeline())
         assertTrue(defaults.copy(liquidChromeIntensity = 0.25f).requiresCompositePipeline())
         viewModel.presets.forEach { preset ->
-            if (preset.id != "shibuya_cyber_rain") {
-                assertEquals("Preset '${preset.id}' must keep rainyGlassIntensity = 0", 0.0f, preset.params.rainyGlassIntensity, 1e-5f)
-            }
+            assertEquals("Preset '${preset.id}' must keep rainyGlassIntensity = 0", 0.0f, preset.params.rainyGlassIntensity, 1e-5f)
             if (preset.id !in setOf("amber_cyber_chrome")) {
                 assertEquals("Preset '${preset.id}' must keep liquidChromeIntensity = 0", 0.0f, preset.params.liquidChromeIntensity, 1e-5f)
             }
@@ -4814,7 +4819,7 @@ class ExampleRobolectricTest {
         val viewModel = FortnoxViewModel()
 
         // =====================================================================
-        // 1. SPECTRUM 2.0: 8 Duplicates + man_ray_solarize Removed, 4 New Signature Presets, Sub-Tags
+        // 1. SPECTRUM 2.0: 8 Duplicates + man_ray_solarize Removed, 4 New Signature Presets
         // =====================================================================
         val allIds = viewModel.presets.map { it.id }.toSet()
         assertEquals(catalogSize, viewModel.presets.size)
@@ -4846,17 +4851,8 @@ class ExampleRobolectricTest {
         }
         assertTrue(viewModel.presets.first { it.id == "sun_cyanotype_art" }.params.lithoPrint >= 0.25f)
 
-        // Verify all 7 SpectrumSubTag buckets partition EXPERIMENTAL presets cleanly
-        val spectrumPresets = viewModel.presets.filter { it.category == PresetCategory.EXPERIMENTAL }
-        assertEquals(90, spectrumPresets.size)
-        assertEquals(7, SpectrumSubTag.entries.size)
-        SpectrumSubTag.entries.filter { it != SpectrumSubTag.ALL }.forEach { tag ->
-            val count = spectrumPresets.count { SpectrumSubTag.forPreset(it) == tag }
-            assertTrue("SpectrumSubTag.${tag.name} must match at least 2 presets, got $count", count >= 2)
-        }
-
         // =====================================================================
-        // 2. INTERACTIVE COMPOSE UI: Spectrum Sub-Tags, Cross-Color, Halation & No Retouch Tab
+        // 2. INTERACTIVE COMPOSE UI: Cross-Color, Halation & No Retouch Tab
         // =====================================================================
         val plate = Bitmap.createBitmap(240, 300, Bitmap.Config.ARGB_8888)
         plate.eraseColor(Color.rgb(210, 175, 155))
@@ -4873,19 +4869,10 @@ class ExampleRobolectricTest {
         assertEquals(5, LabControlTab.entries.size)
         composeTestRule.onAllNodesWithTag("tab_retouch").assertCountEquals(0)
 
-        // 2a. Spectrum Sub-Tag strip inside «Спектр»
+        // 2a. Open «Спектр»
         composeTestRule.onNodeWithTag("tab_filters").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("category_experimental").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("spectrum_subtag_strip").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("spectrum_subtag_art").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(SpectrumSubTag.ART, viewModel.uiState.value.selectedSpectrumSubTag)
-        composeTestRule.onNodeWithTag("presets_ribbon").performScrollToNode(hasTestTag("filter_facade_oxide"))
-        composeTestRule.onNodeWithTag("filter_facade_oxide").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("spectrum_subtag_strip").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("spectrum_subtag_all").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // 2b. Reworked Cross-Color («Цвет → Кросс-цвет»): Segmented Categories, No «Выкл» Chip, Repeat-Tap Toggle-Off
@@ -5205,11 +5192,9 @@ class ExampleRobolectricTest {
             assertTrue("Shader must contain uSpectralProfile == $profile", compositeFrag.contains("uSpectralProfile == $profile"))
         }
 
-        // Verify SpectrumSubTag classification for all 4 new Spectrum presets
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "amethyst_gold_mirage" }))
 
         // Verify that the retained fisheye profile can be applied in both preset modes.
-        val fisheyeRecipe = viewModel.presets.first { it.id == "facade_arcade" }.copy(
+        val fisheyeRecipe = viewModel.presets.first { it.id == "facade_atrium" }.copy(
             params = FortnoxParams(spectralProfile = 33, fisheyeOptics = FisheyeOpticsParams(strength = 0.52f))
         )
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
@@ -5353,8 +5338,7 @@ class ExampleRobolectricTest {
             "fallen_angels_95" to ExpectedColorPresetSpec("Падшие Ангелы", "Неоновый дождь", "FA95", PresetCategory.CINE_FILM, 0),
             "her_warm_coral" to ExpectedColorPresetSpec("Тёплая Осень", "Коралл и персик", "HR13", PresetCategory.CINE_FILM, 0),
             "matrix_phosphor_99" to ExpectedColorPresetSpec("Цифровой Сон", "Фосфорный нуар", "MX99", PresetCategory.CINE_FILM, 0),
-            // Спектр (4)
-            "shibuya_cyber_rain" to ExpectedColorPresetSpec("Ночной Токио", "Киберпанк неон", "TYO9", PresetCategory.EXPERIMENTAL, 35),
+            // Спектр (3)
             "synthwave_horizon_84" to ExpectedColorPresetSpec("Синтвейв Закат", "Закат и неон", "SN84", PresetCategory.EXPERIMENTAL, 36),
             "amber_cyber_chrome" to ExpectedColorPresetSpec("Кибер Янтарь", "Медь и ультрамарин", "CYAM", PresetCategory.EXPERIMENTAL, 37),
             "violet_prism_dusk" to ExpectedColorPresetSpec("Фиалковый Неон", "Сумеречная призма", "VPDK", PresetCategory.EXPERIMENTAL, 38)
@@ -5379,14 +5363,11 @@ class ExampleRobolectricTest {
             assertTrue("Shader must contain uSpectralProfile == $profile", compositeFrag.contains("uSpectralProfile == $profile"))
         }
 
-        // Verify SpectrumSubTag placement across balanced buckets
-        assertEquals(SpectrumSubTag.Y2K, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "shibuya_cyber_rain" }))
-        assertEquals(SpectrumSubTag.ART, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "synthwave_horizon_84" }))
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "amber_cyber_chrome" }))
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "violet_prism_dusk" }))
 
         // Verify WITH_EFFECTS, 50% intensity scaling, and COLOR_ONLY optic stripping on Ночной Токио & Кибер Янтарь
-        val shibuya = viewModel.presets.first { it.id == "shibuya_cyber_rain" }
+        val shibuya = viewModel.presets.first { it.id == "facade_atrium" }.copy(
+            params = FortnoxParams(spectralProfile = 35, rainyGlassIntensity = .28f, starburst = .26f)
+        )
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
         viewModel.applyFilterOrPreset(shibuya)
         assertEquals(35, viewModel.uiState.value.params.spectralProfile)
@@ -5416,7 +5397,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun curated12BatchIV_filmCinemaSpectrum_shadersAndSubTagsWorkCleanly() {
+    fun curated12BatchIV_filmCinemaSpectrum_shadersWorkCleanly() {
         val viewModel = FortnoxViewModel()
         val compositeFrag = com.example.gl.FortnoxShaders.COMPOSITE_GRAIN_FRAG
 
@@ -5458,10 +5439,6 @@ class ExampleRobolectricTest {
             assertTrue("Shader must contain uSpectralProfile == $profile", compositeFrag.contains("uSpectralProfile == $profile"))
         }
 
-        assertEquals(SpectrumSubTag.IR, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "crimson_ir_sakura" }))
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "aurora_prism_refraction" }))
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "velvet_sunset_haze" }))
-        assertEquals(SpectrumSubTag.ART, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "cobalt_copper_alchemist" }))
 
         // Verify WITH_EFFECTS & COLOR_ONLY on Северная Призма (spectralProfile 40 + chromaticAberration)
         val auroraPrism = viewModel.presets.first { it.id == "aurora_prism_refraction" }
@@ -5556,11 +5533,6 @@ class ExampleRobolectricTest {
             assertTrue("Editorial preset '$id' must activate composite pipeline", preset.params.requiresCompositePipeline())
         }
 
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "editorial_angelic_aura" }))
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "editorial_scarlet_veil" }))
-        assertEquals(SpectrumSubTag.ART, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "editorial_cobalt_ruby_gel" }))
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "editorial_acid_chrome" }))
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "editorial_opal_sparkles" }))
 
         // 4. WITH_EFFECTS, 50% intensity scaling, and COLOR_ONLY optic stripping
         val angelic = viewModel.presets.first { it.id == "editorial_angelic_aura" }
@@ -5659,19 +5631,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun appAuditFixes_subTagStepping_badgeParity_bloomDecoupling_smartSubTabs_andOneTapFrame() {
+    fun appAuditFixes_spectrumStepping_badgeParity_bloomDecoupling_smartSubTabs_andOneTapFrame() {
         val viewModel = FortnoxViewModel()
         val testPlate = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
         testPlate.eraseColor(Color.rgb(140, 160, 180))
         viewModel.setDecodedPlate(testPlate, "AUDIT_TEST.JPG", isRawDng = false)
 
-        // 1. stepActivePreset respects SpectrumSubTag inside PresetCategory.EXPERIMENTAL
         viewModel.selectPresetCategory(PresetCategory.EXPERIMENTAL)
-        viewModel.selectSpectrumSubTag(SpectrumSubTag.DREAMCORE)
-        val visibleDreamcore = viewModel.visiblePresetsFor()
-        assertTrue("Dreamcore subtag must contain presets", visibleDreamcore.size >= 3)
-        val allowedIds = visibleDreamcore.map { it.id }.toSet()
-        repeat(visibleDreamcore.size) {
+        val visibleSpectrum = viewModel.visiblePresetsFor()
+        assertTrue("Spectrum must contain presets", visibleSpectrum.size >= 3)
+        val allowedIds = visibleSpectrum.map { it.id }.toSet()
+        repeat(visibleSpectrum.size) {
             viewModel.stepActivePreset(+1)
             val activeId = if (viewModel.uiState.value.activePresetId != "bypass_raw") {
                 viewModel.uiState.value.activePresetId
@@ -5679,7 +5649,7 @@ class ExampleRobolectricTest {
                 viewModel.uiState.value.activeFilterId
             }
             assertTrue(
-                "Stepping inside Spectrum->Dreamcore jumped to hidden preset: $activeId",
+                "Stepping inside Spectrum jumped to hidden preset: $activeId",
                 activeId in allowedIds
             )
         }
@@ -6047,11 +6017,9 @@ class ExampleRobolectricTest {
             assertTrue("Batch 10 preset '$id' must activate composite pipeline", preset.params.requiresCompositePipeline())
         }
 
-        // 3. SpectrumSubTag routing for the 2 EXPERIMENTAL presets
-        assertEquals(SpectrumSubTag.ART, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "twilight_coral_neon" }))
 
         // 4. WITH_EFFECTS, 50% intensity scaling & COLOR_ONLY optic stripping
-        val mist = viewModel.presets.first { it.id == "facade_arcade" }.copy(
+        val mist = viewModel.presets.first { it.id == "facade_atrium" }.copy(
             params = FortnoxParams(spectralProfile = 52, bloomIntensity = 0.32f, editorial = EditorialEffectsParams(vaselineVeil = 0.42f))
         )
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
@@ -6318,10 +6286,6 @@ class ExampleRobolectricTest {
             assertTrue("Batch 11 preset '$id' must activate composite pipeline", preset.params.requiresCompositePipeline())
         }
 
-        // 4. SpectrumSubTag routing across the 4 EXPERIMENTAL presets
-        assertEquals(SpectrumSubTag.ART, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "riso_vermilion_cyan" }))
-        assertEquals(SpectrumSubTag.Y2K, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "acid_night_push_3200" }))
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "golden_orton_grove" }))
 
         // 5. WITH_EFFECTS, 50% intensity scaling & COLOR_ONLY stripping across new optical/emulsion params
         val acid = viewModel.presets.first { it.id == "acid_night_push_3200" }
@@ -6341,7 +6305,7 @@ class ExampleRobolectricTest {
         assertEquals(0.0f, viewModel.uiState.value.params.grainChroma, 1e-5f)
         assertEquals(0.0f, viewModel.uiState.value.params.ortonSpillIntensity, 1e-5f)
 
-        val strobe = viewModel.presets.first { it.id == "facade_arcade" }.copy(
+        val strobe = viewModel.presets.first { it.id == "facade_atrium" }.copy(
             params = FortnoxParams(ccdFlashIntensity = 0.65f, editorial = EditorialEffectsParams(flashFalloff = 0.5f))
         )
         viewModel.updateFilterIntensity(1.00f)
@@ -6452,7 +6416,6 @@ class ExampleRobolectricTest {
             val spectralProfile: Int
         )
         val expected4 = mapOf(
-            "fluted_gallery_glass" to Batch12Spec("Реечный Свет", "FLUT", PresetCategory.EXPERIMENTAL, 60),
             "cobalt_anamorphic_streak" to Batch12Spec("Кобальт Стрик", "CSTR", PresetCategory.CINE_FILM, 63)
         )
 
@@ -6487,11 +6450,11 @@ class ExampleRobolectricTest {
             assertTrue("Batch 12 preset '$id' must activate composite pipeline", preset.params.requiresCompositePipeline())
         }
 
-        // 4. SpectrumSubTag routing for the 2 EXPERIMENTAL presets
-        assertEquals(SpectrumSubTag.OPTICS, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "fluted_gallery_glass" }))
 
         // 5. WITH_EFFECTS, 50% intensity scaling & COLOR_ONLY stripping on both Glass 2.0 and Diffraction 2.0
-        val fluted = viewModel.presets.first { it.id == "fluted_gallery_glass" }
+        val fluted = viewModel.presets.first { it.id == "facade_atrium" }.copy(
+            params = FortnoxParams(spectralProfile = 60, frostedGlass = .4f, editorial = EditorialEffectsParams(frostedGlassPattern = 1))
+        )
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
         viewModel.applyFilterOrPreset(fluted)
         assertEquals(60, viewModel.uiState.value.params.spectralProfile)
@@ -6506,7 +6469,7 @@ class ExampleRobolectricTest {
         assertEquals(0.0f, viewModel.uiState.value.params.frostedGlass, 1e-5f)
         assertEquals(0, viewModel.uiState.value.params.frostedGlassPattern)
 
-        val airy = viewModel.presets.first { it.id == "facade_arcade" }.copy(
+        val airy = viewModel.presets.first { it.id == "facade_atrium" }.copy(
             params = FortnoxParams(spectralProfile = 62, starDiffIntensity = 0.6f, editorial = EditorialEffectsParams(starDiffShape = 3))
         )
         viewModel.updateFilterIntensity(1.00f)
@@ -6667,7 +6630,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("slider_fx_starburst").performScrollTo().assertExists()
 
         // Applying Airy Ring preset while Starburst inspector is open auto-switches to Diffraction subtab
-        val airyPreset = viewModel.presets.first { it.id == "facade_arcade" }.copy(
+        val airyPreset = viewModel.presets.first { it.id == "facade_atrium" }.copy(
             params = FortnoxParams(spectralProfile = 62, starDiffIntensity = 0.6f, editorial = EditorialEffectsParams(starDiffShape = 3))
         )
         viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
@@ -7074,9 +7037,6 @@ class ExampleRobolectricTest {
         VhsDeckPreset.entries.forEach {
             assertFalse("VhsDeckPreset.${it.name} label '${it.label}' must have no Latin", latinRegex.containsMatchIn(it.label))
         }
-        SpectrumSubTag.entries.forEach {
-            assertFalse("SpectrumSubTag.${it.name} label '${it.label}' must have no Latin", latinRegex.containsMatchIn(it.label))
-        }
         ChannelShiftMode.entries.forEach {
             assertFalse("ChannelShiftMode.${it.name} label '${it.label}' must have no Latin", latinRegex.containsMatchIn(it.label))
             assertFalse("ChannelShiftMode.${it.name} hint '${it.shortHint}' must have no Latin", latinRegex.containsMatchIn(it.shortHint))
@@ -7134,13 +7094,36 @@ class ExampleRobolectricTest {
             assertEquals("Preset '$id' in COLOR_ONLY must strip grainAmount", 0.0f, viewModel.uiState.value.params.grainAmount, 1e-5f)
             assertEquals("Preset '$id' in COLOR_ONLY must strip halationIntensity", 0.0f, viewModel.uiState.value.params.halationIntensity, 1e-5f)
         }
-        assertEquals(SpectrumSubTag.IR, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "scarlet_garden_bicycle" }))
-        assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(viewModel.presets.first { it.id == "pearl_lace_sky_portrait" }))
     }
 
     @Test
     fun retiredBuiltInPresets_areAbsentFromCatalog() {
         val retiredIds = setOf(
+            "afterglow_atlas",
+            "afterglow_flash",
+            "afterglow_gum",
+            "afterglow_iris",
+            "afterglow_pool",
+            "apricot_negative",
+            "district_octane",
+            "district_snow",
+            "fable_aurora",
+            "fable_birch",
+            "fable_curtain",
+            "fable_hothouse",
+            "fable_lantern",
+            "fable_rowan",
+            "fable_tide",
+            "facade_arcade",
+            "facade_oxide",
+            "fluted_gallery_glass",
+            "jellyfish",
+            "nordic_pine_cabin",
+            "reagent_press",
+            "rose_chrome",
+            "shibuya_cyber_rain",
+            "silver_yucca",
+            "solaris_copper_teal",
             "reference_rooftop_daylight",
             "nocturnal_ember_6400",
             "lavender_fjord_dusk",
@@ -7173,18 +7156,10 @@ class ExampleRobolectricTest {
             val catalogCategories = listOf(PresetCategory.SLIDE_COLOR, PresetCategory.CINE_FILM, PresetCategory.EXPERIMENTAL)
             for (category in catalogCategories) {
                 viewModel.selectPresetCategory(category)
-                viewModel.selectSpectrumSubTag(SpectrumSubTag.ALL)
                 val expectedIds = if (category == expected.category) listOf(id) else emptyList()
                 assertEquals(expectedIds, viewModel.visiblePresetsFor().map { it.id })
             }
             viewModel.selectPresetCategory(expected.category)
-            if (expected.category == PresetCategory.EXPERIMENTAL) {
-                viewModel.selectSpectrumSubTag(expected.spectrumTag)
-                assertEquals(listOf(id), viewModel.visiblePresetsFor().map { it.id })
-                viewModel.selectSpectrumSubTag(SpectrumSubTag.VHS)
-                assertTrue(viewModel.visiblePresetsFor().isEmpty())
-                viewModel.selectSpectrumSubTag(expected.spectrumTag)
-            }
             viewModel.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
             viewModel.applyFilterOrPreset(preset)
             val full = viewModel.uiState.value.params
@@ -7784,7 +7759,6 @@ class ExampleRobolectricTest {
             val lut = com.example.gl.Lut3dEngine.stripSpatialParamsForLutBake(color)
             assertTrue(lut.spectralProfile > 0 && !lut.bypassFilmProfile)
             assertEquals(preset.params.spectralProfile, lut.spectralProfile)
-            assertEquals(SpectrumSubTag.DREAMCORE, SpectrumSubTag.forPreset(preset))
             vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
             val full = vm.uiState.value.params
             assertEquals(color.spectralProfile, full.spectralProfile)

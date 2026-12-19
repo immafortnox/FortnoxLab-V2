@@ -1,19 +1,6 @@
 package com.example
 
 internal fun buildFacadePresets(): List<FilmPreset> = listOf(
-    facade("arcade", "Лиловая арка", "Бирюзовая листва и лиловые блики", "FC01", 0xFFAF85EF,
-        FortnoxParams(
-            spectralProfile = 156,
-            contrast = 0.18f, shadows = -0.08f, highlights = -0.13f, clarity = 0.09f,
-            shadowTintB = 0.10f, highlightTintR = 0.09f, highlightTintB = 0.14f,
-            hslGreenHue = 0.43f, hslBlueHue = 0.19f, hslBlueSat = 0.21f,
-            starburst = 0.21f, starburstRays = 4, starburstLength = 0.23f,
-            starburstThreshold = 0.86f, grainAmount = 0.08f,
-            editorial = EditorialEffectsParams(
-                bandA = SpectralBand(108f, 173f, 64f, 0.24f),
-                bandB = SpectralBand(36f, 280f, 38f, 0.18f)
-            )
-        )),
     facade("atrium", "Плазменный атриум", "Малиновый неон и мятное стекло", "FC02", 0xFFFF316F,
         FortnoxParams(
             spectralProfile = 157,
@@ -40,20 +27,6 @@ internal fun buildFacadePresets(): List<FilmPreset> = listOf(
             editorial = EditorialEffectsParams(
                 bandA = SpectralBand(210f, 358f, 72f, 0.34f),
                 bandB = SpectralBand(98f, 76f, 67f, 0.14f)
-            )
-        )),
-    facade("oxide", "Оксид меди", "Красный металл и стальная зелень", "FC04", 0xFF007DA8,
-        FortnoxParams(
-            spectralProfile = 159,
-            exposure = -0.18f, contrast = 0.22f, clarity = 0.23f, colorDensity = 0.14f,
-            hslOrangeHue = -0.44f, hslRedSat = 0.24f, hslGreenSat = -0.72f,
-            hslYellowSat = -0.46f, hslGreenLum = 0.12f, hslBlueLum = -0.26f,
-            hslBlueHue = -0.19f, chromaticAberration = 0.13f,
-            grainAmount = 0.18f, grainSize = 0.28f,
-            editorial = EditorialEffectsParams(
-                bandA = SpectralBand(23f, 5f, 41f, 0.29f),
-                bandB = SpectralBand(218f, 201f, 53f, 0.25f),
-                fluorescence = SpectralBand(138f, 94f, 24f, 0.35f)
             )
         )),
     facade("marigold", "Ночная календула", "Янтарное свечение и сиреневые облака", "FC05", 0xFFFF9D24,

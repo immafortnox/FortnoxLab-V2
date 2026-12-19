@@ -1,23 +1,11 @@
 package com.example
 
 object FortnoxPresetCatalog {
-    private val allPresets: List<FilmPreset> = (
+    val presets: List<FilmPreset> = (
         buildPresetsPart1() + buildPresetsPart2() + buildPresetsPart3()
     ).map { calibratePhotochemicalBenchmark(it) } + buildReferencePresets() +
         buildReagentPresets() + buildFacadePresets() + buildAfterglowPresets() +
         buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildMiragePresets() + buildLanternPresets()
-
-    private val retiredPresetIds = setOf(
-        "solaris_copper_teal",
-        "fable_lantern", "fable_aurora", "fable_rowan", "fable_tide",
-        "fable_curtain", "fable_hothouse", "fable_birch", "district_octane",
-        "district_snow", "afterglow_pool", "afterglow_iris", "afterglow_gum",
-        "afterglow_atlas", "afterglow_flash", "facade_oxide", "facade_arcade",
-        "reagent_press", "jellyfish", "rose_chrome", "silver_yucca",
-        "apricot_negative", "fluted_gallery_glass", "shibuya_cyber_rain", "nordic_pine_cabin",
-    )
-
-    val presets: List<FilmPreset> = allPresets.filterNot { it.id in retiredPresetIds }
 
     private fun buildPresetsPart1(): List<FilmPreset> = listOf(
         FilmPreset(
@@ -1614,68 +1602,6 @@ object FortnoxPresetCatalog {
             )
         ),
         FilmPreset(
-            id = "nordic_pine_cabin",
-            name = "Кедровый бор",
-            previousName = "Северный Кедр",
-            subtitle = "Хвоя и иней",
-            filterSubtitle = "Бирюза и медь",
-            stockCode = "PINE",
-            category = PresetCategory.EXPERIMENTAL,
-            accentHex = 0xFF388E9C,
-            params = FortnoxParams(
-                halationThreshold = 0.56f,
-                halationRadius = 4.8f,
-                halationIntensity = 0.24f,
-                halationWarmth = 0.48f,
-                halationColorMode = HalationColorMode.WARM_AMBER,
-                bloomThreshold = 0.54f,
-                bloomRadius = 5.2f,
-                bloomIntensity = 0.24f,
-                dreamMist = 0.08f,
-                bloomGlowMode = BloomGlowMode.PEARL_OPAL,
-                grainAmount = 0.16f,
-                grainSize = 0.22f,
-                grainRoughness = 0.36f,
-                sharpness = 0.12f,
-                filmRollOff = 0.44f,
-                filmChemistry = 1.06f,
-                channelShiftIntensity = 0.88f,
-                vignette = -0.10f,
-                exposure = 0.01f,
-                brightness = 0.01f,
-                contrast = 0.13f,
-                highlights = -0.20f,
-                shadows = 0.16f,
-                warmthShift = -0.06f,
-                tintShift = -0.04f,
-                saturation = 1.15f,
-                colorDensity = 0.24f,
-                subtractiveDepth = 0.24f,
-                fade = 0.04f,
-                shadowTintR = -0.10f,
-                shadowTintG = 0.06f,
-                shadowTintB = 0.14f,
-                highlightTintR = 0.10f,
-                highlightTintG = 0.08f,
-                highlightTintB = 0.06f,
-                hslRedSat = 0.22f,
-                hslOrangeSat = 0.22f,
-                hslOrangeLum = 0.04f,
-                hslYellowHue = -0.12f,
-                hslGreenHue = 0.16f,
-                hslCyanHue = -0.06f,
-                hslCyanSat = 0.26f,
-                hslBlueHue = -0.10f,
-                hslBlueSat = 0.20f,
-                hslBlueLum = -0.08f,
-                curveMasterBlack = 0.03f,
-                curveMasterShadows = 0.25f,
-                curveMasterHighlights = 0.74f,
-                curveRedHighlights = 0.76f,
-                curveBlueShadows = 0.28f
-            )
-        ),
-        FilmPreset(
             id = "thermal_neon_flame",
             name = "Термограмма",
             previousName = "Термо-Спектр",
@@ -2420,59 +2346,6 @@ object FortnoxPresetCatalog {
                 curveMasterBlack = 0.03f,
                 curveMasterShadows = 0.25f,
                 curveRedHighlights = 0.76f,
-                curveBlueShadows = 0.28f
-            )
-        ),
-        FilmPreset(
-            id = "solaris_copper_teal",
-            name = "Солярис",
-            previousName = "Солярис Спектр",
-            subtitle = "Медный закат",
-            filterSubtitle = "Бронза и океан",
-            stockCode = "SLRS",
-            category = PresetCategory.EXPERIMENTAL,
-            accentHex = 0xFFFF6B35,
-            params = FortnoxParams(
-                halationThreshold = 0.54f,
-                halationRadius = 5.2f,
-                halationIntensity = 0.3f,
-                halationWarmth = 0.54f,
-                halationColorMode = HalationColorMode.WARM_AMBER,
-                bloomThreshold = 0.52f,
-                bloomRadius = 5.2f,
-                bloomIntensity = 0.26f,
-                dreamMist = 0.08f,
-                bloomGlowMode = BloomGlowMode.GOLD_HOUR,
-                grainAmount = 0.15f,
-                grainSize = 0.22f,
-                anamorphicStreak = 0.18f,
-                filmRollOff = 0.42f,
-                vignette = -0.12f,
-                exposure = 0.01f,
-                contrast = 0.15f,
-                highlights = -0.2f,
-                shadows = 0.14f,
-                warmthShift = 0.16f,
-                saturation = 1.16f,
-                colorDensity = 0.2f,
-                subtractiveDepth = 0.2f,
-                fade = 0.04f,
-                shadowTintR = -0.12f,
-                shadowTintG = 0.07f,
-                shadowTintB = 0.15f,
-                highlightTintR = 0.18f,
-                highlightTintG = 0.1f,
-                highlightTintB = -0.08f,
-                hslRedSat = 0.2f,
-                hslOrangeSat = 0.22f,
-                hslYellowHue = -0.12f,
-                hslYellowSat = 0.2f,
-                hslCyanHue = -0.05f,
-                hslCyanSat = 0.24f,
-                hslBlueHue = -0.08f,
-                hslBlueSat = 0.22f,
-                curveMasterShadows = 0.25f,
-                curveRedHighlights = 0.77f,
                 curveBlueShadows = 0.28f
             )
         ),
@@ -5777,72 +5650,7 @@ object FortnoxPresetCatalog {
                 curveGreenHighlights = 0.79f
             )
         ),
-        // --- СПЕКТР (4 авторских киберпанк- и вечерних спектральных профиля 35..38) ---
-        FilmPreset(
-            id = "shibuya_cyber_rain",
-            name = "Токио после дождя",
-            previousName = "Ночной Токио",
-            subtitle = "Киберпанк неон",
-            filterSubtitle = "Киберпанк неон",
-            stockCode = "TYO9",
-            category = PresetCategory.EXPERIMENTAL,
-            accentHex = 0xFFFF24D4,
-            params = FortnoxParams(
-                spectralProfile = 35,
-                rainyGlassIntensity = 0.28f,
-                rainyGlassCenter = 0.58f,
-                rainyGlassGlow = 0.64f,
-                rainyGlassTone = RainyGlassTone.NIGHT_RAIN.shaderCode,
-                starburst = 0.26f,
-                starburstRays = 4,
-                starburstLength = 0.48f,
-                starburstThreshold = 0.78f,
-                starburstColorMode = StarburstColorMode.CYAN,
-                halationThreshold = 0.48f,
-                halationRadius = 7.0f,
-                halationIntensity = 0.36f,
-                halationWarmth = 0.36f,
-                halationColorMode = HalationColorMode.NEON_MAGENTA,
-                bloomThreshold = 0.44f,
-                bloomRadius = 7.4f,
-                bloomIntensity = 0.34f,
-                dreamMist = 0.20f,
-                bloomDetails = 0.54f,
-                bloomSaveLights = 0.84f,
-                bloomGlowMode = BloomGlowMode.CYBER_NEON,
-                grainAmount = 0.20f,
-                grainSize = 0.22f,
-                grainResolution = 0.72f,
-                grainShadows = 0.64f,
-                grainMidtones = 0.56f,
-                grainHighlights = 0.22f,
-                grainRoughness = 0.36f,
-                filmRollOff = 0.48f,
-                vignette = -0.18f,
-                exposure = 0.01f,
-                contrast = 0.17f,
-                highlights = -0.18f,
-                shadows = 0.10f,
-                warmthShift = -0.08f,
-                tintShift = 0.14f,
-                saturation = 1.24f,
-                colorDensity = 0.26f,
-                subtractiveDepth = 0.26f,
-                fade = 0.014f,
-                shadowTintR = -0.06f,
-                shadowTintG = 0.04f,
-                shadowTintB = 0.16f,
-                highlightTintR = 0.14f,
-                highlightTintG = 0.06f,
-                highlightTintB = 0.14f,
-                hslRedSat = 0.24f,
-                hslCyanSat = 0.28f,
-                hslBlueSat = 0.22f,
-                curveMasterBlack = 0.010f,
-                curveMasterShadows = 0.24f,
-                curveMasterHighlights = 0.78f
-            )
-        ),
+        // --- СПЕКТР (3 авторских киберпанк- и вечерних спектральных профиля 36..38) ---
         FilmPreset(
             id = "synthwave_horizon_84",
             name = "Синтвейв",
@@ -7183,68 +6991,6 @@ object FortnoxPresetCatalog {
                 curveMasterHighlights = 0.78f
             )
         ),
-        // Batch 12-1: Fluted Gallery Glass — Vertical Architectural Reeded Glass, Soft Pearl Daylight & Specular Ridge
-        FilmPreset(
-            id = "fluted_gallery_glass",
-            name = "Жалюзи",
-            previousName = "Реечный Свет",
-            subtitle = "Рифлёное стекло, блик",
-            filterSubtitle = "Рифлёное стекло, блик",
-            stockCode = "FLUT",
-            category = PresetCategory.EXPERIMENTAL,
-            accentHex = 0xFF8FD3E8,
-            params = FortnoxParams(
-                spectralProfile = 60,
-                frostedGlass = 0.68f,
-                halationThreshold = 0.62f,
-                halationRadius = 5.0f,
-                halationIntensity = 0.14f,
-                halationWarmth = 0.36f,
-                halationColorMode = HalationColorMode.WARM_AMBER,
-                bloomThreshold = 0.54f,
-                bloomRadius = 5.8f,
-                bloomIntensity = 0.22f,
-                dreamMist = 0.08f,
-                bloomDetails = 0.76f,
-                bloomSaveLights = 0.88f,
-                bloomGlowMode = BloomGlowMode.PEARL_OPAL,
-                editorial = EditorialEffectsParams(
-                    frostedGlassPattern = 1,
-                    frostedGlassScale = -0.04f,
-                    frostedGlassAngle = 0.0f
-                ),
-                grainAmount = 0.16f,
-                grainSize = 0.28f,
-                grainResolution = 0.78f,
-                grainShadows = 0.54f,
-                grainMidtones = 0.42f,
-                grainHighlights = 0.16f,
-                grainRoughness = 0.36f,
-                sharpness = 0.08f,
-                filmRollOff = 0.44f,
-                vignette = -0.10f,
-                exposure = 0.04f,
-                contrast = 0.12f,
-                clarity = 0.06f,
-                highlights = -0.20f,
-                shadows = 0.14f,
-                warmthShift = -0.02f,
-                tintShift = -0.02f,
-                saturation = 1.04f,
-                colorDensity = 0.22f,
-                subtractiveDepth = 0.22f,
-                fade = 0.024f,
-                shadowTintR = -0.03f,
-                shadowTintG = 0.03f,
-                shadowTintB = 0.06f,
-                highlightTintR = 0.06f,
-                highlightTintG = 0.04f,
-                highlightTintB = 0.00f,
-                curveMasterBlack = 0.012f,
-                curveMasterShadows = 0.23f,
-                curveMasterHighlights = 0.77f
-            )
-        ),
         // Batch 12-4: Cobalt Anamorphic Streak — 2-Ray Cinema Cobalt-Cyan Anamorphic Flare & Tungsten 500T Print
         FilmPreset(
             id = "cobalt_anamorphic_streak",
@@ -8086,20 +7832,6 @@ object FortnoxPresetCatalog {
                 subtractiveDepth = 0.24f,
                 devColorSeparation = 0.28f,
                 compImpact = 0.38f
-            )
-            // Reference 7_562ca12d.jpg: Зимняя Дача (Slate-petrol winter sky, turquoise wooden fence, warm copper-amber cabin wood, icy cyan snow)
-            "nordic_pine_cabin" -> calibrated.copy(
-                fade = 0.03f,
-                curveMasterBlack = 0.02f,
-                halationIntensity = 0.24f,
-                bloomIntensity = 0.24f,
-                bloomDetails = 0.72f,
-                bloomSaveLights = 0.84f,
-                colorDensity = 0.26f,
-                subtractiveDepth = 0.26f,
-                devContrastBoost = 0.15f,
-                devColorSeparation = 0.28f,
-                compImpact = 0.36f
             )
             // Reference 12_56a6a287.jpg: Неоновое Пламя (Solarized cyan outer flame, acid-lime rim, neon rose-magenta core, matte charcoal night & coarse 16mm grain)
             "thermal_neon_flame" -> calibrated.copy(
@@ -9095,7 +8827,6 @@ object FortnoxPresetCatalog {
                 grainMidtones = 0.52f
             )
             "amethyst_gold_mirage",
-            "shibuya_cyber_rain",
             "synthwave_horizon_84",
             "amber_cyber_chrome",
             "violet_prism_dusk",
@@ -9261,7 +8992,6 @@ object FortnoxPresetCatalog {
                 grainShadows = p.grainShadows,
                 grainMidtones = p.grainMidtones
             )
-            "fluted_gallery_glass",
             "cobalt_anamorphic_streak",
             "trinitron_night_telecine",
             "digicam_subpixel_matrix",
@@ -9277,11 +9007,9 @@ object FortnoxPresetCatalog {
                 devContrastBoost = when (preset.id) {
                     "scarlet_garden_bicycle", "parisian_bistro_terrace" -> 0.16f
                     "cobalt_anamorphic_streak" -> 0.14f
-                    "fluted_gallery_glass" -> 0.10f
                     else -> 0.12f
                 },
                 devGamma = when (preset.id) {
-                    "fluted_gallery_glass" -> 0.01f
                     "cobalt_anamorphic_streak", "parisian_bistro_terrace" -> -0.01f
                     else -> 0.00f
                 },
@@ -9302,7 +9030,6 @@ object FortnoxPresetCatalog {
                 printTonalContrast = when (preset.id) {
                     "scarlet_garden_bicycle", "parisian_bistro_terrace" -> 0.14f
                     "cobalt_anamorphic_streak" -> 0.12f
-                    "fluted_gallery_glass" -> 0.08f
                     else -> 0.10f
                 },
                 grainResolution = p.grainResolution,

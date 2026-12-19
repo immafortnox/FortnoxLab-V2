@@ -132,7 +132,7 @@ private fun EffectEntry.studio() = studios.firstOrNull { this in it.layers }
 private fun EffectEntry.enabledLayer(params: FortnoxParams) = isActive(params) && params.isEffectEnabled(tool)
 
 private val effectCatalog = listOf(
-    "Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.VIGNETTE,
+    "Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.GLOW, EffectToolItem.VIGNETTE,
         EffectToolItem.STARBURST, EffectToolItem.LIGHT_LEAK),
     "Цвет" to tools(EffectToolItem.INFRARED, EffectToolItem.INTERFERENCE,
         EffectToolItem.FLUORESCENCE, EffectToolItem.CHEMICAL_BATH),
