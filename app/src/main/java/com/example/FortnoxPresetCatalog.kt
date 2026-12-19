@@ -5,7 +5,8 @@ object FortnoxPresetCatalog {
         buildPresetsPart1() + buildPresetsPart2() + buildPresetsPart3()
     ).map { calibratePhotochemicalBenchmark(it) } + buildReferencePresets() +
         buildReagentPresets() + buildFacadePresets() + buildAfterglowPresets() +
-        buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildMiragePresets() + buildLanternPresets()
+        buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildMiragePresets() + buildLanternPresets() +
+        buildPrismPresets()
 
     private fun buildPresetsPart1(): List<FilmPreset> = listOf(
         FilmPreset(

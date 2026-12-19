@@ -109,6 +109,29 @@ class EditorStabilityTest {
         RecentPlatesStore.clearAll(app)
     }
 
+    @Test fun prismCatalogKeepsUniqueGradesInBothModes() {
+        val grades = buildPrismPresets()
+        assertEquals(mapOf(PresetCategory.EXPERIMENTAL to 4, PresetCategory.SLIDE_COLOR to 3,
+            PresetCategory.CINE_FILM to 3), grades.groupingBy { it.category }.eachCount())
+        val vm = FortnoxViewModel()
+        for (grade in grades) {
+            val profile = grade.params.spectralProfile
+            assertTrue(profile in 238..247)
+            assertEquals(1, vm.presets.count { it.id == grade.id || it.name == grade.name ||
+                it.stockCode == grade.stockCode || it.params.spectralProfile == profile })
+            assertEquals(FortnoxParams(spectralProfile = profile), grade.params)
+            vm.applyPreset(grade)
+            for (mode in listOf(FilterApplyMode.COLOR_ONLY, FilterApplyMode.WITH_EFFECTS)) {
+                vm.setFilterApplyMode(mode)
+                val state = vm.uiState.value
+                assertEquals(profile, state.params.spectralProfile)
+                assertFalse(state.params.bypassFilmProfile)
+                assertTrue(state.params.requiresCompositePipeline())
+                assertTrue(grade in vm.visiblePresetsFor(state.copy(selectedPresetCategory = grade.category)))
+            }
+        }
+    }
+
     @Test fun commonShaderExcludesOnlyLegacyProfileBranches() {
         val common = com.example.gl.FortnoxShaders.STANDARD_FRAG
         val full = com.example.gl.FortnoxShaders.COMPOSITE_GRAIN_FRAG
@@ -117,7 +140,7 @@ class EditorStabilityTest {
         assertTrue(full.contains("uSpectralProfile == 83)"))
         assertTrue(common.contains("uSpectralProfile >= 84"))
         assertTrue(common.contains("perceptualVibrance"))
-        assertEquals(206, FortnoxPresetCatalog.presets.size)
+        assertEquals(216, FortnoxPresetCatalog.presets.size)
         assertFalse(FortnoxPresetCatalog.presets.any { it.id == "solaris_copper_teal" })
     }
 

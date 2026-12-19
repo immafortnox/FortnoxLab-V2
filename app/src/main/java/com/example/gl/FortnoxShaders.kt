@@ -2106,6 +2106,109 @@ object FortnoxShaders {
             return ink*smoothstep(0.,.26,x)*.82 + x*.18;
         }
 
+        // Source-relative masks: avoid a hard hue boundary through skin or a sky gradient.
+        vec3 prismPrint(vec3 c, int profile) {
+            const vec3 L = vec3(.2126,.7152,.0722);
+            float y = dot(c,L);
+            float peak = max(max(c.r,c.g),c.b);
+            float rangeRGB = peak-min(min(c.r,c.g),c.b);
+            float t = mix(y,peak,.23);
+            float light = smoothstep(.28,.84,t);
+            float blue = smoothstep(.009,.14,c.b-dot(c.rg,vec2(.62,.38)));
+            float leaf = smoothstep(.012,.15,c.g-c.b)*smoothstep(-.08,.045,c.g-c.r);
+            float red = smoothstep(.05,.34,c.r-max(c.g,c.b));
+            float warm = smoothstep(.015,.19,c.r-c.b);
+            float vivid = smoothstep(.08,.48,rangeRGB);
+            float ratio = (c.g-c.b)/max(.045,c.r-c.b);
+            float skin = warm*smoothstep(-.23,.14,ratio)*(1.-smoothstep(.55,.85,ratio))
+                       * (1.-smoothstep(.58,.89,(c.r-c.b)/max(.12,peak)));
+            float envelope = smoothstep(.008,.16,peak)*(1.-smoothstep(.82,1.,y));
+            float mid = 4.*y*(1.-y);
+            vec3 d = c-y;
+            vec3 ink;
+            float density;
+            if (profile <= 241) {
+                float depth;
+                if (profile == 238) {
+                    // Green sky, a blue canopy and apricot light on warm objects.
+                    ink = mix(mythInk(0x2e315cu),mythInk(0xf6cab2u),light);
+                    ink = mix(ink,mix(mythInk(0x098846u),mythInk(0xb4ff72u),light),blue);
+                    ink = mix(ink,mix(mythInk(0x2224bdu),mythInk(0x76bdffu),light),leaf);
+                    ink = mix(ink,mythInk(0xff9055u),red);
+                    depth = .065*blue-.05*leaf;
+                } else if (profile == 239) {
+                    // High reflectance of foliage against a terracotta sky.
+                    float chalk = leaf*(1.-.42*light);
+                    ink = mix(mythInk(0x552f25u),mythInk(0xffd8bbu),light);
+                    ink = mix(ink,mythInk(0xc14a29u),blue);
+                    ink = mix(ink,mix(mythInk(0xa99787u),mythInk(0xfff9f1u),light),leaf);
+                    ink = mix(ink,mythInk(0x56312cu),red);
+                    depth = .31*chalk-.17*blue-.095*red;
+                } else if (profile == 240) {
+                    // Lemon breaks through violet only in sunlit foliage and bright reds.
+                    float pollen = max(leaf,red)*smoothstep(.27,.71,peak);
+                    ink = mix(mythInk(0x5024c4u),mythInk(0xdcabffu),light);
+                    ink = mix(ink,mix(mythInk(0x301368u),mythInk(0xb430ffu),light),blue);
+                    ink = mix(ink,mythInk(0xfff631u),pollen);
+                    depth = .13*pollen-.075*blue;
+                } else {
+                    // Saturated objects lose dye as they brighten. Neutrals carry the deepest blue.
+                    float wash = smoothstep(.16,.72,t+.28*vivid);
+                    ink = mix(mythInk(0x061df3u),mythInk(0x4cdcffu),wash);
+                    ink = mix(ink,mythInk(0xe9f6ffu),vivid*wash);
+                    depth = .19*vivid-.105*(1.-wash);
+                }
+                float amount = envelope*(1.-.84*skin);
+                density = y + mid*depth*amount;
+                d = mix(d,ink-dot(ink,L),amount*(profile == 239 ? .95 : .86));
+            } else {
+                // The three negatives separate skin, foliage and the paper shoulder.
+                // The cinema prints distinguish coloured sources from diffuse light
+                // by peak, saturation and warmth, independently of frame position.
+                float lamp = smoothstep(.47,.94,peak)*smoothstep(.07,.36,rangeRGB);
+                vec3 bias;
+                float gain;
+                float lift;
+                if (profile == 242) {
+                    bias = mix(vec3(.03,.006,-.026),vec3(.069,.025,-.051),light);
+                    bias += leaf*vec3(.09,.012,-.03) + skin*vec3(.048,.012,-.011);
+                    gain = .78-.19*leaf;
+                    lift = .035+.054*skin+.04*leaf;
+                } else if (profile == 243) {
+                    bias = mix(vec3(-.025,.01,.017),vec3(-.036,.015,.074),light);
+                    bias += leaf*vec3(-.09,.004,.065)+skin*vec3(.077,.012,.039);
+                    gain = 1.08-.24*skin;
+                    lift = .067*skin-.085*leaf+.043*(2.*y-1.);
+                } else if (profile == 244) {
+                    bias = mix(vec3(.069,.025,.005),vec3(.079,.037,-.064),light);
+                    bias += leaf*vec3(.12,-.015,-.046)+skin*vec3(.024,.024,-.033);
+                    gain = .89-.35*leaf+.18*skin;
+                    lift = -.049-.036*skin-.045*leaf+.046*light;
+                } else if (profile == 245) {
+                    float signLight = max(red,lamp*warm)*(1.-.86*skin);
+                    bias = mix(vec3(.066,-.022,.014),vec3(-.021,.003,.018),light)
+                         +signLight*vec3(.48,-.106,-.064);
+                    gain = .32+.36*skin+.31*signLight;
+                    lift = .078*(2.*y-1.)-.038*signLight;
+                } else if (profile == 246) {
+                    float tube = smoothstep(.47,.87,t)*(1.-.68*warm);
+                    bias = mix(vec3(.012,.072,-.04),vec3(-.016,.012,.046),tube);
+                    bias += lamp*vec3(.013,.054,-.07);
+                    gain = .55+.22*skin-.21*lamp;
+                    lift = .065-.052*light+.05*tube;
+                } else {
+                    float window = warm*lamp*(1.-skin);
+                    bias = mix(vec3(.031,-.031,.057),vec3(.074,.011,.102),light);
+                    bias += window*vec3(.12,.19,-.28)+leaf*vec3(-.025,-.045,.015);
+                    gain = .72+.24*blue-.32*leaf;
+                    lift = -.078+.12*window+.046*light;
+                }
+                density = y+mid*lift;
+                d = d*gain + (bias-dot(bias,L))*envelope;
+            }
+            return fitChroma(density+d,density);
+        }
+
         // Gardens of Light. Separate reflected colour from illumination so that
         // pale skies, saturated objects and neutral surfaces expose different inks.
         vec3 lanternDyes(vec3 c, int profile) {
@@ -4591,7 +4694,9 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
-            if (uSpectralProfile >= 232 && uSpectralProfile <= 237) {
+            if (uSpectralProfile >= 238 && uSpectralProfile <= 247) {
+                graded = prismPrint(clamp(graded,0.,1.),uSpectralProfile);
+            } else if (uSpectralProfile >= 232 && uSpectralProfile <= 237) {
                 graded = lanternDyes(clamp(graded,0.,1.),uSpectralProfile);
             } else if (uSpectralProfile >= 226 && uSpectralProfile <= 231) {
                 graded = mirageDyes(clamp(graded,0.,1.),uSpectralProfile);
