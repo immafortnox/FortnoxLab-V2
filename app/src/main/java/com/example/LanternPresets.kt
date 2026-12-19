@@ -30,7 +30,7 @@ internal fun buildLanternPresets() = listOf(
         )
     ),
     FilmPreset(
-        id = "lantern_salt", name = "Лимонный снег", subtitle = "Сады света",
+        id = "lantern_salt", name = "Лунный цитрин", previousName = "Лимонный снег", subtitle = "Сады света",
         filterSubtitle = "Сиреневое серебро, лимонные света и ледяная мята",
         stockCode = "LS235", accentHex = 0xFFE6EF89, category = PresetCategory.EXPERIMENTAL,
         params = FortnoxParams(

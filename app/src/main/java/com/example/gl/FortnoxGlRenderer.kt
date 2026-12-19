@@ -947,7 +947,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var sourceTextureId: Int = 0
     private var identityLutTextureId: Int = 0
     private var customLutTextureId: Int = 0
-    private var uploadedCustomLutId: String? = null
     private var activeCustomLut: Lut3dData? = null
     private var uploadedBitmapGenerationId: Int = -1
     private var uploadedBitmap: Bitmap? = null
@@ -1039,7 +1038,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     private var lastCompositeLutUniformId: String? = null
 
     private val homography = FloatArray(9)
-    private data class PreviewFrame(
+    internal class PreviewFrame(
         val bitmap: Bitmap?,
         val generation: Int,
         val params: FortnoxParams,
@@ -1047,14 +1046,17 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     )
 
     @Volatile private var preview: PreviewFrame? = null
-    @Volatile var onFrameRenderedListener: ((Boolean) -> Unit)? = null
+    internal fun latestPreview() = preview
+
+    // Identity, not value equality: A -> B -> A is still a new request.
+    internal fun isCurrent(frame: PreviewFrame?) = preview === frame
 
     // Single UI producer, GL consumer. Never publish a new photo with the previous look.
     internal fun submitPreview(bitmap: Bitmap?, params: FortnoxParams, lut: Lut3dData?): Boolean {
         val generation = bitmap?.generationId ?: -1
         val old = preview
         if (old != null && old.bitmap === bitmap && old.generation == generation &&
-            old.lut?.id == lut?.id && old.params == params
+            old.lut === lut && old.params == params
         ) return false
         preview = PreviewFrame(bitmap, generation, params, lut)
         return true
@@ -1094,23 +1096,25 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        val frame = preview
+        drawPreview(latestPreview())
+    }
+
+    internal fun drawPreview(frame: PreviewFrame?): Boolean {
         val source = frame?.bitmap
         val paramsSnapshot = frame?.params
         if (source == null || paramsSnapshot == null || source.isRecycled) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             clearOutputBuffer(0)
-            return
+            return source == null
         }
         val changed = sourceTextureId == 0 || uploadedBitmap !== source ||
             uploadedBitmapGenerationId != frame.generation
         if ((changed && !uploadSourceTexture(source)) ||
-            (frame.lut?.id != uploadedCustomLutId && !uploadCustomLutTexture(frame.lut))
+            (frame.lut !== activeCustomLut && !uploadCustomLutTexture(frame.lut))
         ) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             clearOutputBuffer(0)
-            onFrameRenderedListener?.invoke(false)
-            return
+            return false
         }
 
         val showGalleryFrame = paramsSnapshot.hasGalleryFrame && !paramsSnapshot.isGeometryEditActive
@@ -1212,7 +1216,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 clearOutput = true
             )
         }
-        onFrameRenderedListener?.invoke(rendered)
+        return rendered
     }
 
     private var floatGlow = false
@@ -1268,6 +1272,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             val source = if (legacy) FortnoxShaders.COMPOSITE_GRAIN_FRAG else FortnoxShaders.STANDARD_FRAG
             val program = createProgram(FortnoxShaders.VERTEX_SHADER, source)
             if (program == 0) {
+                // The full shader also implements every standard profile.
+                if (!legacy) return ensureCompositeProgram(legacy = true)
                 progComposite = 0
                 uComposite = null
                 return
@@ -1348,6 +1354,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     internal fun uploadCustomLutTexture(lut: Lut3dData?): Boolean {
+        lastCompositeUniformKey = null
         lastCompositeLutUniformId = null
         if (lut == null) {
             if (customLutTextureId != 0) {
@@ -1355,15 +1362,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 customLutTextureId = 0
             }
             activeCustomLut = null
-            uploadedCustomLutId = null
             return true
         }
-        if (lut.id == uploadedCustomLutId && customLutTextureId != 0) {
-            activeCustomLut = lut
+        if (lut === activeCustomLut && customLutTextureId != 0) {
             return true
         }
         drainGlErrors()
-        uploadedCustomLutId = null
         activeCustomLut = null
         if (customLutTextureId == 0) {
             val texs = IntArray(1)
@@ -1417,7 +1421,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
         activeCustomLut = lut
-        uploadedCustomLutId = lut.id
         return true
     }
 
@@ -2015,13 +2018,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         if (progComposite == 0 || compU == null) {
             if (checkGlErrors) return false
             Log.w(TAG, "Composite shader unavailable; rolling back to clean passthrough frame")
-            return drawPassthrough(
+            drawPassthrough(
                 outputFboId, outputWidth, outputHeight,
                 quadScaleX, quadScaleY, quadTransX, quadTransY,
                 flipFinalY, homography, params,
                 inputTextureId = effectiveSourceTexId,
                 clearOutput = clearOutput
             )
+            return false
         }
 
         GLES30.glBindVertexArray(vaoId)
@@ -3085,7 +3089,6 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             GLES30.glDeleteTextures(1, intArrayOf(customLutTextureId), 0)
             customLutTextureId = 0
         }
-        uploadedCustomLutId = null
         activeCustomLut = null
         uploadedBitmapGenerationId = -1
         uploadedBitmap = null

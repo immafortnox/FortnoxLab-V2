@@ -49,13 +49,11 @@ class FortnoxGlTextureView(
     private var sizeChanged: Boolean = false
     private var isShutDown: Boolean = false
 
-    private var frameResult: Boolean? = null
     private var lastReportedGlHealthy: Boolean? = null
 
     init {
         isOpaque = false
         surfaceTextureListener = this
-        renderer.onFrameRenderedListener = { frameResult = it }
     }
 
     private fun reportHealth(ok: Boolean) {
@@ -70,18 +68,28 @@ class FortnoxGlTextureView(
      * Prevents Compose UI-only recompositions (tab switches, animations, dialogs) from stalling the GPU.
      */
     fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams, customLut: Lut3dData? = null): Boolean {
-        if (isShutDown || bitmap?.isRecycled == true) return false
-        if (!renderer.submitPreview(bitmap, params, customLut)) return false
-        requestRender()
-        return true
+        synchronized(lock) {
+            if (isShutDown || bitmap?.isRecycled == true) return false
+            if (!renderer.submitPreview(bitmap, params, customLut)) return false
+            scheduleLocked()
+            return true
+        }
     }
 
-    fun requestRender() {
-        synchronized(lock) {
-            if (isShutDown) return
-            renderRequested = true
-            lock.notifyAll()
+    private fun startIfNeeded() {
+        if (!isShutDown && !paused && surfaceAvailable && renderThread == null) {
+            renderThread = RenderThread().also { it.start() }
         }
+    }
+
+    private fun scheduleLocked() {
+        renderRequested = true
+        startIfNeeded()
+        lock.notifyAll()
+    }
+
+    private fun requestRender() = synchronized(lock) {
+        if (!isShutDown) scheduleLocked()
     }
 
     fun setPreviewSize(width: Int, height: Int) {
@@ -90,7 +98,7 @@ class FortnoxGlTextureView(
             previewWidth = width
             previewHeight = height
             sizeChanged = true
-            lock.notifyAll()
+            scheduleLocked()
         }
     }
 
@@ -98,8 +106,7 @@ class FortnoxGlTextureView(
         synchronized(lock) {
             if (isShutDown) return
             paused = false
-            renderRequested = true
-            lock.notifyAll()
+            scheduleLocked()
         }
     }
 
@@ -110,6 +117,8 @@ class FortnoxGlTextureView(
         }
     }
 
+    // A temporary detach only retires the EGL window. AndroidView.onRelease
+    // owns permanent shutdown, including when the window has already detached.
     fun shutdown() {
         synchronized(lock) {
             isShutDown = true
@@ -117,11 +126,6 @@ class FortnoxGlTextureView(
             pendingSurfaceTexture = null
             lock.notifyAll()
         }
-    }
-
-    override fun onDetachedFromWindow() {
-        shutdown()
-        super.onDetachedFromWindow()
     }
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
@@ -132,23 +136,17 @@ class FortnoxGlTextureView(
             surfaceHeight = max(1, height)
             surfaceAvailable = true
             sizeChanged = true
-            renderRequested = true
-            if (renderThread == null) {
-                renderThread = RenderThread().also { it.start() }
-            }
-            lock.notifyAll()
+            scheduleLocked()
         }
     }
 
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
         synchronized(lock) {
-            if (isShutDown) return
-            pendingSurfaceTexture = surface
+            if (isShutDown || pendingSurfaceTexture !== surface) return
             surfaceWidth = max(1, width)
             surfaceHeight = max(1, height)
             sizeChanged = true
-            renderRequested = true
-            lock.notifyAll()
+            scheduleLocked()
         }
     }
 
@@ -180,6 +178,7 @@ class FortnoxGlTextureView(
 
         override fun run() {
             var retrying = false
+            var failedFrame: FortnoxGlRenderer.PreviewFrame? = null
             try {
                 ShaderBinaryCache.init(context)
                 while (true) {
@@ -259,9 +258,29 @@ class FortnoxGlTextureView(
                         )
                     }
 
-                    frameResult = null
-                    renderer.onDrawFrame(null)
+                    // Coalesce selections made during EGL setup. Never hold the UI
+                    // lock while drawing or waiting for the display at swap.
+                    val frame = synchronized(lock) {
+                        if (!paused && pendingSurfaceTexture === surfaceTex) {
+                            renderRequested = false
+                            renderer.latestPreview()
+                        } else null
+                    } ?: continue
+                    val rendered = renderer.drawPreview(frame)
+                    val present = synchronized(lock) {
+                        !isShutDown && !paused && pendingSurfaceTexture === surfaceTex &&
+                            renderer.isCurrent(frame)
+                    }
+                    if (!present) continue
 
+                    if (!rendered && failedFrame !== frame) {
+                        // Rebuild a lost context once. Never loop on an unsupported driver.
+                        failedFrame = frame
+                        teardownAllEgl()
+                        requestRender()
+                        continue
+                    }
+                    failedFrame = null
                     if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
                         val swapErr = EGL14.eglGetError()
                         Log.w(TAG, "eglSwapBuffers failed: $swapErr")
@@ -275,7 +294,7 @@ class FortnoxGlTextureView(
                         if (!retrying) requestRender()
                         retrying = true
                     } else {
-                        frameResult?.let(::reportHealth)
+                        if (renderer.isCurrent(frame)) reportHealth(rendered)
                         retrying = false
                     }
                 }
@@ -288,6 +307,8 @@ class FortnoxGlTextureView(
                 } finally {
                     val remaining = synchronized(lock) {
                         renderThread = null
+                        // A request may have arrived while a failed worker was exiting.
+                        if (renderRequested) startIfNeeded()
                         retiredSurfaces.toList().also { retiredSurfaces.clear() }
                     }
                     remaining.forEach { it.release() }

@@ -185,7 +185,9 @@ object ShaderBinaryCache {
     private fun drainErrors(): Int {
         var first = GLES30.GL_NO_ERROR
         var err = GLES30.glGetError()
-        while (err != GLES30.GL_NO_ERROR) {
+        // A lost context can keep reporting an error until EGL recreates it.
+        var remaining = 16
+        while (err != GLES30.GL_NO_ERROR && remaining-- > 0) {
             if (first == GLES30.GL_NO_ERROR) first = err
             err = GLES30.glGetError()
         }

@@ -16,7 +16,7 @@ internal fun buildLookingGlassPresets() = listOf(
             bloomRadius = 4.3f, bloomIntensity = 0.16f, bloomDetails = 0.86f,
             bloomSaveLights = 0.92f, grainAmount = 0.21f, grainSize = 0.36f, grainRoughness = 0.61f
         )),
-    lookingGlass("gilt", "Золотое дно", "Золотое небо над ультрамарином", 0xFFFFBC19,
+    lookingGlass("gilt", "Золотой зенит", "Золотое небо над ультрамарином", 0xFFFFBC19,
         FortnoxParams(
             spectralProfile = 190, shadows = 0.09f, contrast = 0.04f, filmRollOff = 0.24f,
             bloomGlowMode = BloomGlowMode.GILT_EDGE, bloomIntensity = 0.19f, bloomThreshold = 0.72f,
@@ -63,5 +63,6 @@ private fun lookingGlass(id: String, name: String, grade: String, accent: Long, 
     FilmPreset(
         id = "glass_$id", name = name, subtitle = "Зазеркалье", filterSubtitle = grade,
         stockCode = "LG${params.spectralProfile}", category = PresetCategory.EXPERIMENTAL,
-        accentHex = accent, params = params
+        accentHex = accent, params = params,
+        previousName = if (id == "gilt") "Золотое дно" else null
     )

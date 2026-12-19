@@ -2,7 +2,7 @@ package com.example
 
 // The palette lives in the spectral profile. Texture and light scatter are optional.
 internal fun buildDistrictPresets(): List<FilmPreset> = listOf(
-    district("pool", "Аквапарк", "Лавандовая дымка и изумрудная эмаль", "DS02", 0xFFAD9DD9,
+    district("pool", "Лавандовая эмаль", "Лавандовая дымка и изумрудная эмаль", "DS02", 0xFFAD9DD9,
         FortnoxParams(
             spectralProfile = 174, shadows = 0.07f, highlights = -0.10f, fade = 0.025f,
             grainAmount = 0.32f, grainSize = 0.25f, grainRoughness = 0.57f, grainHighlights = 0.42f,
@@ -30,5 +30,6 @@ internal fun buildDistrictPresets(): List<FilmPreset> = listOf(
 private fun district(id: String, name: String, grade: String, code: String, accent: Long, params: FortnoxParams) =
     FilmPreset(
         id = "district_$id", name = name, subtitle = "Кварталы", filterSubtitle = grade,
-        stockCode = code, category = PresetCategory.EXPERIMENTAL, accentHex = accent, params = params
+        stockCode = code, category = PresetCategory.EXPERIMENTAL, accentHex = accent, params = params,
+        previousName = if (id == "pool") "Аквапарк" else null
     )

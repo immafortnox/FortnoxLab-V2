@@ -349,6 +349,63 @@ class EditorStabilityTest {
         }
     }
 
+    @Test fun previewLatestSelectionWinsAcrossTabsOriginalAndRepeatedTaps() {
+        val vm = FortnoxViewModel()
+        val renderer = FortnoxGlRenderer()
+        val view = com.example.gl.FortnoxGlTextureView(ApplicationProvider.getApplicationContext(), renderer)
+        fun sync() {
+            val state = vm.uiState.value
+            view.syncRenderState(null, state.params.forRendering(), state.customLut)
+        }
+        fun select(id: String): FortnoxGlRenderer.PreviewFrame {
+            val preset = vm.presets.single { it.id == id }
+            vm.selectPresetCategory(preset.category)
+            vm.applyFilterOrPreset(preset)
+            sync()
+            val frame = requireNotNull(renderer.latestPreview())
+            assertEquals(preset.params.spectralProfile, frame.params.spectralProfile)
+            return frame
+        }
+        try {
+            for (mode in FilterApplyMode.entries) {
+                vm.setFilterApplyMode(mode)
+                val first = select("glass_gilt")
+                view.onPause()
+                val pending = List(60) { i ->
+                    select(listOf("amber_prism_editorial", "prism_walnut", "prism_corridor")[i % 3])
+                }
+                view.onResume()
+                val latest = select("glass_gilt")
+                assertFalse(renderer.isCurrent(first))
+                assertTrue(pending.none(renderer::isCurrent))
+                LabControlTab.entries.forEach { vm.selectTab(it); sync() }
+                vm.selectTab(LabControlTab.FILTERS)
+                sync()
+                assertTrue(renderer.isCurrent(latest))
+                val repeated = select("glass_gilt")
+                assertEquals(.7f, repeated.params.filterIntensity, .001f)
+                assertFalse(renderer.isCurrent(latest))
+                val raw = select("bypass_raw")
+                assertTrue(raw.params.isCleanOriginalRender)
+                assertFalse(renderer.isCurrent(repeated))
+                assertTrue(renderer.isCurrent(raw))
+            }
+        } finally {
+            view.shutdown()
+        }
+    }
+
+    @Test fun formerNamesResolveToTheirOriginalIds() {
+        val vm = FortnoxViewModel()
+        for (id in listOf("glass_gilt", "lantern_salt", "district_pool", "prism_fern",
+            "prism_walnut", "prism_corridor", "prism_platform")) {
+            val preset = vm.presets.single { it.id == id }
+            vm.updatePresetSearchQuery(requireNotNull(preset.previousName))
+            assertTrue(preset in vm.visiblePresetsFor())
+            assertEquals(1, vm.presets.count { it.name == preset.name })
+        }
+    }
+
     @Test fun previewAcceptsClearingAndRevertingTheLastFrameWithoutReplayingOldLuts() {
         val renderer = FortnoxGlRenderer()
         val params = FortnoxParams()
@@ -356,6 +413,9 @@ class EditorStabilityTest {
         val lut = Lut3dEngine.parseCubeLut(("LUT_3D_SIZE 2\n" + "0 1 0\n".repeat(8)).byteInputStream()).getOrThrow()
         assertTrue(renderer.submitPreview(plate, params, null))
         assertTrue(renderer.submitPreview(plate, params, lut))
+        val first = renderer.latestPreview()
+        assertTrue(renderer.submitPreview(plate, params, lut.copy(domainMaxR = .8f)))
+        assertFalse(renderer.isCurrent(first))
         assertTrue(renderer.submitPreview(plate, params, null))
         assertFalse(renderer.submitPreview(plate, params, null))
         assertTrue(renderer.submitPreview(null, params, null))
