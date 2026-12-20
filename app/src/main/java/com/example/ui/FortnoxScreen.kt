@@ -1418,7 +1418,7 @@ private fun OpenGlViewportCanvas(
             }
     ) {
         val fallbackBmp = uiState.bitmap
-        if (fallbackBmp != null && !fallbackBmp.isRecycled && !hasRenderedGlFrame && !glInitFailed) {
+        if (fallbackBmp != null && !fallbackBmp.isRecycled && !hasRenderedGlFrame && !glInitFailed && renderingParams.isIdentity) {
             Image(
                 bitmap = fallbackBmp.asImageBitmap(),
                 contentDescription = null,
@@ -1465,29 +1465,46 @@ private fun OpenGlViewportCanvas(
         // A failed window can still contain the previous filter. Cover it and try
         // the offscreen pipeline once. Keep the window attached for recovery.
         if (glInitFailed && plate != null && !plate.isRecycled) {
+            val original = renderingParams.isSplitEnabled && renderingParams.splitPosition >= 0.995f
             val grade = renderingParams.normalizedForDirtyCheck()
             val lut = uiState.customLut
             val worker = remember { kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1) }
             var recovered by remember(plate, grade, lut) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            LaunchedEffect(plate, grade, lut) {
+            var failed by remember(plate, grade, lut) { mutableStateOf(false) }
+            var attempt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(plate, grade, lut, attempt) {
+                failed = false
                 recovered = kotlinx.coroutines.withContext(worker) {
                     FortnoxGlRenderer.renderFullResolutionExport(plate, grade, lut, maxDimension = 1280)
                 }
+                failed = recovered == null
             }
-            val original = renderingParams.isSplitEnabled && renderingParams.splitPosition >= 0.995f
-            val image = if (original || renderingParams.isGeometryEditActive) plate else recovered ?: plate
-            Box(Modifier.fillMaxSize().background(EditorField).graphicsLayer { clip = true }) {
-                Image(
-                    bitmap = image.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = renderingParams.zoom
-                        scaleY = renderingParams.zoom
-                        translationX = renderingParams.panX * size.width / 2f
-                        translationY = -renderingParams.panY * size.height / 2f
+            val image = if (original) plate else recovered
+            Box(Modifier.fillMaxSize().background(EditorField).graphicsLayer { clip = true },
+                contentAlignment = Alignment.Center) {
+                if (image == null) {
+                    if (failed) {
+                        Text("Ошибка предпросмотра · Повторить", color = TextSecondary,
+                            modifier = Modifier.clickable {
+                                glViewRef[0]?.retryPreview()
+                                attempt++
+                            }.padding(16.dp))
+                    } else {
+                        CircularProgressIndicator(Modifier.size(24.dp), color = TextSecondary)
                     }
-                )
+                } else {
+                    Image(
+                        bitmap = image.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = renderingParams.zoom
+                            scaleY = renderingParams.zoom
+                            translationX = renderingParams.panX * size.width / 2f
+                            translationY = -renderingParams.panY * size.height / 2f
+                        }
+                    )
+                }
             }
         }
 
@@ -1599,7 +1616,7 @@ private fun ViewportFloatingHud(
                 } else {
                     uiState.activeFilterId
                 }
-                allLooks.find { it.id == idToFind }
+                allLooks.find { it.id == idToFind } ?: com.example.DraftLooks.resolve(idToFind)
             }
             val passLabel = when {
                 uiState.params.isSplitEnabled -> "Оригинал"
@@ -2944,6 +2961,7 @@ private fun ColorControlSection(
                 hostView = hostView,
                 onSelectBand = viewModel::selectHslBand,
                 onResetHslBand = viewModel::resetHslBand,
+                onTone = viewModel::updateToneRotation,
                 onUpdateHue = viewModel::updateHslBandHue,
                 onUpdateSat = viewModel::updateHslBandSat,
                 onUpdateLum = viewModel::updateHslBandLum
@@ -2997,6 +3015,7 @@ private fun HslMatrixStudioEditor(
     hostView: View,
     onSelectBand: (HslColorBand) -> Unit,
     onResetHslBand: (HslColorBand) -> Unit,
+    onTone: (HslColorBand, Boolean, Float) -> Unit,
     onUpdateHue: (HslColorBand, Float) -> Unit,
     onUpdateSat: (HslColorBand, Float) -> Unit,
     onUpdateLum: (HslColorBand, Float) -> Unit
@@ -3085,6 +3104,21 @@ private fun HslMatrixStudioEditor(
                 hostView = hostView,
                 onValueChange = { onUpdateHue(selectedBand, it) }
             )
+
+            val angles = params.toneRotations[selectedBand]
+            repeat(2) { index ->
+                val light = index == 1
+                val angle = (if (light) angles?.highlights else angles?.shadows) ?: 0f
+                StudioParameterSlider(
+                    label = if (light) "Оттенок светов" else "Оттенок теней",
+                    value = angle, defaultValue = 0f, valueRange = -180f..180f,
+                    formattedValue = "${angle.roundToInt()}°",
+                    accentColor = StudioAccent,
+                    testTag = if (light) "slider_hsl_lights" else "slider_hsl_shadows",
+                    hostView = hostView,
+                    onValueChange = { onTone(selectedBand, light, it) }
+                )
+            }
 
             StudioParameterSlider(
                 label = "Насыщенность",

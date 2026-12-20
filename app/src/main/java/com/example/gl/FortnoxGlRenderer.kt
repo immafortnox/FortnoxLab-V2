@@ -845,6 +845,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uSpotlightIntensity = GLES30.glGetUniformLocation(prog, "uSpotlightIntensity")
         val uSpotlightRadius = GLES30.glGetUniformLocation(prog, "uSpotlightRadius")
         val uSpotlightCenter = GLES30.glGetUniformLocation(prog, "uSpotlightCenter")
+        val toneLocation = GLES30.glGetUniformLocation(prog, "uToneAngles[0]")
+        val toneAngles = FloatArray(12)
         val uHasHslAdjustments = GLES30.glGetUniformLocation(prog, "uHasHslAdjustments")
         val uHslRed = GLES30.glGetUniformLocation(prog, "uHslRed")
         val uHslOrange = GLES30.glGetUniformLocation(prog, "uHslOrange")
@@ -2924,7 +2926,20 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(compU.uSpotlightRadius, params.spotlightRadius)
         GLES30.glUniform2f(compU.uSpotlightCenter, params.spotlightX, params.spotlightY)
 
-        GLES30.glUniform1i(compU.uHasHslAdjustments, if (params.hasHslAdjustments) 1 else 0)
+        val splitHue = params.toneRotations.isNotEmpty()
+        GLES30.glUniform1i(compU.uHasHslAdjustments, when {
+            splitHue -> 2
+            params.hasHslAdjustments -> 1
+            else -> 0
+        })
+        if (splitHue) {
+            compU.toneAngles.fill(0f)
+            for ((band, rotation) in params.toneRotations) {
+                compU.toneAngles[2 * band.ordinal] = rotation.shadows / 360f
+                compU.toneAngles[2 * band.ordinal + 1] = rotation.highlights / 360f
+            }
+            GLES30.glUniform2fv(compU.toneLocation, 6, compU.toneAngles, 0)
+        }
         GLES30.glUniform3f(compU.uHslRed, params.hslRedHue, params.hslRedSat, params.hslRedLum)
         GLES30.glUniform3f(compU.uHslOrange, params.hslOrangeHue, params.hslOrangeSat, params.hslOrangeLum)
         GLES30.glUniform3f(compU.uHslYellow, params.hslYellowHue, params.hslYellowSat, params.hslYellowLum)

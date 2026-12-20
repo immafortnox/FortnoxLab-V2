@@ -580,6 +580,7 @@ object FortnoxShaders {
 
         // 6-Vector Selective Color Calibration (HSL Matrix)
         uniform int uHasHslAdjustments;
+        uniform vec2 uToneAngles[6];
         uniform vec3 uHslRed;
         uniform vec3 uHslOrange;
         uniform vec3 uHslYellow;
@@ -6794,7 +6795,7 @@ object FortnoxShaders {
 
     private const val COMPOSITE_GRAIN_FRAG_PART_3A = """
             // 2.8 6-Vector Selective Color Calibration (HSL Matrix with Highlight/Shadow Gamut Guard)
-            if (uHasHslAdjustments == 1) {
+            if (uHasHslAdjustments != 0) {
                 vec3 hsl = rgbToHsl(graded);
                 float h = hsl.x;
                 float s = hsl.y;
@@ -6820,7 +6821,37 @@ object FortnoxShaders {
                 // Unselected colours must keep their original saturation, including pure primaries.
                 hsl.y = clamp(s * (1.0 + dSat), 0.0, max(s, 0.96));
                 hsl.z = clamp(l + dLum * (1.0 - abs(l - 0.5) * 0.85), 0.0, 1.0);
-                graded = hslToRgb(hsl);
+                if (uHasHslAdjustments == 2) {
+                    // Key both axes from the untouched source, including during LUT baking.
+                    vec3 src = rgbToHsl(rawOriginalColor);
+                    float chroma = src.y * (1.0 - abs(2.0 * src.z - 1.0));
+                    float warm = abs(fract(src.x - .065 + .5) - .5);
+                    float skin = (1.0 - smoothstep(.052, .089, warm)) *
+                                 (1.0 - smoothstep(.64, .88, src.y));
+                    float gate = smoothstep(.045, .15, chroma) * (1.0 - max(skin, labSkin(rawOriginalColor)));
+                    vec2 angles = uToneAngles[0] * hueBellWeight(src.x, .000, .105)
+                                + uToneAngles[1] * hueBellWeight(src.x, .078, .090)
+                                + uToneAngles[2] * hueBellWeight(src.x, .160, .115)
+                                + uToneAngles[3] * hueBellWeight(src.x, .345, .175)
+                                + uToneAngles[4] * hueBellWeight(src.x, .515, .125)
+                                + uToneAngles[5] * hueBellWeight(src.x, .680, .175);
+                    float light = smoothstep(.17, .76, mix(src.z, labY(rawOriginalColor), .45));
+                    float shift = mix(angles.x, angles.y, light) * gate;
+                    if (abs(shift) > .00001) {
+                        // Preserve detail: fit rotated chroma around the previous luma
+                        // rather than clipping bright channels after a large rotation.
+                        float y = labY(hslToRgb(hsl));
+                        vec3 rotated = hslToRgb(vec3(fract(hsl.x + shift), hsl.yz));
+                        vec3 delta = rotated - labY(rotated);
+                        float top = max(max(delta.r, delta.g), max(delta.b, .00001));
+                        float bottom = max(max(-delta.r, -delta.g), max(-delta.b, .00001));
+                        graded = y + delta * min(1.0, min((1.0-y)/top, y/bottom));
+                    } else {
+                        graded = hslToRgb(hsl);
+                    }
+                } else {
+                    graded = hslToRgb(hsl);
+                }
             }
 
             // 2.9 5-Point Catmull-Rom Spline Tone & RGB Curves (with Tonal Headroom Blending)

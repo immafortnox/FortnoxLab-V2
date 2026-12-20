@@ -55,7 +55,7 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-    private val catalogSize = 198
+    private val catalogSize = 200
     @Test
     fun labToolsPaletteKeepsDetailsCollapsedAndSlotsIndependent() {
         val vm = FortnoxViewModel()

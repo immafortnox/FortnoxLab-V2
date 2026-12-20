@@ -22,6 +22,88 @@ import org.robolectric.annotation.Config
 class EditorStabilityTest {
     private fun photo() = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
 
+    @Test fun oldDraftWithoutToneRotationsKeepsItsOriginalSettings() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val vm = FortnoxViewModel()
+        vm.applyPreset(requireNotNull(DraftLooks.resolve("afterglow_dahlia")))
+        val expected = vm.history()
+        DraftStore.write(app, "before_ranges", expected)
+        val file = File(app.noBackupFilesDir, "edits/before_ranges.gz")
+        val oldJson = java.util.zip.GZIPInputStream(file.inputStream()).bufferedReader().use {
+            it.readText().replace("\"toneRotations\":{},", "")
+        }
+        assertFalse(oldJson.contains("toneRotations"))
+        java.util.zip.GZIPOutputStream(file.outputStream()).bufferedWriter().use { it.write(oldJson) }
+        vm.restore(requireNotNull(DraftStore.read(app, "before_ranges")))
+        assertEquals(expected.current.params, vm.uiState.value.params)
+        assertEquals("afterglow_dahlia", vm.uiState.value.activePresetId)
+        assertTrue(vm.uiState.value.params.toneRotations.isEmpty())
+    }
+
+    @Test fun tonalRangesAreEditableInBothModesAndResetIndependently() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val vm = FortnoxViewModel()
+        for (look in tonalLooks()) {
+            vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+            vm.applyFilterOrPreset(look)
+            val color = vm.uiState.value.params
+            assertEquals(look.params.toneRotations, color.toneRotations)
+            assertTrue(color.requiresCompositePipeline())
+            assertEquals(0f, color.bloomIntensity + color.halationIntensity, .001f)
+            vm.updateToneRotation(HslColorBand.GREEN, false, -71f)
+            vm.updateToneRotation(HslColorBand.GREEN, true, 115f)
+            vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
+            val edited = vm.uiState.value.params
+            assertEquals(ToneRotation(-71f, 115f), edited.toneRotations[HslColorBand.GREEN])
+            assertTrue(edited.bloomIntensity + edited.halationIntensity > 0f)
+            DraftStore.write(app, "ranges", vm.history())
+            assertEquals(edited, requireNotNull(DraftStore.read(app, "ranges")).current.params)
+            vm.resetHslBand(HslColorBand.GREEN)
+            assertFalse(vm.uiState.value.params.isHslBandActive(HslColorBand.GREEN))
+            assertTrue(vm.uiState.value.params.isHslBandActive(HslColorBand.BLUE))
+            vm.resetHslMatrix()
+            assertFalse(vm.uiState.value.params.hasHslAdjustments)
+            vm.applyFilterOrPreset(vm.presets.first())
+            assertTrue(vm.uiState.value.params.isCleanOriginalRender)
+        }
+    }
+
+    @Test fun deletedLookDraftKeepsImageModesStrengthAndManualEdits() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        for (id in listOf("amber_prism_editorial", "nordic_pine_cabin", "prism_tide")) {
+            val original = requireNotNull(DraftLooks.resolve(id))
+            val vm = FortnoxViewModel()
+            assertFalse(vm.presets.any { it.id == id })
+            vm.applyPreset(original)
+            vm.updateFilterIntensity(.6f)
+            vm.updateExposure(.23f)
+            vm.updateDevGamma(-.27f)
+            vm.updateColorHeadYellowBlue(.43f)
+            vm.updateGrainAmount(.37f)
+            val project = vm.history()
+            DraftStore.write(app, "removed", project)
+            val restored = FortnoxViewModel()
+            restored.restore(requireNotNull(DraftStore.read(app, "removed")))
+            assertEquals(project.current.params, restored.uiState.value.params)
+            assertEquals(id, restored.uiState.value.activePresetId)
+            restored.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+            assertEquals(0f, restored.uiState.value.params.bloomIntensity, .001f)
+            DraftStore.write(app, "removed", restored.history())
+            restored.restore(requireNotNull(DraftStore.read(app, "removed")))
+            restored.updateFilterIntensity(.8f)
+            restored.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
+            restored.updateFilterIntensity(.4f)
+            val p = restored.uiState.value.params
+            assertEquals(.4f, p.filterIntensity, .001f)
+            assertEquals(original.params.bloomIntensity * .4f, p.bloomIntensity, .001f)
+            assertEquals(.23f, p.exposure, .001f)
+            assertEquals(-.27f, p.devGamma, .001f)
+            assertEquals(.43f, p.colorHeadYellowBlue, .001f)
+            assertEquals(.37f, p.grainAmount, .001f)
+            assertEquals(original.params.spectralProfile, p.spectralProfile)
+        }
+    }
+
     @Test fun selectableChemistrySkipsStageButDraftRetainsExactRecipe() {
         val vm = FortnoxViewModel()
         val app = ApplicationProvider.getApplicationContext<Context>()
@@ -140,7 +222,7 @@ class EditorStabilityTest {
         assertTrue(full.contains("uSpectralProfile == 83)"))
         assertTrue(common.contains("uSpectralProfile >= 84"))
         assertTrue(common.contains("perceptualVibrance"))
-        assertEquals(198, FortnoxPresetCatalog.presets.size)
+        assertEquals(200, FortnoxPresetCatalog.presets.size)
         assertFalse(FortnoxPresetCatalog.presets.any { it.id == "solaris_copper_teal" })
     }
 

@@ -1342,6 +1342,7 @@ data class FortnoxParams(
     val highlightTintB: Float = 0.0f,
 
     // 6-Vector Selective Color Calibration (HSL Matrix: [-1.0 .. +1.0])
+    val toneRotations: Map<HslColorBand, ToneRotation> = emptyMap(),
     val hslRedHue: Float = 0.0f,
     val hslRedSat: Float = 0.0f,
     val hslRedLum: Float = 0.0f,
@@ -1958,7 +1959,7 @@ data class FortnoxParams(
     val hasPureColorTabAdjustments: Boolean
         get() = ColorSubGroup.entries.any { isColorSubGroupActive(it) }
 
-    fun isHslBandActive(band: HslColorBand): Boolean = when (band) {
+    fun isHslBandActive(band: HslColorBand): Boolean = band in toneRotations || when (band) {
         HslColorBand.RED -> abs(hslRedHue) > 0.001f || abs(hslRedSat) > 0.001f || abs(hslRedLum) > 0.001f
         HslColorBand.ORANGE -> abs(hslOrangeHue) > 0.001f || abs(hslOrangeSat) > 0.001f || abs(hslOrangeLum) > 0.001f
         HslColorBand.YELLOW -> abs(hslYellowHue) > 0.001f || abs(hslYellowSat) > 0.001f || abs(hslYellowLum) > 0.001f
@@ -2245,10 +2246,10 @@ class FortnoxViewModel : ViewModel() {
     private val catalogById = presets.associateBy { it.id }
 
     private fun findLook(id: String, state: FortnoxUiState): FilmPreset? =
-        catalogById[id] ?: state.userRecipes.firstOrNull { it.id == id }
+        catalogById[id] ?: state.userRecipes.firstOrNull { it.id == id } ?: DraftLooks.resolve(id)
 
     private fun restoredPresetId(id: String, recipes: List<FilmPreset>): String =
-        if (id == "bypass_raw" || id in catalogById || recipes.any { it.id == id }) {
+        if (id == "bypass_raw" || id in catalogById || recipes.any { it.id == id } || DraftLooks.resolve(id) != null) {
             id
         } else {
             "bypass_raw"
@@ -2325,7 +2326,7 @@ class FortnoxViewModel : ViewModel() {
         project.label(i) { findLook(it, _uiState.value)?.name }
     }
 
-    private fun restore(project: EditProject) {
+    internal fun restore(project: EditProject) {
         val entry = project.current
         lastContinuousEditKey = null
         bannerDismissJob?.cancel()
@@ -3042,6 +3043,10 @@ class FortnoxViewModel : ViewModel() {
                     put("highlightTintR", p.highlightTintR.toDouble())
                     put("highlightTintG", p.highlightTintG.toDouble())
                     put("highlightTintB", p.highlightTintB.toDouble())
+                    p.toneRotations.forEach { (band, angles) ->
+                        put("shadowHue_$band", angles.shadows.toDouble())
+                        put("lightHue_$band", angles.highlights.toDouble())
+                    }
                     put("hslRedHue", p.hslRedHue.toDouble())
                     put("hslRedSat", p.hslRedSat.toDouble())
                     put("hslRedLum", p.hslRedLum.toDouble())
@@ -3343,6 +3348,13 @@ class FortnoxViewModel : ViewModel() {
                     highlightTintR = o.optDouble("highlightTintR", 0.0).toFloat(),
                     highlightTintG = o.optDouble("highlightTintG", 0.0).toFloat(),
                     highlightTintB = o.optDouble("highlightTintB", 0.0).toFloat(),
+                    toneRotations = HslColorBand.entries.mapNotNull { band ->
+                        val angles = ToneRotation(
+                            o.optDouble("shadowHue_$band", 0.0).toFloat().coerceIn(-180f, 180f),
+                            o.optDouble("lightHue_$band", 0.0).toFloat().coerceIn(-180f, 180f)
+                        )
+                        if (angles == ToneRotation()) null else band to angles
+                    }.toMap(),
                     hslRedHue = o.optDouble("hslRedHue", 0.0).toFloat(),
                     hslRedSat = o.optDouble("hslRedSat", 0.0).toFloat(),
                     hslRedLum = o.optDouble("hslRedLum", 0.0).toFloat(),
@@ -4009,6 +4021,16 @@ class FortnoxViewModel : ViewModel() {
     // 6-VECTOR SELECTIVE COLOR (HSL MATRIX) UPDATES
     // =========================================================================
 
+    fun updateToneRotation(band: HslColorBand, highlights: Boolean, degrees: Float) {
+        if (!degrees.isFinite()) return
+        updateOpticalParams("tone_${band.name}_$highlights") {
+            val old = toneRotations[band] ?: ToneRotation()
+            val angle = degrees.coerceIn(-180f, 180f)
+            val next = if (highlights) old.copy(highlights = angle) else old.copy(shadows = angle)
+            copy(toneRotations = if (next == ToneRotation()) toneRotations - band else toneRotations + (band to next))
+        }
+    }
+
     fun updateHslBandHue(band: HslColorBand, value: Float) {
         val v = value.coerceIn(-1.0f, 1.0f)
         updateOpticalParams("hsl_${band.name}_hue") {
@@ -4061,13 +4083,14 @@ class FortnoxViewModel : ViewModel() {
                 HslColorBand.GREEN -> copy(hslGreenHue = 0f, hslGreenSat = 0f, hslGreenLum = 0f)
                 HslColorBand.CYAN -> copy(hslCyanHue = 0f, hslCyanSat = 0f, hslCyanLum = 0f)
                 HslColorBand.BLUE -> copy(hslBlueHue = 0f, hslBlueSat = 0f, hslBlueLum = 0f)
-            }
+            }.copy(toneRotations = toneRotations - band)
         }
     }
 
     fun resetHslMatrix() {
         updateOpticalParams(continuousKey = null) {
             copy(
+                toneRotations = emptyMap(),
                 hslRedHue = 0.0f, hslRedSat = 0.0f, hslRedLum = 0.0f,
                 hslOrangeHue = 0.0f, hslOrangeSat = 0.0f, hslOrangeLum = 0.0f,
                 hslYellowHue = 0.0f, hslYellowSat = 0.0f, hslYellowLum = 0.0f,
@@ -4397,6 +4420,7 @@ class FortnoxViewModel : ViewModel() {
                     spectralCrossIntensity = p.spectralCrossIntensity,
                     spectralCrossHiHue = p.spectralCrossHiHue,
                     spectralCrossShHue = p.spectralCrossShHue,
+                    toneRotations = p.toneRotations,
                     hslRedHue = p.hslRedHue,
                     hslRedSat = p.hslRedSat,
                     hslRedLum = p.hslRedLum,
@@ -4478,16 +4502,16 @@ class FortnoxViewModel : ViewModel() {
                 overriddenParams = nextOverrides,
                 statusBannerMessage = null,
                 params = cur.copy(
-                    bypassFilmProfile = false,
-                    bypassDeveloper = false,
-                    bypassCompression = false,
-                    bypassExpand = false,
-                    bypassPrint = false,
-                    bypassColorHead = false,
-                    bypassGrain = false,
-                    bypassHalation = false,
-                    bypassBloom = false,
-                    bypassVignette = false,
+                    bypassFilmProfile = preserveManualOverrides && cur.bypassFilmProfile,
+                    bypassDeveloper = preserveManualOverrides && cur.bypassDeveloper,
+                    bypassCompression = preserveManualOverrides && cur.bypassCompression,
+                    bypassExpand = preserveManualOverrides && cur.bypassExpand,
+                    bypassPrint = preserveManualOverrides && cur.bypassPrint,
+                    bypassColorHead = preserveManualOverrides && cur.bypassColorHead,
+                    bypassGrain = preserveManualOverrides && cur.bypassGrain,
+                    bypassHalation = preserveManualOverrides && cur.bypassHalation,
+                    bypassBloom = preserveManualOverrides && cur.bypassBloom,
+                    bypassVignette = preserveManualOverrides && cur.bypassVignette,
                     disabledEffects = if (retainOverrides) cur.disabledEffects else emptySet(),
                     filterIntensity = nextIntensity,
                     halationThreshold = keepOrPreset("halationThreshold", cur.halationThreshold, p.halationThreshold),
@@ -4575,7 +4599,7 @@ class FortnoxViewModel : ViewModel() {
                     vhsLineJitter = keepOrPreset("vhsLineJitter", cur.vhsLineJitter, (p.vhsLineJitter * effectScale).coerceIn(0.0f, 1.00f)),
                     vhsTapeFloor = keepOrPreset("vhsTapeFloor", cur.vhsTapeFloor, (p.vhsTapeFloor * effectScale).coerceIn(0.0f, 1.00f)),
                     vhsFloorTint = keepOrPreset("vhsFloorTint", cur.vhsFloorTint, p.vhsFloorTint),
-                    spectralProfile = p.spectralProfile,
+                    spectralProfile = if (preserveManualOverrides) cur.spectralProfile else p.spectralProfile,
                     offsetPrintScreen = keepOrPreset("offsetPrintScreen", cur.offsetPrintScreen, (p.offsetPrintScreen * effectScale).coerceIn(0.0f, 1.00f)),
                     edgeGlowIntensity = keepOrPreset("edgeGlowIntensity", cur.edgeGlowIntensity, (p.edgeGlowIntensity * effectScale).coerceIn(0.0f, 1.00f)),
                     edgeGlowStyle = keepOrPreset("edgeGlowStyle", cur.edgeGlowStyle, p.edgeGlowStyle),
@@ -4662,7 +4686,7 @@ class FortnoxViewModel : ViewModel() {
                     ),
                     galleryFrame = if (preserveManualOverrides || !preset.isUserRecipe) cur.galleryFrame else p.galleryFrame,
                     pushProcess = keepOrPreset("pushProcess", cur.pushProcess, (p.pushProcess * effectScale).coerceIn(-1.0f, 2.0f)),
-                    filmRollOff = p.filmRollOff,
+                    filmRollOff = if (preserveManualOverrides) cur.filmRollOff else p.filmRollOff,
                     filmChemistry = keepOrPreset("filmChemistry", cur.filmChemistry, p.filmChemistry),
                     channelShiftIntensity = keepOrPreset("channelShiftIntensity", cur.channelShiftIntensity, (p.channelShiftIntensity * effectScale).coerceIn(0.0f, 1.25f)),
                     vignette = keepOrPreset("vignette", cur.vignette, (p.vignette * effectScale).coerceIn(-1.0f, 1.0f)),
@@ -4670,22 +4694,22 @@ class FortnoxViewModel : ViewModel() {
                     vignetteAspectRatio = keepOrPreset("vignetteAspectRatio", cur.vignetteAspectRatio, p.vignetteAspectRatio),
                     vignetteFeather = keepOrPreset("vignetteFeather", cur.vignetteFeather, p.vignetteFeather),
                     devContrastBoost = keepOrPreset("devContrastBoost", cur.devContrastBoost, p.devContrastBoost),
-                    devGamma = p.devGamma,
+                    devGamma = if (preserveManualOverrides) cur.devGamma else p.devGamma,
                     devColorSeparation = keepOrPreset("devColorSeparation", cur.devColorSeparation, p.devColorSeparation),
-                    compWhitePoint = p.compWhitePoint,
-                    compTonalRange = p.compTonalRange,
-                    compImpact = p.compImpact,
-                    expandBlackPoint = p.expandBlackPoint,
-                    expandWhitePoint = p.expandWhitePoint,
-                    printPaperProfile = p.printPaperProfile,
-                    printTonalContrast = p.printTonalContrast,
-                    colorHeadYellowBlue = p.colorHeadYellowBlue,
-                    colorHeadMagentaGreen = p.colorHeadMagentaGreen,
-                    colorHeadCyanRed = p.colorHeadCyanRed,
-                    colorHeadShadowsTone = p.colorHeadShadowsTone,
-                    colorHeadMidtonesTone = p.colorHeadMidtonesTone,
-                    colorHeadHighlightsTone = p.colorHeadHighlightsTone,
-                    colorHeadPreserveExposure = p.colorHeadPreserveExposure,
+                    compWhitePoint = if (preserveManualOverrides) cur.compWhitePoint else p.compWhitePoint,
+                    compTonalRange = if (preserveManualOverrides) cur.compTonalRange else p.compTonalRange,
+                    compImpact = if (preserveManualOverrides) cur.compImpact else p.compImpact,
+                    expandBlackPoint = if (preserveManualOverrides) cur.expandBlackPoint else p.expandBlackPoint,
+                    expandWhitePoint = if (preserveManualOverrides) cur.expandWhitePoint else p.expandWhitePoint,
+                    printPaperProfile = if (preserveManualOverrides) cur.printPaperProfile else p.printPaperProfile,
+                    printTonalContrast = if (preserveManualOverrides) cur.printTonalContrast else p.printTonalContrast,
+                    colorHeadYellowBlue = if (preserveManualOverrides) cur.colorHeadYellowBlue else p.colorHeadYellowBlue,
+                    colorHeadMagentaGreen = if (preserveManualOverrides) cur.colorHeadMagentaGreen else p.colorHeadMagentaGreen,
+                    colorHeadCyanRed = if (preserveManualOverrides) cur.colorHeadCyanRed else p.colorHeadCyanRed,
+                    colorHeadShadowsTone = if (preserveManualOverrides) cur.colorHeadShadowsTone else p.colorHeadShadowsTone,
+                    colorHeadMidtonesTone = if (preserveManualOverrides) cur.colorHeadMidtonesTone else p.colorHeadMidtonesTone,
+                    colorHeadHighlightsTone = if (preserveManualOverrides) cur.colorHeadHighlightsTone else p.colorHeadHighlightsTone,
+                    colorHeadPreserveExposure = if (preserveManualOverrides) cur.colorHeadPreserveExposure else p.colorHeadPreserveExposure,
                     exposure = if (preserveManualOverrides) cur.exposure else p.exposure,
                     brightness = if (preserveManualOverrides) cur.brightness else p.brightness,
                     contrast = if (preserveManualOverrides) cur.contrast else p.contrast,
@@ -4710,6 +4734,7 @@ class FortnoxViewModel : ViewModel() {
                     highlightTintR = if (preserveManualOverrides) cur.highlightTintR else p.highlightTintR,
                     highlightTintG = if (preserveManualOverrides) cur.highlightTintG else p.highlightTintG,
                     highlightTintB = if (preserveManualOverrides) cur.highlightTintB else p.highlightTintB,
+                    toneRotations = if (preserveManualOverrides) cur.toneRotations else p.toneRotations,
                     hslRedHue = if (preserveManualOverrides) cur.hslRedHue else p.hslRedHue,
                     hslRedSat = if (preserveManualOverrides) cur.hslRedSat else p.hslRedSat,
                     hslRedLum = if (preserveManualOverrides) cur.hslRedLum else p.hslRedLum,
@@ -5397,6 +5422,7 @@ class FortnoxViewModel : ViewModel() {
                 spectralCrossIntensity = 0.0f,
                 spectralCrossHiHue = 0.0f,
                 spectralCrossShHue = 0.0f,
+                toneRotations = emptyMap(),
                 hslRedHue = 0.0f, hslRedSat = 0.0f, hslRedLum = 0.0f,
                 hslOrangeHue = 0.0f, hslOrangeSat = 0.0f, hslOrangeLum = 0.0f,
                 hslYellowHue = 0.0f, hslYellowSat = 0.0f, hslYellowLum = 0.0f,
@@ -5467,7 +5493,7 @@ class FortnoxViewModel : ViewModel() {
     private fun cubeTitle(state: FortnoxUiState): String {
         val id = state.activePresetId.takeUnless { it == "bypass_raw" } ?: state.activeFilterId
         val name = if (id == "bypass_raw") state.customLut?.title else
-            state.userRecipes.firstOrNull { it.id == id }?.name ?: presets.firstOrNull { it.id == id }?.name
+            findLook(id, state)?.name
         return name.orEmpty().trim().replace(Regex("(?i)\\.cube$"), "")
             .map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
             .joinToString("").take(60).trim(' ', '.', '_').ifBlank { "FortnoxLab" }

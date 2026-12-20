@@ -76,10 +76,25 @@ class FortnoxGlTextureView(
         surfaceTextureListener = this
     }
 
-    private fun reportHealth(ok: Boolean) {
-        if (lastReportedGlHealthy == ok) return
-        lastReportedGlHealthy = ok
-        mainHandler.post { if (!isShutDown) onGlAvailabilityChanged(ok) }
+    // Update the delivered state only on the UI thread. A newer selection or
+    // window can invalidate a queued success just as easily as a queued error.
+    private fun reportHealth(ok: Boolean, surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame) {
+        mainHandler.post {
+            synchronized(lock) {
+                if (isShutDown || paused || pendingSurfaceTexture !== surface ||
+                    !renderer.isCurrent(frame) || lastReportedGlHealthy == ok) return@post
+                lastReportedGlHealthy = ok
+            }
+            onGlAvailabilityChanged(ok)
+        }
+    }
+
+    fun retryPreview() {
+        synchronized(lock) {
+            if (isShutDown) return
+            delivery.reset()
+            scheduleLocked()
+        }
     }
 
     /**
@@ -276,11 +291,11 @@ class FortnoxGlTextureView(
                         if (canPresent(surfaceTex, frame)) {
                             if (success) {
                                 delivery.reset()
-                                reportHealth(true)
+                                reportHealth(true, surfaceTex, frame)
                             } else if (delivery.retry(frame)) {
                                 scheduleLocked()
                             } else {
-                                reportHealth(false)
+                                reportHealth(false, surfaceTex, frame)
                             }
                         }
                     }
