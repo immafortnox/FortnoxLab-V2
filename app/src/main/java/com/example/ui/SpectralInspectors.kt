@@ -42,7 +42,7 @@ internal fun BandInspector(
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         @Composable
         fun angle(label: String, id: String, value: Float, default: Float,
@@ -70,7 +70,7 @@ internal fun BandInspector(
 internal fun ChemicalInspector(bath: ChemicalBath, vm: FortnoxViewModel, host: View) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         @Composable
         fun control(label: String, id: String, value: Float, default: Float = 0f,
@@ -167,7 +167,7 @@ internal fun LabInspector(tool: LabTool, settings: LabSettings, vm: FortnoxViewM
         LabTool.ASTIGMATISM -> listOf(1, 2) to listOf(3, 4, 5, 6)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = padding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)) {
         if (tool == LabTool.GRADIENT || tool == LabTool.CURVE) {
             val curve = tool == LabTool.CURVE
             val tones = if (curve) 4 else 1

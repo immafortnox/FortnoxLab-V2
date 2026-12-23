@@ -66,7 +66,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -203,7 +202,7 @@ internal fun PresetCategoryStrip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(maxOf(36.dp, FortnoxGlassMetrics.StripHeight))
+                    .height(FortnoxGlassMetrics.FieldHeight)
                     .clip(searchShape)
                     .background(StudioTrough)
                     .border(
@@ -211,7 +210,7 @@ internal fun PresetCategoryStrip(
                         color = if (searchQuery.isNotEmpty()) HairlineStrong else HairlineSubtle,
                         shape = searchShape
                     )
-                    .padding(start = 13.dp, end = 6.dp),
+                    .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -228,7 +227,7 @@ internal fun PresetCategoryStrip(
                     if (searchQuery.isEmpty()) {
                         Text(
                             text = "Поиск пресетов",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.labelLarge,
                             color = TextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -238,11 +237,7 @@ internal fun PresetCategoryStrip(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            color = TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
+                        textStyle = MaterialTheme.typography.labelLarge.copy(color = TextPrimary),
                         cursorBrush = SolidColor(StudioAccent),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -472,6 +467,7 @@ private fun PresetListRow(
 ) {
     val cardShape = FortnoxShapes.Card
     val actionWidth = 44.dp
+    val nameLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
@@ -482,7 +478,7 @@ private fun PresetListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(maxOf(44.dp, with(LocalDensity.current) { 15.sp.toDp() } + 12.dp))
+            .height(maxOf(44.dp, with(LocalDensity.current) { (16 * nameLines).sp.toDp() } + 12.dp))
             .clip(cardShape)
             .background(cardBg),
         verticalAlignment = Alignment.CenterVertically
@@ -509,7 +505,7 @@ private fun PresetListRow(
                         null
                     }
                 )
-                .padding(start = FortnoxGlassMetrics.SectionSpacing, end = FortnoxGlassMetrics.ControlGap),
+                .padding(start = 12.dp, end = FortnoxGlassMetrics.ControlGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PresetMoodIndicator(
@@ -518,18 +514,13 @@ private fun PresetListRow(
                 size = 10.dp,
                 showSelectedHalo = false
             )
-            Spacer(modifier = Modifier.width(7.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = preset.name,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.6.sp,
-                    lineHeight = 15.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                ),
+                style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
-                maxLines = 1,
+                maxLines = nameLines,
                 overflow = TextOverflow.Ellipsis
             )
             Box(Modifier.width(26.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {

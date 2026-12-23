@@ -83,7 +83,7 @@ internal fun LightLeakEffectInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_film_leak_intensity),
@@ -121,7 +121,7 @@ internal fun GrainEffectInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_grain_amount),
@@ -259,7 +259,7 @@ internal fun VhsTapeEffectInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_vhs_chroma_smear),
@@ -349,7 +349,7 @@ internal fun VignetteEffectInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_vignette_exposure),

@@ -672,7 +672,7 @@ internal fun PresetArchiveSheetDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
-                        .height(42.dp)
+                        .height(FortnoxGlassMetrics.FieldHeight)
                         .clip(searchShape)
                         .background(StudioTrough)
                         .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, searchShape)
@@ -692,8 +692,8 @@ internal fun PresetArchiveSheetDialog(
                     ) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = "Поиск пресета по названию или коду…",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                text = "Название или код",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = TextMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -703,11 +703,7 @@ internal fun PresetArchiveSheetDialog(
                             value = searchQuery,
                             onValueChange = { if (it.length <= 40) searchQuery = it },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
+                            textStyle = MaterialTheme.typography.labelLarge.copy(color = TextPrimary),
                             cursorBrush = SolidColor(StudioAccent),
                             modifier = Modifier
                                 .fillMaxWidth()

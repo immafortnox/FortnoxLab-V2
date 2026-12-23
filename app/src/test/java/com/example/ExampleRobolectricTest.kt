@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.catalogLayers
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
@@ -183,10 +184,21 @@ class ExampleRobolectricTest {
     @Test
     fun editorAuditCompactCatalogKeepsLegacyOpticsEditable() {
         val vm = FortnoxViewModel()
-        fun catalog() = (0..3).flatMap { com.example.ui.catalogEntries(it, vm.uiState.value.params) }
+        fun catalog() = (0..3).flatMap { com.example.ui.catalogEntries(it) }
         val clean = catalog()
-        assertEquals(21, clean.distinctBy { it.id }.size)
-        assertFalse(clean.any { it.mode == VintageOpticMode.ZINE_COPY })
+        assertEquals(clean.size, clean.distinctBy { it.id }.size)
+        val layers = clean.flatMap { it.catalogLayers() }
+        assertEquals(layers.size, layers.distinctBy { it.id }.size)
+        // Frosted glass has its own inspector instead of a duplicate optic chip.
+        assertEquals(VintageOpticMode.entries.toSet() - VintageOpticMode.FROSTED_GLASS,
+            layers.mapNotNull { it.mode }.toSet())
+        assertEquals(EffectToolItem.entries.filter { it.lab == null }.toSet(),
+            layers.map { it.tool }.filter { it.lab == null }.toSet())
+        val retro = com.example.ui.catalogEntries(3)
+        for (mode in listOf(VintageOpticMode.ZINE_COPY, VintageOpticMode.OFFSET_SCREEN,
+            VintageOpticMode.RISOGRAPH, VintageOpticMode.CONTACT_PRINT, VintageOpticMode.TELECINE_PRINT)) {
+            assertEquals(1, retro.count { it.mode == mode })
+        }
         assertEquals(listOf(LabTool.GLOW, LabTool.INFRARED, LabTool.INTERFERENCE), clean.mapNotNull { it.tool.lab })
         vm.updateAnalogPrintIntensity(.5f, VintageOpticMode.OFFSET_SCREEN)
         assertEquals(1, catalog().count { it.mode == VintageOpticMode.OFFSET_SCREEN })
@@ -405,6 +417,25 @@ class ExampleRobolectricTest {
 
     @Test
     @Config(qualifiers = "w320dp-h700dp-port-mdpi")
+    fun compactHeaderKeepsExportAndFormatSeparateAtLargeScale() {
+        val model = FortnoxViewModel()
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
+                FortnoxLabTheme { FortnoxScreen(model) }
+            }
+        }
+        val actions = listOf(
+            "load_image_button", "applied_edits_button", "export_format_toggle", "export_image_button"
+        ).map { composeTestRule.onNodeWithTag(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        assertTrue(actions.first().left >= 0.dp && actions.last().right <= 320.dp)
+        actions.zipWithNext().forEach { (left, right) ->
+            assertTrue(left.right <= right.left)
+            assertEquals(left.top, right.top)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp-port-mdpi")
     fun largeTextNavigation_keepsEveryDestinationOnScreen() {
         val model = FortnoxViewModel()
         composeTestRule.setContent {
@@ -443,8 +474,15 @@ class ExampleRobolectricTest {
             viewModel.setDecodedPlate(Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888), "LANDSCAPE.JPG")
         }
         panel.assertDoesNotExist()
-        composeTestRule.onNodeWithTag("compare_original_button").assertIsDisplayed()
         assertFalse(viewModel.uiState.value.params.isGeometryEditActive)
+        val canvas = composeTestRule.onNodeWithTag("opengl_viewport_canvas").assertIsDisplayed()
+        fun previewState() = canvas.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals("Предпросмотр", previewState())
+        canvas.performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(350L)
+        assertEquals("Оригинал", previewState())
+        canvas.performTouchInput { up() }
+        assertEquals("Предпросмотр", previewState())
     }
 
     @Test
@@ -7895,6 +7933,64 @@ class ExampleRobolectricTest {
             composeTestRule.waitForIdle()
         }
         error("Missing effect group $label")
+    }
+
+    @Test
+    fun cleanEffectGroupsExposeHiddenLayersAndKeepIndependentResets() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(Bitmap.createBitmap(360, 480, Bitmap.Config.ARGB_8888), "TOOLS.JPG")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(vm) } }
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        fun open(id: String) {
+            val tag = "open_effect_$id"
+            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag(tag))
+            composeTestRule.onNodeWithTag(tag).performClick()
+        }
+        fun adjust(tag: String) {
+            composeTestRule.onNodeWithTag(tag).performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(.53f) }
+            composeTestRule.waitForIdle()
+        }
+        open("anamorphic")
+        adjust("slider_fx_anamorphic")
+        composeTestRule.onNodeWithTag("layer_glass_streak").performClick()
+        adjust("slider_verticalGlassStreak")
+        composeTestRule.onNodeWithTag("reset_optic_glass_streak").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(vm.uiState.value.params.isVintageOpticActive(VintageOpticMode.ANAMORPHIC))
+        assertFalse(vm.uiState.value.params.isVintageOpticActive(VintageOpticMode.GLASS_STREAK))
+        composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
+        open("ccd_flash")
+        adjust("slider_fx_ccd_flash_intensity")
+        assertTrue(vm.uiState.value.params.isVintageOpticActive(VintageOpticMode.CCD_FLASH))
+        composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
+        openEffectGroup("Оптика")
+        open("porcelain_gloss")
+        adjust("slider_fx_porcelain_gloss")
+        assertTrue(vm.uiState.value.params.isEffectActive(EffectToolItem.PORCELAIN_GLOSS))
+    }
+
+    @Test
+    fun printTexturesOpenFromCleanRetroCatalog() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(Bitmap.createBitmap(360, 480, Bitmap.Config.ARGB_8888), "PRINT.JPG")
+        composeTestRule.setContent { FortnoxLabTheme { FortnoxScreen(vm) } }
+        composeTestRule.onNodeWithTag("tab_effects").performClick()
+        openEffectGroup("Ретро")
+        for (mode in listOf(VintageOpticMode.ZINE_COPY, VintageOpticMode.OFFSET_SCREEN)) {
+            val tag = "open_effect_${mode.name.lowercase()}"
+            composeTestRule.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag(tag))
+            composeTestRule.onNodeWithTag(tag).performClick()
+            assertFalse(vm.uiState.value.params.isVintageOpticActive(mode))
+            composeTestRule.onNodeWithTag("slider_analog_print_intensity").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(.64f) }
+            composeTestRule.runOnIdle {
+                assertTrue(vm.uiState.value.params.forRendering().isVintageOpticActive(mode))
+                vm.resetVintageOpticMode(mode)
+                assertFalse(vm.uiState.value.params.isVintageOpticActive(mode))
+            }
+            composeTestRule.onNodeWithContentDescription("К списку эффектов").performClick()
+        }
     }
 
     @Test

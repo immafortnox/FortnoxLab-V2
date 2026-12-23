@@ -192,7 +192,7 @@ private fun LensCoreOpticSliders(
     when (mode) {
         VintageOpticMode.FISHEYE -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             HorizontalGlassStrip(stripTestTag = "fisheye_lens_strip") {
                 FisheyeLensType.entries.forEach { lens ->
@@ -209,7 +209,7 @@ private fun LensCoreOpticSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_fisheye_strength),
@@ -285,7 +285,7 @@ private fun LensCoreOpticSliders(
         }
         VintageOpticMode.SPECTRAL_FRINGE -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_spectral_fringe_intensity),
@@ -324,7 +324,7 @@ private fun LensCoreOpticSliders(
         }
         VintageOpticMode.VASELINE_GLOW -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_vaseline_softness),
@@ -386,7 +386,7 @@ private fun LensCreativeOpticSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_silk_net_intensity),
@@ -431,7 +431,7 @@ private fun LensCreativeOpticSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_ccd_flash_intensity),
@@ -481,7 +481,7 @@ private fun LensCreativeOpticSliders(
         }
         VintageOpticMode.ICM_SHUTTER -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_icm_shutter),
@@ -560,7 +560,7 @@ private fun PrismOpticModeSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_fx_prism_edge),
@@ -600,7 +600,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.FRACTAL_ECHO -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_fractal_echo),
@@ -627,7 +627,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.SPLIT_PRISM -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_split_prism),
@@ -655,7 +655,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.HALO_PRISM -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_halo_prism),
@@ -682,7 +682,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.SPECTRAL_PRISM -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_spectral_prism),
@@ -710,7 +710,7 @@ private fun PrismOpticModeSliders(
         }
         VintageOpticMode.DREAMCORE_PRISM -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             HorizontalGlassStrip(stripTestTag = "dreamcore_aura_style_strip") {
                 val activeStyle = DreamcoreAuraStyle.fromCode(params.dreamcoreAuraStyle)
@@ -739,7 +739,7 @@ private fun PrismOpticModeSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_dreamcore_prism),
@@ -795,7 +795,7 @@ private fun LabPrintPrimarySliders(
     when (mode) {
         VintageOpticMode.OFFSET_SCREEN -> Column(
             modifier = padModifier,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_print_intensity),
@@ -844,7 +844,7 @@ private fun LabPrintPrimarySliders(
         }
         VintageOpticMode.ZINE_COPY -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             HorizontalGlassStrip(stripTestTag = "zine_color_mode_strip") {
                 ZineColorMode.entries.forEach { zineMode ->
@@ -871,7 +871,7 @@ private fun LabPrintPrimarySliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_print_intensity),
@@ -925,7 +925,7 @@ private fun LabPrintPrimarySliders(
             val activeCoronaStyle = EdgeCoronaStyle.fromCode(params.edgeGlowStyle)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 HorizontalGlassStrip {
                     EdgeCoronaStyle.entries.forEach { style ->
@@ -985,7 +985,7 @@ private fun LabPrintProcessSliders(
     when (mode) {
         VintageOpticMode.RETRO_PIXEL -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             HorizontalGlassStrip(stripTestTag = "retro_pixel_palette_strip") {
                 val activePalette = RetroPixelPalette.fromCode(params.retroPixelPalette)
@@ -1013,7 +1013,7 @@ private fun LabPrintProcessSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_retro_pixel_intensity),
@@ -1052,7 +1052,7 @@ private fun LabPrintProcessSliders(
         }
         VintageOpticMode.CRT_MONITOR -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             HorizontalGlassStrip(stripTestTag = "crt_monitor_style_strip") {
                 val activeStyle = CrtMonitorStyle.fromCode(params.crtStyle)
@@ -1080,7 +1080,7 @@ private fun LabPrintProcessSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_crt_intensity),
@@ -1119,7 +1119,7 @@ private fun LabPrintProcessSliders(
         }
         VintageOpticMode.Y2K_LCD -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             HorizontalGlassStrip(stripTestTag = "y2k_lcd_style_strip") {
                 val activeStyle = Y2kLcdStyle.fromCode(params.y2kLcdStyle)
@@ -1147,7 +1147,7 @@ private fun LabPrintProcessSliders(
             }
             Column(
                 modifier = padModifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_y2k_lcd_intensity),

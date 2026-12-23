@@ -207,9 +207,13 @@ internal object FortnoxGlassMetrics {
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
     val IconButtonSize: Dp @Composable get() = if (compactHeight) 32.dp else 34.dp
     val ChipHeight: Dp
-        @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 15.sp.toDp() } + 10.dp)
+        @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 16.sp.toDp() } + 10.dp)
     val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
     val OutlineWidth: Dp = 0.85.dp
+    val SliderGap: Dp @Composable get() = if (compactHeight) 4.dp else 6.dp
+    val SliderHeight: Dp @Composable get() = if (compactHeight) 28.dp else 32.dp
+    val FieldHeight: Dp
+        @Composable get() = maxOf(if (compactHeight) 38.dp else 42.dp, with(LocalDensity.current) { 18.sp.toDp() } + 16.dp)
     val ControlGap: Dp = 4.dp
     val GroupGap: Dp = 12.dp
     val HudIconSize: Dp = 16.dp
@@ -629,13 +633,7 @@ internal fun HorizontalGlassStrip(
 }
 
 @Composable
-internal fun controlLabelStyle() = MaterialTheme.typography.labelLarge.copy(
-    fontWeight = FontWeight.Medium,
-    fontSize = 12.5.sp,
-    lineHeight = 15.sp,
-    fontFeatureSettings = "tnum",
-    platformStyle = PlatformTextStyle(includeFontPadding = false)
-)
+internal fun controlLabelStyle() = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
 
 @Composable
 internal fun LiquidGlassChip(

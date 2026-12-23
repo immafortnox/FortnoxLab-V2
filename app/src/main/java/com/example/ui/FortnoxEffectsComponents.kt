@@ -124,40 +124,50 @@ private data class Studio(val title: String, val labels: List<String>, val layer
 private val studios = listOf(
     Studio("Свечение", listOf("Мягкий свет", "Ореол"),
         tools(EffectToolItem.BLOOM, EffectToolItem.HALATION)),
-    Studio("Цифровой экран", listOf("Пиксели", "ЖК-экран"),
-        optics(VintageOpticMode.RETRO_PIXEL, VintageOpticMode.Y2K_LCD))
+    Studio("Световые блики", listOf("Анаморфот", "Стекло", "Луч", "Корона"),
+        optics(VintageOpticMode.ANAMORPHIC, VintageOpticMode.GLASS_STREAK,
+            VintageOpticMode.PLUME, VintageOpticMode.EDGE_CORONA)),
+    Studio("Движение", listOf("Шлейф", "Смаз", "Радиал", "Повтор"),
+        optics(VintageOpticMode.SHUTTER_TRAIL, VintageOpticMode.ICM_SHUTTER,
+            VintageOpticMode.RADIAL_ZOOM, VintageOpticMode.STEP_GHOST)),
+    Studio("Призмы", listOf("Сон", "Боковая", "Эхо", "Ореол", "Спектр"),
+        optics(VintageOpticMode.DREAMCORE_PRISM, VintageOpticMode.PRISM_EDGE,
+            VintageOpticMode.FRACTAL_ECHO, VintageOpticMode.HALO_PRISM, VintageOpticMode.SPECTRAL_PRISM)),
+    Studio("Хроматика", listOf("Дисперсия", "Цветная кайма"),
+        optics(VintageOpticMode.CHROMATIC, VintageOpticMode.SPECTRAL_FRINGE)),
+    Studio("Мягкий фокус", listOf("Вуаль", "Шёлк"),
+        optics(VintageOpticMode.VASELINE_GLOW, VintageOpticMode.SILK_NET)),
+    Studio("Фотопроцессы", listOf("Автохром", "Гидротип", "Коллодий", "Платина", "Серебро"),
+        optics(VintageOpticMode.AUTOCHROME, VintageOpticMode.DYE_TRANSFER, VintageOpticMode.COLLODION,
+            VintageOpticMode.PLATINUM, VintageOpticMode.BLEACH_BYPASS)),
+    Studio("Цифровой экран", listOf("Пиксели", "ЖК-экран", "ЭЛТ"),
+        optics(VintageOpticMode.RETRO_PIXEL, VintageOpticMode.Y2K_LCD, VintageOpticMode.CRT_MONITOR))
 )
 
-private fun EffectEntry.studio() = studios.firstOrNull { this in it.layers }
+private val studioByLayer = studios.flatMap { studio -> studio.layers.map { it to studio } }.toMap()
+private fun EffectEntry.studio() = studioByLayer[this]
+internal fun EffectEntry.catalogLayers() = studio()?.layers ?: listOf(this)
 private fun EffectEntry.enabledLayer(params: FortnoxParams) = isActive(params) && params.isEffectEnabled(tool)
 
 private val effectCatalog = listOf(
     "Свет" to tools(EffectToolItem.BLOOM, EffectToolItem.GLOW, EffectToolItem.VIGNETTE,
-        EffectToolItem.STARBURST, EffectToolItem.LIGHT_LEAK),
+        EffectToolItem.STARBURST, EffectToolItem.LIGHT_LEAK) +
+        optics(VintageOpticMode.ANAMORPHIC, VintageOpticMode.CCD_FLASH),
     "Цвет" to tools(EffectToolItem.INFRARED, EffectToolItem.INTERFERENCE,
-        EffectToolItem.FLUORESCENCE, EffectToolItem.CHEMICAL_BATH),
-    "Оптика" to tools(EffectToolItem.GLASS) +
+        EffectToolItem.FLUORESCENCE, EffectToolItem.SPECTRAL_MASKS, EffectToolItem.CHEMICAL_BATH),
+    "Оптика" to tools(EffectToolItem.GLASS, EffectToolItem.PORCELAIN_GLOSS) +
         optics(VintageOpticMode.HELIOS_SWIRL, VintageOpticMode.SHUTTER_TRAIL,
             VintageOpticMode.DREAMCORE_PRISM, VintageOpticMode.CAUSTIC,
-            VintageOpticMode.SPLIT_PRISM, VintageOpticMode.FISHEYE),
+            VintageOpticMode.SPLIT_PRISM, VintageOpticMode.FISHEYE,
+            VintageOpticMode.CHROMATIC, VintageOpticMode.VASELINE_GLOW),
     "Ретро" to tools(EffectToolItem.GRAIN, EffectToolItem.VHS_TAPE) +
-        optics(VintageOpticMode.RISOGRAPH, VintageOpticMode.RETRO_PIXEL, VintageOpticMode.SABATTIER)
+        optics(VintageOpticMode.ZINE_COPY, VintageOpticMode.OFFSET_SCREEN, VintageOpticMode.RISOGRAPH,
+            VintageOpticMode.CONTACT_PRINT, VintageOpticMode.AUTOCHROME, VintageOpticMode.TELECINE_PRINT,
+            VintageOpticMode.RETRO_PIXEL, VintageOpticMode.SABATTIER)
 )
 
-// A saved recipe can use optics outside the short list. Keep their individual resets accessible.
-private val secondaryEffects = (VintageOpticMode.entries.filterNot { it == VintageOpticMode.FROSTED_GLASS }.map(::optic) +
-    tools(EffectToolItem.PORCELAIN_GLOSS, EffectToolItem.SPECTRAL_MASKS))
-    .minus((effectCatalog.flatMap { it.second } + studios.flatMap { it.layers }).toSet())
-
-internal fun catalogEntries(group: Int, params: FortnoxParams) =
-    effectCatalog[group].second + secondaryEffects.filter { entry ->
-        val target = when {
-            entry.tool == EffectToolItem.SPECTRAL_MASKS -> 1
-            entry.tool == EffectToolItem.LAB_PRINT -> 3
-            else -> 2
-        }
-        group == target && entry.isActive(params)
-    }
+// Visibility is independent of the current recipe. Resetting a layer never moves the list.
+internal fun catalogEntries(group: Int) = effectCatalog[group].second
 
 @Composable
 internal fun EffectDetails(id: String, changed: Boolean, content: @Composable () -> Unit) {
@@ -253,7 +263,7 @@ internal fun EffectsStudioSection(
                 isSelected = group == index,
                 segment = true,
                 modifier = slot,
-                isActive = catalogEntries(index, uiState.params).any {
+                isActive = catalogEntries(index).any {
                     it.studio()?.layers?.any { layer -> layer.enabledLayer(uiState.params) } ?: it.enabledLayer(uiState.params)
                 },
                 onClick = {
@@ -268,7 +278,7 @@ internal fun EffectsStudioSection(
             contentPadding = PaddingValues(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
-            items(catalogEntries(group, uiState.params), key = { it.id }) { root ->
+            items(catalogEntries(group), key = { it.id }) { root ->
                 val studio = root.studio()
                 val layers = studio?.layers.orEmpty()
                 val entry = layers.firstOrNull { it.enabledLayer(uiState.params) }
@@ -304,8 +314,13 @@ internal fun EffectsStudioSection(
                         color = if (enabled) TextPrimary else TextMuted
                     )
                     if (active) {
-                        val amount = if (layers.count { it.enabledLayer(uiState.params) } > 1) "2 слоя" else entry.mode?.let { uiState.params.vintageOpticBadgeText(it) }
-                            ?: uiState.params.effectBadgeText(entry.tool)
+                        val count = layers.count { it.enabledLayer(uiState.params) }
+                        val amount = when {
+                            count >= 5 -> "$count слоёв"
+                            count > 1 -> "$count слоя"
+                            entry.mode != null -> uiState.params.vintageOpticBadgeText(entry.mode)
+                            else -> uiState.params.effectBadgeText(entry.tool)
+                        }
                         Text(amount, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = TextMuted)

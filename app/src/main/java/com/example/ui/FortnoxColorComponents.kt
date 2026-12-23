@@ -120,7 +120,7 @@ fun CrossChemistryStudioSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_cross_process),

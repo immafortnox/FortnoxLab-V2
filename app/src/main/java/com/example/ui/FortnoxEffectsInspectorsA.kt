@@ -119,7 +119,7 @@ internal fun GlassEffectInspector(
         val tab = glassSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             when (tab) {
                 0 -> {
@@ -141,7 +141,7 @@ internal fun GlassEffectInspector(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
                     ) {
                         StudioParameterSlider(
                             label = stringResource(R.string.param_fx_frosted_glass),
@@ -159,7 +159,7 @@ internal fun GlassEffectInspector(
                             enter = fadeIn(tween(150)) + expandVertically(animationSpec = FortnoxMotion.sizeSpring()),
                             exit = fadeOut(tween(100)) + shrinkVertically(animationSpec = FortnoxMotion.sizeSpring())
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)) {
                                 val effScalePct = ((0.50f + params.frostedGlassScale).coerceIn(0.05f, 1.05f) * 100).roundToInt()
                                 StudioParameterSlider(
                                     label = stringResource(R.string.param_frosted_glass_scale),
@@ -220,7 +220,7 @@ private fun RainyGlassSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_rainy_glass_intensity),
@@ -292,7 +292,7 @@ private fun LiquidChromeSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_liquid_chrome_intensity),
@@ -379,7 +379,7 @@ internal fun HalationEffectInspector(
         val tab = halationSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             if (tab == 0) {
                 HalationEmulsionSubInspector(params = params, viewModel = viewModel, hostView = hostView)
@@ -400,7 +400,7 @@ private fun HalationEmulsionSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_halation_intensity),
@@ -514,7 +514,7 @@ private fun AuraHaloSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_aura_halo_intensity),
@@ -651,7 +651,7 @@ internal fun BloomEffectInspector(
         val tab = bloomSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
 
 
@@ -660,7 +660,7 @@ internal fun BloomEffectInspector(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
                 ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_bloom_intensity),
@@ -711,7 +711,7 @@ internal fun BloomEffectInspector(
         }
         1 -> Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             val activeOrtonTone = OrtonSpillTone.fromTone(params.ortonSpillTone)
 
@@ -719,7 +719,7 @@ internal fun BloomEffectInspector(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 StudioParameterSlider(
                     label = stringResource(R.string.param_bloom_mist),
@@ -833,7 +833,7 @@ private fun BloomGelSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_gel_intensity),
@@ -971,7 +971,7 @@ internal fun PorcelainGlossEffectInspector(
         val tab = glossSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             if (tab == 0) {
                 PorcelainSubInspector(params = params, viewModel = viewModel, hostView = hostView)
@@ -1026,7 +1026,7 @@ private fun PorcelainSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_porcelain_intensity),
@@ -1119,7 +1119,7 @@ private fun HologramSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_hologram_intensity),
@@ -1208,7 +1208,7 @@ internal fun StarburstEffectInspector(
         val tab = starburstSubTab
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             if (tab == 0) {
                 StarburstClassicSubInspector(params = params, viewModel = viewModel, hostView = hostView)
@@ -1249,7 +1249,7 @@ private fun StarburstClassicSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_fx_starburst),
@@ -1357,7 +1357,7 @@ private fun StarburstDiffractionSubInspector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         StudioParameterSlider(
             label = stringResource(R.string.param_star_diff_intensity),

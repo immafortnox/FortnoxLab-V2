@@ -538,7 +538,7 @@ enum class VintageOpticMode(
     DREAMCORE_PRISM("Призма сна", "Радужное преломление и ореол", isLabPrint = false, lensGroup = LensOpticsGroup.PRISMS),
     ICM_SHUTTER("Плавный смаз", "Живописная длинная выдержка", isLabPrint = false, lensGroup = LensOpticsGroup.MOTION),
     TELECINE_PRINT("Телекино", "Фактура оцифрованной киноплёнки", isLabPrint = true),
-    OFFSET_SCREEN("Растр", "Журнальный офсет", isLabPrint = true),
+    OFFSET_SCREEN("Офсетная печать", "Журнальный растр", isLabPrint = true),
     ZINE_COPY("Ксерокс", "Зернистый тонер и контраст", isLabPrint = true),
     EDGE_CORONA("Корона", "Спектральный контурный ореол", isLabPrint = true),
     RETRO_PIXEL("Ретро-пиксель", "Однобитный растр", isLabPrint = true),

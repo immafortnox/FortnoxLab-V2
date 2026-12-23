@@ -559,7 +559,9 @@ fun FortnoxScreen(
             .background(EditorField)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        val previewSurfaceWidth = maxWidth
+        val sideBySide = maxWidth >= 680.dp && maxHeight < 600.dp && maxWidth >= maxHeight * 1.3f
+        val controlsWidth = if (sideBySide) (maxWidth * 0.44f).coerceIn(332.dp, 440.dp) else 0.dp
+        val previewSurfaceWidth = maxWidth - controlsWidth
         val previewSurfaceHeight = maxHeight
         val isCompactViewport = maxHeight < 600.dp
         val bottomPadding = if (isCompactViewport) 4.dp else 10.dp
@@ -702,11 +704,13 @@ fun FortnoxScreen(
                                 .testTag("history_step_$index").clickable {
                                     viewModel.jumpToEdit(index)
                                     historyOpen = false
-                                }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                                }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (selected) "✓" else index.toString(), Modifier.width(30.dp),
+                                Text(if (selected) "✓" else index.toString(), Modifier.widthIn(min = 30.dp).padding(end = 6.dp),
+                                    style = controlLabelStyle(), maxLines = 1,
                                     color = if (selected) StudioAccent else TextSecondary)
-                                Text(labels[index], color = if (index > project.index) TextSecondary else TextPrimary)
+                                Text(labels[index], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                    color = if (index > project.index) TextSecondary else TextPrimary)
                             }
                         }
                     }
@@ -826,6 +830,30 @@ fun FortnoxScreen(
                 onSelectTab = selectEditorTab,
                 horizontalPadding = horizontalPadding
             )
+        }
+
+        if (sideBySide) {
+            // Keep the preview surface stable while switching tools in a short, wide window.
+            Row(Modifier.fillMaxSize()) {
+                photo(Modifier.weight(1f).fillMaxHeight())
+                Column(
+                    Modifier.width(controlsWidth).fillMaxHeight().padding(vertical = bottomPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    toolbar()
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = panelGap),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isPanelOpen) {
+                            sheet(Modifier.fillMaxSize())
+                        } else if (uiState.bitmap != null) {
+                            collapsedHud(Modifier.fillMaxWidth().height(collapsedToolsHeight))
+                        }
+                    }
+                    dock(8.dp)
+                }
+            }
+            return@BoxWithConstraints
         }
 
         Column(
@@ -952,7 +980,7 @@ private fun StudioTopBar(
         val formatLabel = shortFormat
         val formatTextStyle = MaterialTheme.typography.labelLarge.copy(
             fontWeight = FontWeight.Medium,
-            fontSize = if (isNarrowBar) 11.5.sp else 12.5.sp,
+            fontSize = if (isNarrowBar) 12.sp else 13.sp,
             fontFeatureSettings = "tnum",
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
@@ -961,7 +989,7 @@ private fun StudioTopBar(
                 listOf("JPG", "PNG", "2K").maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp()
             }
         }
-        val formatWidth = maxOf(buttonSize, formatTextWidth + 46.dp)
+        val formatWidth = maxOf(buttonSize, formatTextWidth + if (isNarrowBar) 36.dp else 46.dp)
         val clusterWidth = formatWidth + buttonSize
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
             with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
@@ -1085,13 +1113,16 @@ private fun StudioTopBar(
                 Box(Modifier.weight(1f).semantics { contentDescription = "$title, $subtitleText" },
                     contentAlignment = Alignment.Center) {
                     val compactTitle = if (effectiveDims == null) title else "${effectiveDims.first}×${effectiveDims.second}"
-                    val lines = if (effectiveDims == null) 1 else 2
+                    val singleLineWidth = remember(compactTitle, subtitleStyle, density, textMeasurer) {
+                        with(density) { textMeasurer.measure(compactTitle, subtitleStyle).size.width.toDp() }
+                    }
+                    val wrap = effectiveDims != null && singleLineWidth > centerWidth
                     Text(
-                        compactTitle.replace("×", "× "),
+                        if (wrap) compactTitle.replace("×", "\n× ") else compactTitle,
                         style = subtitleStyle,
                         color = TextSecondary,
                         textAlign = TextAlign.Center,
-                        maxLines = lines,
+                        maxLines = if (wrap) 2 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1220,6 +1251,12 @@ private fun OpenGlViewportCanvas(
         modifier = Modifier
             .fillMaxSize()
             .testTag("opengl_viewport_canvas")
+            .semantics {
+                if (plate != null && !cropParams.isGeometryEditActive && !uiState.isSpotlightPlacementActive) {
+                    contentDescription = "Фото. Удерживайте для сравнения с оригиналом"
+                    stateDescription = if (cropParams.isSplitEnabled) "Оригинал" else "Предпросмотр"
+                }
+            }
             .onSizeChanged { size ->
                 canvasWidthPx = size.width.coerceAtLeast(1)
                 canvasHeightPx = size.height.coerceAtLeast(1)
@@ -2662,7 +2699,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_exposure),
@@ -2741,7 +2778,7 @@ private fun LightControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_sharpness),
@@ -2810,7 +2847,7 @@ private fun LightControlSection(
                     .fillMaxWidth()
                     .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
                     .testTag("spotlight_editor"),
-                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SectionSpacing)
+                verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2890,7 +2927,7 @@ private fun ColorControlSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_fx_warmth),
@@ -2919,7 +2956,6 @@ private fun ColorControlSection(
                 onValueChange = viewModel::updateTintShift
             )
 
-            Spacer(Modifier.height(FortnoxGlassMetrics.ControlGap))
             StudioParameterSlider(
                 label = stringResource(R.string.param_light_saturation),
                 value = params.saturation,
@@ -3091,7 +3127,7 @@ private fun HslMatrixStudioEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = "Оттенок",
@@ -3210,7 +3246,7 @@ private fun SplitToningStudioEditor(
                 }
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
                 ) {
                     @Composable
                     fun axis(label: String, channel: String, value: Float, change: (Float) -> Unit) {
@@ -3282,7 +3318,7 @@ private fun SpectralCrossStudioEditor(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("spectral_cross_editor"),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         HorizontalGlassStrip(modifier = Modifier.testTag("spectral_cross_pairs")) {
             pairs.forEach { pair ->
@@ -3318,7 +3354,7 @@ private fun SpectralCrossStudioEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             StudioParameterSlider(
                 label = stringResource(R.string.param_spectral_cross_intensity),
@@ -3494,7 +3530,7 @@ private fun CurvesInteractiveEditor(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
@@ -3888,7 +3924,7 @@ private fun GeometryControlSection(
     val section = if (params.isGeometryEditActive) 0 else 1
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
     ) {
         val sections = listOf("Обрезка", "Рамки")
         GlassSegments(sections, section) { index, slot ->
@@ -3915,7 +3951,7 @@ private fun GeometryControlSection(
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f)
                 .verticalScroll(if (section == 0) cropScroll else frameScroll),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
         ) {
             if (section == 0) {
                 HorizontalGlassStrip {
@@ -3970,7 +4006,7 @@ private fun GeometryControlSection(
                 Column(
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.SliderGap)
                 ) {
                     StudioParameterSlider(
                         label = stringResource(R.string.param_geom_straighten),
@@ -4204,10 +4240,11 @@ internal fun StudioParameterSlider(
         else if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)))
         else null
     }
+    val trackHeight = if (inlineValue) 28.dp else FortnoxGlassMetrics.SliderHeight
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
         Box(
             modifier = trackModifier
-                .height(28.dp)
+                .height(trackHeight)
                 .pointerInput(testTag, label, enabled) {
                     if (!enabled) return@pointerInput
                     val slopPx = viewConfiguration.touchSlop
@@ -4326,7 +4363,7 @@ internal fun StudioParameterSlider(
                 }
             }
 
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 28.dp) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides trackHeight) {
                 Slider(
                     value = safeValue,
                     enabled = enabled,
@@ -4363,7 +4400,7 @@ internal fun StudioParameterSlider(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(28.dp)
+                        .height(trackHeight)
                         .semantics { contentDescription = label; stateDescription = displayValue }
                         .testTag(testTag)
                 )
@@ -4379,13 +4416,13 @@ internal fun StudioParameterSlider(
     )
     val numberStyle = MaterialTheme.typography.labelLarge.copy(
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
+        fontSize = if (inlineValue) 12.5.sp else 13.sp,
         lineHeight = 17.sp,
         fontFeatureSettings = "tnum",
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     )
     BoxWithConstraints(
-        modifier = modifierCompatWidth()
+        modifier = Modifier.fillMaxWidth()
             .pointerInput(testTag, label, enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
@@ -4407,6 +4444,7 @@ internal fun StudioParameterSlider(
             }
             return@BoxWithConstraints
         }
+        val numberMinWidth = valueWidth.coerceAtMost(maxWidth * 0.26f)
         val numberMaxWidth = maxWidth * 0.55f
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -4428,8 +4466,9 @@ internal fun StudioParameterSlider(
                     color = valueColor,
                     textAlign = TextAlign.End,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(
-                        min = valueWidth.coerceAtMost(numberMaxWidth),
+                        min = numberMinWidth,
                         max = numberMaxWidth
                     )
                 )
@@ -4438,8 +4477,6 @@ internal fun StudioParameterSlider(
         }
     }
 }
-
-private fun modifierCompatWidth(): Modifier = Modifier.fillMaxWidth()
 
 @Composable
 private fun UnsavedChangesLiquidGlassDialog(
@@ -4629,11 +4666,11 @@ private fun RenameRecipeLiquidGlassDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .heightIn(min = FortnoxGlassMetrics.FieldHeight)
                         .clip(FortnoxShapes.Pill)
                         .background(StudioTrough)
-                        .border(0.85.dp, HairlineMedium, FortnoxShapes.Pill)
-                        .padding(horizontal = 16.dp),
+                        .border(FortnoxGlassMetrics.OutlineWidth, HairlineMedium, FortnoxShapes.Pill)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (editedName.isEmpty()) {
