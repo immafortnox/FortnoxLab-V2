@@ -270,9 +270,11 @@ class ExampleRobolectricTest {
         vm.updateSaturation(.63f)
         vm.updateHslBandHue(HslColorBand.GREEN, .2f)
         vm.selectGalleryFrameColor(GalleryFrameColor.BLACK)
+        vm.updateFilterIntensity(.7f)
         vm.applyFilterOrPreset(preset)
         assertEquals(.7f, vm.uiState.value.params.filterIntensity, .001f)
         vm.setFilterApplyMode(FilterApplyMode.COLOR_ONLY)
+        vm.updateFilterIntensity(.4f)
         vm.applyFilterOrPreset(preset)
         assertEquals(.4f, vm.uiState.value.params.filterIntensity, .001f)
         vm.setFilterApplyMode(FilterApplyMode.WITH_EFFECTS)
@@ -417,7 +419,7 @@ class ExampleRobolectricTest {
 
     @Test
     @Config(qualifiers = "w320dp-h700dp-port-mdpi")
-    fun compactHeaderKeepsExportAndFormatSeparateAtLargeScale() {
+    fun compactHeaderKeepsUnifiedExportAccessibleAtLargeScale() {
         val model = FortnoxViewModel()
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.6f)) {
@@ -425,7 +427,7 @@ class ExampleRobolectricTest {
             }
         }
         val actions = listOf(
-            "load_image_button", "applied_edits_button", "export_format_toggle", "export_image_button"
+            "load_image_button", "applied_edits_button", "export_image_button"
         ).map { composeTestRule.onNodeWithTag(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
         assertTrue(actions.first().left >= 0.dp && actions.last().right <= 320.dp)
         actions.zipWithNext().forEach { (left, right) ->
@@ -846,15 +848,11 @@ class ExampleRobolectricTest {
         viewModel.setHoldingOriginal(false)
         assertFalse(viewModel.uiState.value.params.isSplitEnabled)
 
-        // 2. Verify Histogram UI («Спектр» / overlay) is removed & test Export Quality Preset toggle
+        // 2. Check histogram removal and unified export
         composeTestRule.onAllNodesWithTag("histogram_overlay_toggle").assertCountEquals(0)
         composeTestRule.onAllNodesWithTag("rgb_histogram_overlay").assertCountEquals(0)
 
-        composeTestRule.onNodeWithTag("export_format_toggle").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(ExportQualityPreset.PNG_LOSSLESS, viewModel.uiState.value.exportQualityPreset)
-
-        // 3. Test Quick Intensity Cycling on Active Film Card (100% -> 70% -> 40% -> 100%) + Undo/Redo
+        composeTestRule.onNodeWithTag("export_image_button").assertIsDisplayed()
         // Open Filters panel first since panels start collapsed by default and on photo load
         composeTestRule.onNodeWithTag("tab_filters").performClick()
         composeTestRule.waitForIdle()
@@ -866,17 +864,7 @@ class ExampleRobolectricTest {
         assertEquals("alpine_daylight_16mm", viewModel.uiState.value.activeFilterId)
         assertEquals(1.0f, viewModel.uiState.value.params.filterIntensity, 1e-4f)
 
-        // Repeat tap on active card -> 70%
-        composeTestRule.onNodeWithTag("filter_alpine_daylight_16mm").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(0.70f, viewModel.uiState.value.params.filterIntensity, 1e-4f)
-
-        // Repeat tap on active card -> 40%
-        composeTestRule.onNodeWithTag("filter_alpine_daylight_16mm").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(0.40f, viewModel.uiState.value.params.filterIntensity, 1e-4f)
-
-        // Repeat tap on active card -> back to 100%
+        // Reselecting a look leaves the strength and history intact.
         composeTestRule.onNodeWithTag("filter_alpine_daylight_16mm").performClick()
         composeTestRule.waitForIdle()
         assertEquals(1.0f, viewModel.uiState.value.params.filterIntensity, 1e-4f)
@@ -7581,7 +7569,7 @@ class ExampleRobolectricTest {
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1.25f) }
         composeTestRule.onNodeWithText("125%").assertIsDisplayed()
         composeTestRule.onNodeWithTag("presets_vertical_list").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("quick_export_lut").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_export_lut").assertDoesNotExist()
     }
 
     @Test

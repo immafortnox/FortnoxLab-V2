@@ -188,6 +188,43 @@ object RecentPlatesStore {
         return items
     }
 
+    // Resolve only names created by SeriesStore. Never unlink a path from persisted metadata.
+    private fun privateFiles(context: Context, frame: RecentPlateItem): List<File> {
+        require(frame.id.matches(Regex("plate_[a-zA-Z0-9_-]+")))
+        val dir = File(context.filesDir, DIR_RECENT)
+        return listOf(".image", ".dng", "_thumb.jpg").map { File(dir, frame.id + it) }
+    }
+
+    private fun undoDirectory(context: Context, series: String): File {
+        require(series.matches(Regex("[a-zA-Z0-9_-]+")) && series != "pending")
+        return File(context.noBackupFilesDir, "sync-$series")
+    }
+
+    internal fun seriesBytes(context: Context, series: String, frames: List<RecentPlateItem>): Long {
+        val undo = undoDirectory(context, series).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        return undo + frames.filter { it.seriesId == series }.sumOf { frame ->
+            privateFiles(context, frame).sumOf { it.length() } +
+                File(context.noBackupFilesDir, "edits/${frame.id}.gz").length()
+        }
+    }
+
+    internal fun removeSeries(context: Context, series: String): List<RecentPlateItem> {
+        val (removed, kept) = loadRecent(context).partition { it.seriesId == series }
+        val undo = undoDirectory(context, series)
+        check(removed.isNotEmpty() && removed.none { it.id == com.example.SeriesStore.active(context) })
+        val retained = kept.mapTo(hashSetOf()) { it.id }
+        check(removed.none { it.id in retained })
+        val files = removed.flatMap { privateFiles(context, it) }
+        persistList(context, kept)
+        removed.forEach {
+            thumbs.remove(it.thumbPath)
+            DraftStore.remove(context, it.id)
+        }
+        val deleted = files.map { !it.exists() || it.delete() }
+        check(undo.deleteRecursively() && deleted.all { it })
+        return kept
+    }
+
     fun clearAll(context: Context) {
         try {
             thumbs.evictAll()

@@ -14,7 +14,7 @@ internal fun tonalLooks() = listOf(
                 HslColorBand.CYAN to ToneRotation(53f, -26f),
                 HslColorBand.BLUE to ToneRotation(37f, -69f)
             ),
-            bloomIntensity = .23f, bloomGlowMode = BloomGlowMode.PEARL_OPAL
+            silkNetIntensity = .14f, silkNetWarmth = -.38f, bloomIntensity = .23f, bloomGlowMode = BloomGlowMode.PEARL_OPAL
         )
     ),
     FilmPreset(
@@ -27,7 +27,7 @@ internal fun tonalLooks() = listOf(
                 HslColorBand.CYAN to ToneRotation(-60f, -135f),
                 HslColorBand.BLUE to ToneRotation(-92f, -171f)
             ),
-            halationIntensity = .29f, halationColorMode = HalationColorMode.PHOENIX_ORANGE
+            verticalPrismFlare = .16f, grainAmount = .09f, halationIntensity = .29f, halationColorMode = HalationColorMode.PHOENIX_ORANGE
         )
     )
 )

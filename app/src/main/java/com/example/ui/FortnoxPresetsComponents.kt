@@ -104,8 +104,6 @@ internal fun PresetCategoryStrip(
     onSelectCategory: (PresetCategory) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    exportingLut: Boolean,
-    onExportLut: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -168,7 +166,7 @@ internal fun PresetCategoryStrip(
                         testTag = "category_${category.name.lowercase(Locale.US)}",
                         onClick = {
                             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSelectCategory(category)
+                            onSelectCategory(if (active) PresetCategory.ALL else category)
                         }
                     )
                 }
@@ -180,15 +178,6 @@ internal fun PresetCategoryStrip(
                 isActive = isSearchVisible || searchQuery.isNotBlank(),
                 testTag = "search_presets_toggle",
                 onClick = onToggleSearch
-            )
-            LiquidGlassChip(
-                label = "LUT",
-                icon = Icons.Rounded.Download,
-                enabled = !exportingLut,
-                testTag = "quick_export_lut",
-                horizontalPadding = 8.dp,
-                modifier = Modifier.semantics { contentDescription = "Сохранить LUT" },
-                onClick = onExportLut
             )
         }
 
@@ -315,7 +304,12 @@ internal fun FilterQuickControls(
             }
         }
     }
-    val percentWidth = with(density) { 39.sp.toDp() }
+    val percentWidth = remember(measurer, density, style) {
+        with(density) {
+            measurer.measure("125%", style.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Normal),
+                softWrap = false).size.width.toDp() + 4.dp
+        }
+    }
     val gap = FortnoxGlassMetrics.ChipSpacing
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val space = maxWidth - FortnoxGlassMetrics.IconButtonSize - gap

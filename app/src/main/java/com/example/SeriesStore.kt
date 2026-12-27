@@ -81,6 +81,7 @@ internal suspend fun runBatch(
         } catch (_: OutOfMemoryError) {
             false
         }
+        if (!saved && stop()) break
         if (!saved) failed.add(id)
         progress(++done)
     }
@@ -96,6 +97,8 @@ internal data class SeriesSession(
     val progress: SeriesProgress? = null,
     val result: BatchResult? = null,
     val message: String? = null,
+    val openedAt: Long = System.nanoTime(),
+    val revisions: Map<String, Long> = emptyMap(),
     val stopping: Boolean = false
 ) {
     val series get() = frames.firstOrNull()?.seriesId

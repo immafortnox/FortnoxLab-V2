@@ -1,12 +1,12 @@
 package com.example
 
 object FortnoxPresetCatalog {
-    val presets: List<FilmPreset> = (
+    val presets: List<FilmPreset> = curate((
         buildPresetsPart1() + buildPresetsPart2() + buildPresetsPart3()
     ).map { calibratePhotochemicalBenchmark(it) } + buildReferencePresets() +
         buildReagentPresets() + buildFacadePresets() + buildAfterglowPresets() +
         buildDistrictPresets() + buildFablePresets() + buildLookingGlassPresets() + buildMiragePresets() + buildLanternPresets() +
-        buildPrismPresets() + tonalLooks()
+        buildPrismPresets() + tonalLooks())
 
     private fun buildPresetsPart1(): List<FilmPreset> = listOf(
         FilmPreset(

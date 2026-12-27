@@ -201,12 +201,12 @@ class EditorStabilityTest {
             assertTrue(profile in 238..247)
             assertEquals(1, vm.presets.count { it.id == grade.id || it.name == grade.name ||
                 it.stockCode == grade.stockCode || it.params.spectralProfile == profile })
-            assertEquals(FortnoxParams(spectralProfile = profile), grade.params)
             vm.applyPreset(grade)
             for (mode in listOf(FilterApplyMode.COLOR_ONLY, FilterApplyMode.WITH_EFFECTS)) {
                 vm.setFilterApplyMode(mode)
                 val state = vm.uiState.value
                 assertEquals(profile, state.params.spectralProfile)
+                assertEquals(mode == FilterApplyMode.WITH_EFFECTS, state.params.hasActiveEffects)
                 assertFalse(state.params.bypassFilmProfile)
                 assertTrue(state.params.requiresCompositePipeline())
                 assertTrue(grade in vm.visiblePresetsFor(state.copy(selectedPresetCategory = grade.category)))
@@ -483,8 +483,8 @@ class EditorStabilityTest {
                 sync()
                 assertTrue(renderer.isCurrent(latest))
                 val repeated = select("glass_gilt")
-                assertEquals(.7f, repeated.params.filterIntensity, .001f)
-                assertFalse(renderer.isCurrent(latest))
+                assertEquals(1f, repeated.params.filterIntensity, .001f)
+                assertTrue(renderer.isCurrent(latest))
                 val raw = select("bypass_raw")
                 assertTrue(raw.params.isCleanOriginalRender)
                 assertFalse(renderer.isCurrent(repeated))

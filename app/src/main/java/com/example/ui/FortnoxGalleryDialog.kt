@@ -1,6 +1,9 @@
 package com.example.ui
 
 import android.graphics.Bitmap
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
 import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -75,9 +78,24 @@ internal fun StudioGallerySourceDialog(
     onDismiss: () -> Unit,
     onSelectRecent: (RecentPlateItem) -> Unit,
     onClearRecent: () -> Unit,
+    activeSeries: String? = null,
+    onRemoveSeries: ((String) -> Unit)? = null,
     onOpenVisualGallery: () -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    var removal by remember { mutableStateOf<RecentPlateItem?>(null) }
+    val remove = removal
+    if (remove != null && remove.seriesId != null) {
+        val count = recentPlates.count { it.seriesId == remove.seriesId }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removal = null },
+            title = { Text("Удалить серию из $count кадров?") },
+            text = { Text(remove.displayName + "\nУдалятся рабочие копии и история правок. Оригиналы и экспорт останутся в галерее.") },
+            confirmButton = { TextButton(onClick = { onRemoveSeries?.invoke(remove.seriesId) }) { Text("Удалить") } },
+            dismissButton = { TextButton(onClick = { removal = null }) { Text("Отмена") } }
+        )
+        return
+    }
     if (confirmClear) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -198,7 +216,26 @@ internal fun StudioGallerySourceDialog(
                             val title = if (item.seriesId == null) item else item.copy(
                                 displayName = "Серия · ${counts[item.seriesId]}  /  ${item.displayName}"
                             )
-                            RecentPlateRow(title, hostView, onClick = { onSelectRecent(item) })
+                            val key = item.seriesId
+                            val app = LocalContext.current.applicationContext
+                            var size by remember(recentPlates, key) { mutableStateOf("") }
+                            LaunchedEffect(recentPlates, key) {
+                                if (key != null) size = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        android.text.format.Formatter.formatShortFileSize(app,
+                                            RecentPlatesStore.seriesBytes(app, key, recentPlates))
+                                    }.getOrDefault("")
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    RecentPlateRow(title, hostView, size, key != null && key == activeSeries) { onSelectRecent(item) }
+                                }
+                                if (key != null && key != activeSeries && onRemoveSeries != null)
+                                    IconButton(onClick = { removal = item }) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Удалить серию " + item.displayName, tint = TextSecondary)
+                                    }
+                            }
                         }
                     }
                 }
@@ -211,6 +248,8 @@ internal fun StudioGallerySourceDialog(
 private fun RecentPlateRow(
     item: RecentPlateItem,
     hostView: View,
+    size: String,
+    active: Boolean,
     onClick: () -> Unit
 ) {
     var thumbnail by remember(item.thumbPath) { mutableStateOf<Bitmap?>(null) }
@@ -271,7 +310,8 @@ private fun RecentPlateRow(
                 )
             if (item.width > 0 && item.height > 0) {
                 Text(
-                    (if (item.hasDraft) "Черновик · " else "") + "${item.width} × ${item.height}",
+                    if (item.seriesId != null) (if (active) "Открыта · " else "") + size
+                    else (if (item.hasDraft) "Черновик · " else "") + "${item.width} × ${item.height}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = TextSecondary
                 )

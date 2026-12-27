@@ -2109,7 +2109,6 @@ data class FortnoxUiState(
     val isLoadingImage: Boolean = false,
     val isAnalyzingPerspective: Boolean = false,
     val activeUprightMode: UprightMode? = null,
-    val isExporting: Boolean = false,
     val exportQualityPreset: ExportQualityPreset = ExportQualityPreset.JPG_MAX,
     val statusBannerMessage: String? = null,
     val lastSavedParams: FortnoxParams = FortnoxParams(),
@@ -2138,7 +2137,7 @@ data class FortnoxUiState(
         return if (mode == null) params.isEffectActive(tool) else params.isVintageOpticActive(mode)
     }
 
-    internal val exportBusy: Boolean get() = isExporting || isExportingLut || isLoadingImage
+    internal val exportBusy: Boolean get() = isExportingLut || isLoadingImage
 
     internal fun withSavedLook(snapshot: FortnoxUiState): FortnoxUiState {
         if (snapshot.plateLoadSequence != plateLoadSequence || snapshot.bitmap !== bitmap) return this
@@ -2208,7 +2207,7 @@ class FortnoxViewModel : ViewModel() {
         private const val KEY_ARCHIVED_PRESETS = "archived_preset_ids"
         private const val KEY_USER_RECIPES_JSON = "user_recipes_json_v1"
         private const val MAX_UNDO_STEPS = 30
-        private val recentIo = Dispatchers.IO.limitedParallelism(1)
+        internal val recentIo = Dispatchers.IO.limitedParallelism(1)
         private val draftScope = kotlinx.coroutines.CoroutineScope(recentIo + kotlinx.coroutines.SupervisorJob())
     }
 
@@ -2400,6 +2399,7 @@ class FortnoxViewModel : ViewModel() {
             try {
                 if (_uiState.value.recentPlates.none { it.id == id } && RecentPlatesStore.loadRecent(app).none { it.id == id }) return@launch
                 DraftStore.write(app, id, project)
+                refreshThumbs(setOf(id))
                 withContext(Dispatchers.Main) {
                     _uiState.update { s ->
                         if (s.recentPlates.any { it.id == id && it.hasDraft }) s
@@ -2725,7 +2725,7 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 userRecipes = updatedList,
-                activePresetId = recipeId,
+                activePresetId = if (it.filterApplyMode == FilterApplyMode.COLOR_ONLY) "bypass_raw" else recipeId,
                 activeFilterId = recipeId,
                 selectedPresetCategory = PresetCategory.RECIPES,
                 overriddenParams = emptySet()
@@ -2789,7 +2789,7 @@ class FortnoxViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 userRecipes = updatedList,
-                activePresetId = recipeId,
+                activePresetId = if (state.filterApplyMode == FilterApplyMode.COLOR_ONLY) "bypass_raw" else recipeId,
                 activeFilterId = recipeId,
                 overriddenParams = emptySet()
             )
@@ -3456,6 +3456,11 @@ class FortnoxViewModel : ViewModel() {
     }
 
     private val _series = MutableStateFlow(SeriesSession())
+    private fun refreshThumbs(ids: Collection<String>) {
+        if (series.value.frames.isEmpty()) return
+        val stamp = System.nanoTime()
+        _series.update { it.copy(revisions = it.revisions + ids.associateWith { stamp }) }
+    }
     internal val series = _series.asStateFlow()
     private val decodeLock = kotlinx.coroutines.sync.Mutex()
     private var allowRestore = true
@@ -3549,6 +3554,7 @@ class FortnoxViewModel : ViewModel() {
             val count = withContext(recentIo) {
                 SeriesUndo.sync(app, key, targets, reference, groups, ::report)
             }
+            if (count > 0) refreshThumbs(targets)
             _series.update { it.copy(canUndo = count > 0 || it.canUndo) }
             updateRecent { RecentPlatesStore.loadRecent(app) }
             postTransientBanner(if (count > 0) "Обновлено кадров · $count" else "Правки уже совпадают", 2200)
@@ -3562,6 +3568,7 @@ class FortnoxViewModel : ViewModel() {
         flushDraft(app)
         seriesOperation("Отмена синхронизации", 1) {
             val changed = withContext(recentIo) { SeriesUndo.undo(app, key) }
+            refreshThumbs(changed)
             val id = projectId
             if (id != null && id in changed) {
                 val project = withContext(recentIo) { DraftStore.read(app, id) ?: blankProject() }
@@ -3577,15 +3584,28 @@ class FortnoxViewModel : ViewModel() {
     internal fun exportSeries(context: Context, ids: Set<String>, quality: ExportQualityPreset) {
         if (geometryEditSession != null) return
         val app = context.applicationContext
+        val state = uiState.value
+        if (series.value.busy || state.exportBusy) return
+        _uiState.update { it.copy(exportQualityPreset = quality) }
         val frames = series.value.frames.filter { it.id in ids }.associateBy { it.id }
         val retry = series.value.result
         val active = projectId
         val current = uiState.value.snapshot()
         flushDraft(app)
-        seriesOperation("Экспорт", frames.size) {
-            val result = runBatch(frames.keys.toList(), quality, { series.value.stopping }, ::report) { id ->
+        val queue = if (series.value.frames.isEmpty()) listOf("single") else frames.keys.toList()
+        seriesOperation("Экспорт", queue.size) {
+            val result = runBatch(queue, quality, { series.value.stopping }, ::report) { id ->
+                if (id == "single" || id == active) {
+                    val preview = state.bitmap ?: return@runBatch false
+                    val saved = withContext(Dispatchers.Default) {
+                        renderAndSave(app, state.copy(exportQualityPreset = quality,
+                            params = current.params.normalizedForDirtyCheck()), preview) != null
+                    }
+                    if (saved) _uiState.update { it.withSavedLook(state) }
+                    return@runBatch saved
+                }
                 val item = frames.getValue(id)
-                val entry = if (id == active) current else withContext(recentIo) {
+                val entry = withContext(recentIo) {
                     DraftStore.read(app, id)?.current ?: blankProject().current
                 }
                 val uri = withContext(Dispatchers.IO) { RecentPlatesStore.cachedUri(app, item) } ?: return@runBatch false
@@ -3606,7 +3626,10 @@ class FortnoxViewModel : ViewModel() {
                 failed = retry.failed.filterNot { it in ids } + result.failed,
                 remaining = retry.remaining.filterNot { it in ids } + result.remaining
             )
-            _series.update { it.copy(result = combined) }
+            if (retry == null && combined.failed.isEmpty() && combined.remaining.isEmpty()) {
+                _series.update { it.copy(result = null) }
+                postTransientBanner("Сохранено · " + combined.saved, 2200)
+            } else _series.update { it.copy(result = combined) }
         }
     }
 
@@ -3709,6 +3732,16 @@ class FortnoxViewModel : ViewModel() {
                 _uiState.update { it.copy(isLoadingImage = false) }
                 postTransientBanner("Не удалось открыть выбранный файл", 2200L)
             }
+        }
+    }
+
+    internal fun removeSeries(context: Context, key: String) {
+        if (series.value.series == key) return
+        val app = context.applicationContext
+        seriesOperation("Удаление серии", 1) {
+            val revision = ++recentRevision
+            val items = withContext(recentIo) { RecentPlatesStore.removeSeries(app, key) }
+            if (recentRevision == revision) _uiState.update { it.copy(recentPlates = items) }
         }
     }
 
@@ -4308,379 +4341,31 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun setFilterApplyMode(mode: FilterApplyMode) {
-        val currentState = _uiState.value
-        if (currentState.filterApplyMode == mode) return
-
-        if (mode == FilterApplyMode.COLOR_ONLY) {
-            val activeLookId = if (currentState.activePresetId != "bypass_raw") {
-                currentState.activePresetId
-            } else {
-                currentState.activeFilterId
-            }
-            val activeLook = findLook(activeLookId, currentState)
-
-            if (currentState.activePresetId != "bypass_raw" && activeLook != null && !activeLook.isUserRecipe) {
-                recordUndoSnapshot()
-                val p = activeLook.params
-                val cur = currentState.params
-                val k = cur.filterIntensity.coerceIn(0f, 1.25f)
-                fun stripPresetOptic(key: String, currentVal: Float, presetVal: Float): Float {
-                    if (key in currentState.overriddenParams) return currentVal
-                    val expected = presetVal * k
-                    return if (abs(presetVal) > 0.005f && abs(currentVal - expected) < 0.025f) {
-                        0.0f
-                    } else {
-                        currentVal
-                    }
-                }
-                val nextGrain = stripPresetOptic("grainAmount", cur.grainAmount, p.grainAmount)
-                val nextHalo = stripPresetOptic("halationIntensity", cur.halationIntensity, p.halationIntensity)
-                val nextBloom = stripPresetOptic("bloomIntensity", cur.bloomIntensity, p.bloomIntensity)
-                val nextMist = stripPresetOptic("dreamMist", cur.dreamMist, p.dreamMist)
-                val nextVignette = stripPresetOptic("vignette", cur.vignette, p.vignette)
-                val nextSharp = stripPresetOptic("sharpness", cur.sharpness, p.sharpness)
-                val nextCa = stripPresetOptic("chromaticAberration", cur.chromaticAberration, p.chromaticAberration)
-                val nextAnam = stripPresetOptic("anamorphicStreak", cur.anamorphicStreak, p.anamorphicStreak)
-                val nextTrail = stripPresetOptic("shutterTrail", cur.shutterTrail, p.shutterTrail)
-                val nextStar = stripPresetOptic("starburst", cur.starburst, p.starburst)
-                val nextHelios = stripPresetOptic("heliosSwirl", cur.heliosSwirl, p.heliosSwirl)
-                val nextLomo = stripPresetOptic("lomoAstigmatism", cur.lomoAstigmatism, p.lomoAstigmatism)
-                val nextGelFlood = stripPresetOptic("gelFloodIntensity", cur.gelFloodIntensity, p.gelFloodIntensity)
-                val nextAuraHalo = stripPresetOptic("auraHaloIntensity", cur.auraHaloIntensity, p.auraHaloIntensity)
-                val nextSpectralFringe = stripPresetOptic("spectralFringeIntensity", cur.spectralFringeIntensity, p.spectralFringeIntensity)
-                val nextVaselineVeil = stripPresetOptic("vaselineVeil", cur.vaselineVeil, p.vaselineVeil)
-                val nextGrainChroma = stripPresetOptic("grainChroma", cur.grainChroma, p.grainChroma)
-                val nextEmulsionTraces = if ("emulsionTraces" in currentState.overriddenParams) {
-                    cur.emulsionTraces
-                } else if (p.emulsionTraces > 0f) 0f else cur.emulsionTraces
-                val nextOrtonSpill = stripPresetOptic("ortonSpillIntensity", cur.ortonSpillIntensity, p.ortonSpillIntensity)
-                val nextRisoMisregistration = stripPresetOptic("risoMisregistration", cur.risoMisregistration, p.risoMisregistration)
-                val nextFlashFalloff = stripPresetOptic("flashFalloff", cur.flashFalloff, p.flashFalloff)
-                val nextRetroPixel = stripPresetOptic("retroPixelIntensity", cur.retroPixelIntensity, p.retroPixelIntensity)
-                val nextCrtMonitor = stripPresetOptic("crtIntensity", cur.crtIntensity, p.crtIntensity)
-                val nextY2kLcd = stripPresetOptic("y2kLcdIntensity", cur.y2kLcdIntensity, p.y2kLcdIntensity)
-                val nextTelecine = stripPresetOptic("telecineTexture", cur.telecineTexture, p.telecineTexture)
-                val nextBleach = stripPresetOptic("bleachBypass", cur.bleachBypass, p.bleachBypass)
-                val nextAutochrome = stripPresetOptic("autochromeStarch", cur.autochromeStarch, p.autochromeStarch)
-                val nextCollodion = stripPresetOptic("collodionPlate", cur.collodionPlate, p.collodionPlate)
-                val nextDyeTransfer = stripPresetOptic("dyeTransfer", cur.dyeTransfer, p.dyeTransfer)
-                val nextVhsChromaSmear = stripPresetOptic("vhsChromaSmear", cur.vhsChromaSmear, p.vhsChromaSmear)
-                val nextVhsLumaSharpen = stripPresetOptic("vhsLumaSharpen", cur.vhsLumaSharpen, p.vhsLumaSharpen)
-                val nextVhsChromaNoise = stripPresetOptic("vhsChromaNoise", cur.vhsChromaNoise, p.vhsChromaNoise)
-                val nextVhsLineJitter = stripPresetOptic("vhsLineJitter", cur.vhsLineJitter, p.vhsLineJitter)
-                val nextVhsTapeFloor = stripPresetOptic("vhsTapeFloor", cur.vhsTapeFloor, p.vhsTapeFloor)
-                val nextVhsFloorTint = if (nextVhsTapeFloor <= 0.001f) 0.0f else cur.vhsFloorTint
-                val nextOffsetPrintScreen = stripPresetOptic("offsetPrintScreen", cur.offsetPrintScreen, p.offsetPrintScreen)
-                val nextEdgeGlowIntensity = stripPresetOptic("edgeGlowIntensity", cur.edgeGlowIntensity, p.edgeGlowIntensity)
-                val nextEdgeGlowStyle = if (nextEdgeGlowIntensity <= 0.001f) 0 else cur.edgeGlowStyle
-                val nextVerticalPrismFlare = stripPresetOptic("verticalPrismFlare", cur.verticalPrismFlare, p.verticalPrismFlare)
-                val nextSoftFocusDiffusion = stripPresetOptic("softFocusDiffusion", cur.softFocusDiffusion, p.softFocusDiffusion)
-                val nextStepPrintGhost = stripPresetOptic("stepPrintGhost", cur.stepPrintGhost, p.stepPrintGhost)
-                val nextVerticalGlassStreak = stripPresetOptic("verticalGlassStreak", cur.verticalGlassStreak, p.verticalGlassStreak)
-                val nextCausticGlint = stripPresetOptic("causticGlint", cur.causticGlint, p.causticGlint)
-                val nextFrostedGlass = stripPresetOptic("frostedGlass", cur.frostedGlass, p.frostedGlass)
-                val nextRainyGlassIntensity = stripPresetOptic("rainyGlassIntensity", cur.rainyGlassIntensity, p.rainyGlassIntensity)
-                val nextLiquidChromeIntensity = stripPresetOptic("liquidChromeIntensity", cur.liquidChromeIntensity, p.liquidChromeIntensity)
-                val nextPrismEdgeSmear = stripPresetOptic("prismEdgeSmear", cur.prismEdgeSmear, p.prismEdgeSmear)
-                val nextFractalEcho = stripPresetOptic("fractalEcho", cur.fractalEcho, p.fractalEcho)
-                val nextIcmShutterBlur = stripPresetOptic("icmShutterBlur", cur.icmShutterBlur, p.icmShutterBlur)
-                val nextSplitPrism = stripPresetOptic("splitPrism", cur.splitPrism, p.splitPrism)
-                val nextHaloPrism = stripPresetOptic("haloPrism", cur.haloPrism, p.haloPrism)
-                val nextSpectralPrism = stripPresetOptic("spectralPrism", cur.spectralPrism, p.spectralPrism)
-                val nextPorcelainGloss = stripPresetOptic("porcelainGloss", cur.porcelainGloss, p.porcelainGloss)
-                val nextHologramIntensity = stripPresetOptic("hologramIntensity", cur.hologramIntensity, p.hologramIntensity)
-                val nextSilkNetIntensity = stripPresetOptic("silkNetIntensity", cur.silkNetIntensity, p.silkNetIntensity)
-                val nextSilkNetGrid = stripPresetOptic("silkNetGrid", cur.silkNetGrid, p.silkNetGrid)
-                val nextCcdFlashIntensity = stripPresetOptic("ccdFlashIntensity", cur.ccdFlashIntensity, p.ccdFlashIntensity)
-                val nextCcdVerticalSmear = stripPresetOptic("ccdVerticalSmear", cur.ccdVerticalSmear, p.ccdVerticalSmear)
-                val nextFilmLeakIntensity = stripPresetOptic("filmLeakIntensity", cur.filmLeakIntensity, p.filmLeakIntensity)
-                val nextDreamcorePrismIntensity = stripPresetOptic("dreamcorePrismIntensity", cur.dreamcorePrismIntensity, p.dreamcorePrismIntensity)
-                val nextDreamcoreAuraIntensity = stripPresetOptic("dreamcoreAuraIntensity", cur.dreamcoreAuraIntensity, p.dreamcoreAuraIntensity)
-                val nextStarDiffIntensity = stripPresetOptic("starDiffIntensity", cur.starDiffIntensity, p.starDiffIntensity)
-                val nextRisographPrint = stripPresetOptic("risographPrint", cur.risographPrint, p.risographPrint)
-                val nextZineCopyPrint = stripPresetOptic("zineCopyPrint", cur.zineCopyPrint, p.zineCopyPrint)
-                val nextLithoPrint = stripPresetOptic("lithoPrint", cur.lithoPrint, p.lithoPrint)
-                val nextSabattierSolarize = stripPresetOptic("sabattierSolarize", cur.sabattierSolarize, p.sabattierSolarize)
-                val nextPlatinumPrint = stripPresetOptic("platinumPrint", cur.platinumPrint, p.platinumPrint)
-                val nextFisheyeStrength = stripPresetOptic("fisheyeOptics", cur.fisheyeOptics.strength, p.fisheyeOptics.strength)
-                val nextFisheyeOptics = if (nextFisheyeStrength <= 0.001f && p.fisheyeOptics.isActive && "fisheyeOptics" !in currentState.overriddenParams) {
-                    FisheyeOpticsParams()
-                } else {
-                    cur.fisheyeOptics
-                }
-
-                _uiState.update { state ->
-                    state.copy(
-                        filterApplyMode = mode,
-                        activePresetId = "bypass_raw",
-                        activeFilterId = activeLook.id,
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty(),
-                        statusBannerMessage = null,
-                        params = state.params.copy(
-                            grainAmount = nextGrain,
-                            halationIntensity = nextHalo,
-                            bloomIntensity = nextBloom,
-                            dreamMist = nextMist,
-                            gelFloodIntensity = nextGelFlood,
-                            editorial = state.params.editorial.copy(
-                                lab = LabSettings(cur.editorial.lab.layers.filterKeys {
-                                    !it.spatial || it.key in currentState.overriddenParams || it !in p.editorial.lab.layers
-                                }),
-                                auraHaloIntensity = nextAuraHalo,
-                                spectralFringeIntensity = nextSpectralFringe,
-                                vaselineVeil = nextVaselineVeil,
-                                grainChroma = nextGrainChroma,
-                                bandA = if ("bandA" !in currentState.overriddenParams && p.editorial.bandA.amount > 0f) SpectralBand.Sky else cur.editorial.bandA,
-                                bandB = if ("bandB" !in currentState.overriddenParams && p.editorial.bandB.amount > 0f) SpectralBand.Leaves else cur.editorial.bandB,
-                                fluorescence = if ("fluorescence" !in currentState.overriddenParams && p.editorial.fluorescence.amount > 0f) SpectralBand.UV else cur.editorial.fluorescence,
-                                chemicalBath = if ("chemicalBath" !in currentState.overriddenParams && p.editorial.chemicalBath.strength > 0f) ChemicalBath() else cur.editorial.chemicalBath,
-                                emulsionTraces = nextEmulsionTraces,
-                                mistScatter = if (nextMist <= 0.001f && "mistScatter" !in currentState.overriddenParams) 0f else cur.mistScatter,
-                                gelOffset = if (nextGelFlood <= 0.001f && "gelOffset" !in currentState.overriddenParams) 0f else cur.gelOffset,
-                                ortonSpillIntensity = nextOrtonSpill,
-                                risoMisregistration = nextRisoMisregistration,
-                                flashFalloff = nextFlashFalloff,
-                                retroPixelIntensity = nextRetroPixel,
-                                crtIntensity = nextCrtMonitor,
-                                y2kLcdIntensity = nextY2kLcd,
-                                starDiffShape = if (nextStarDiffIntensity <= 0.001f && "starDiffShape" !in currentState.overriddenParams) 0 else cur.starDiffShape,
-                                starDiffTone = if (nextStarDiffIntensity <= 0.001f && "starDiffTone" !in currentState.overriddenParams) 0 else cur.starDiffTone,
-                                starDiffDispersion = if (nextStarDiffIntensity <= 0.001f && "starDiffDispersion" !in currentState.overriddenParams) 0.0f else cur.starDiffDispersion,
-                                starDiffSoftness = if (nextStarDiffIntensity <= 0.001f && "starDiffSoftness" !in currentState.overriddenParams) 0.0f else cur.starDiffSoftness,
-                                pointIsolation = if (nextStarDiffIntensity <= 0.001f && "pointIsolation" !in currentState.overriddenParams) 0.0f else cur.pointIsolation,
-                                frostedGlassPattern = if (nextFrostedGlass <= 0.001f && "frostedGlassPattern" !in currentState.overriddenParams) 0 else cur.frostedGlassPattern,
-                                frostedGlassScale = if (nextFrostedGlass <= 0.001f && "frostedGlassScale" !in currentState.overriddenParams) 0.0f else cur.frostedGlassScale,
-                                frostedGlassAngle = if (nextFrostedGlass <= 0.001f && "frostedGlassAngle" !in currentState.overriddenParams) 0.0f else cur.frostedGlassAngle
-                            ),
-                            vignette = nextVignette,
-                            sharpness = nextSharp,
-                            chromaticAberration = nextCa,
-                            anamorphicStreak = nextAnam,
-                            shutterTrail = nextTrail,
-                            starburst = nextStar,
-                            heliosSwirl = nextHelios,
-                            lomoAstigmatism = nextLomo,
-                            telecineTexture = nextTelecine,
-                            bleachBypass = nextBleach,
-                            autochromeStarch = nextAutochrome,
-                            collodionPlate = nextCollodion,
-                            dyeTransfer = nextDyeTransfer,
-                            vhsChromaSmear = nextVhsChromaSmear,
-                            vhsLumaSharpen = nextVhsLumaSharpen,
-                            vhsChromaNoise = nextVhsChromaNoise,
-                            vhsLineJitter = nextVhsLineJitter,
-                            vhsTapeFloor = nextVhsTapeFloor,
-                            vhsFloorTint = nextVhsFloorTint,
-                            offsetPrintScreen = nextOffsetPrintScreen,
-                            edgeGlowIntensity = nextEdgeGlowIntensity,
-                            edgeGlowStyle = nextEdgeGlowStyle,
-                            verticalPrismFlare = nextVerticalPrismFlare,
-                            softFocusDiffusion = nextSoftFocusDiffusion,
-                            stepPrintGhost = nextStepPrintGhost,
-                            verticalGlassStreak = nextVerticalGlassStreak,
-                            causticGlint = nextCausticGlint,
-                            frostedGlass = nextFrostedGlass,
-                            rainyGlassIntensity = nextRainyGlassIntensity,
-                            liquidChromeIntensity = nextLiquidChromeIntensity,
-                            prismEdgeSmear = nextPrismEdgeSmear,
-                            fractalEcho = nextFractalEcho,
-                            icmShutterBlur = nextIcmShutterBlur,
-                            splitPrism = nextSplitPrism,
-                            haloPrism = nextHaloPrism,
-                            spectralPrism = nextSpectralPrism,
-                            porcelainGloss = nextPorcelainGloss,
-                            hologramIntensity = nextHologramIntensity,
-                            silkNetIntensity = nextSilkNetIntensity,
-                            silkNetGrid = nextSilkNetGrid,
-                            ccdFlashIntensity = nextCcdFlashIntensity,
-                            ccdVerticalSmear = nextCcdVerticalSmear,
-                            filmLeakIntensity = nextFilmLeakIntensity,
-                            dreamcorePrismIntensity = nextDreamcorePrismIntensity,
-                            dreamcoreAuraIntensity = nextDreamcoreAuraIntensity,
-                            starDiffIntensity = nextStarDiffIntensity,
-                            risographPrint = nextRisographPrint,
-                            zineCopyPrint = nextZineCopyPrint,
-                            lithoPrint = nextLithoPrint,
-                            sabattierSolarize = nextSabattierSolarize,
-                            platinumPrint = nextPlatinumPrint,
-                            fisheyeOptics = nextFisheyeOptics
-                        )
-                    )
-                }
-            } else {
-                _uiState.update { it.copy(filterApplyMode = mode) }
-            }
-        } else {
-            val activeLook = if (currentState.activeFilterId != "bypass_raw") {
-                findLook(currentState.activeFilterId, currentState)
-            } else {
-                null
-            }
-            if (activeLook != null && !activeLook.isUserRecipe) {
-                applyPreset(activeLook, preserveManualOverrides = true)
-            } else {
-                _uiState.update { it.copy(filterApplyMode = mode) }
-            }
-        }
+        val state = _uiState.value
+        if (state.filterApplyMode == mode) return
+        val id = state.activePresetId.takeUnless { it == "bypass_raw" } ?: state.activeFilterId
+        val look = if (id == "bypass_raw") null else findLook(id, state)
+        if (look == null) _uiState.update { it.copy(filterApplyMode = mode) }
+        else applyLook(look, mode, true)
     }
 
-    fun applyFilterOrPreset(preset: FilmPreset) {
-        if (!preset.isUserRecipe && _uiState.value.filterApplyMode == FilterApplyMode.COLOR_ONLY) {
-            applyColorFilter(preset)
-        } else {
-            applyPreset(preset)
-        }
-    }
+    fun applyFilterOrPreset(preset: FilmPreset) = applyLook(preset, uiState.value.filterApplyMode, false)
 
-    // Use the slider path so a repeated tap cannot reload the preset over manual edits.
-    private fun cycleLookStrength(preset: FilmPreset) {
-        val current = _uiState.value.params.filterIntensity
-        val strength = when {
-            current > .85f -> .7f
-            current > .55f -> .4f
-            else -> 1f
-        }
-        setFilterIntensity(strength, continuous = false)
-        postTransientBanner("${preset.name} · ${(strength * 100).roundToInt()}%", 1200L)
-    }
+    fun applyColorFilter(preset: FilmPreset) = applyLook(preset, FilterApplyMode.COLOR_ONLY, false)
 
-    fun applyColorFilter(preset: FilmPreset) {
-        val current = _uiState.value
-        if (preset.id != "bypass_raw" && current.activePresetId == "bypass_raw" &&
-            current.activeFilterId == preset.id) return cycleLookStrength(preset)
+    fun applyPreset(preset: FilmPreset, preserveManualOverrides: Boolean = false) =
+        applyLook(preset, FilterApplyMode.WITH_EFFECTS, preserveManualOverrides)
+
+    private fun applyLook(preset: FilmPreset, mode: FilterApplyMode, preserveManualOverrides: Boolean) {
+        val before = uiState.value
+        val color = mode == FilterApplyMode.COLOR_ONLY
+        if (!preserveManualOverrides && preset.id != "bypass_raw" && before.filterApplyMode == mode &&
+            (if (color) before.activeFilterId else before.activePresetId) == preset.id) return
         bannerDismissJob?.cancel()
         recordUndoSnapshot()
         _uiState.update { state ->
             val cur = state.params
-            val p = preset.params
-            val previousLookId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
-            val previousLook = findLook(previousLookId, state)
-            val nextIntensity = when {
-                preset.id == "bypass_raw" -> 1.0f
-                cur.filterIntensity < 0.05f -> 1.0f
-                else -> cur.filterIntensity.coerceIn(0.15f, 1.25f)
-            }
-            val (nextChemistry, nextShiftIntensity) = when {
-                p.filmChemistry > 0.01f -> p.filmChemistry to p.channelShiftIntensity
-                previousLook != null && previousLook.params.filmChemistry > 0.01f -> 0.0f to 0.0f
-                else -> cur.filmChemistry to cur.channelShiftIntensity
-            }
-            state.copy(
-                activeFilterId = preset.id,
-                activePresetId = "bypass_raw",
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = redoStack.isNotEmpty(),
-                overriddenParams = emptySet(),
-                statusBannerMessage = null,
-                params = cur.copy(
-                    bypassFilmProfile = false,
-                    bypassDeveloper = false,
-                    bypassCompression = false,
-                    bypassExpand = false,
-                    bypassPrint = false,
-                    bypassColorHead = false,
-                    filterIntensity = nextIntensity,
-                    filmChemistry = nextChemistry,
-                    channelShiftIntensity = nextShiftIntensity,
-                    spectralProfile = p.spectralProfile,
-                    filmRollOff = p.filmRollOff,
-                    pushProcess = p.pushProcess,
-                    devContrastBoost = p.devContrastBoost,
-                    devGamma = p.devGamma,
-                    devColorSeparation = p.devColorSeparation,
-                    compWhitePoint = p.compWhitePoint,
-                    compTonalRange = p.compTonalRange,
-                    compImpact = p.compImpact,
-                    expandBlackPoint = p.expandBlackPoint,
-                    expandWhitePoint = p.expandWhitePoint,
-                    printPaperProfile = p.printPaperProfile,
-                    printTonalContrast = p.printTonalContrast,
-                    colorHeadYellowBlue = p.colorHeadYellowBlue,
-                    colorHeadMagentaGreen = p.colorHeadMagentaGreen,
-                    colorHeadCyanRed = p.colorHeadCyanRed,
-                    colorHeadShadowsTone = p.colorHeadShadowsTone,
-                    colorHeadMidtonesTone = p.colorHeadMidtonesTone,
-                    colorHeadHighlightsTone = p.colorHeadHighlightsTone,
-                    colorHeadPreserveExposure = p.colorHeadPreserveExposure,
-                    exposure = p.exposure,
-                    brightness = p.brightness,
-                    contrast = p.contrast,
-                    clarity = p.clarity,
-                    dehaze = p.dehaze,
-                    highlights = p.highlights,
-                    shadows = p.shadows,
-                    warmthShift = p.warmthShift,
-                    tintShift = p.tintShift,
-                    saturation = p.saturation,
-                    colorDensity = p.colorDensity,
-                    subtractiveDepth = p.subtractiveDepth,
-                    fade = p.fade,
-                    shadowTintR = p.shadowTintR,
-                    shadowTintG = p.shadowTintG,
-                    shadowTintB = p.shadowTintB,
-                    highlightTintR = p.highlightTintR,
-                    highlightTintG = p.highlightTintG,
-                    highlightTintB = p.highlightTintB,
-                    spectralCrossIntensity = p.spectralCrossIntensity,
-                    spectralCrossHiHue = p.spectralCrossHiHue,
-                    spectralCrossShHue = p.spectralCrossShHue,
-                    toneRotations = p.toneRotations,
-                    hslRedHue = p.hslRedHue,
-                    hslRedSat = p.hslRedSat,
-                    hslRedLum = p.hslRedLum,
-                    hslOrangeHue = p.hslOrangeHue,
-                    hslOrangeSat = p.hslOrangeSat,
-                    hslOrangeLum = p.hslOrangeLum,
-                    hslYellowHue = p.hslYellowHue,
-                    hslYellowSat = p.hslYellowSat,
-                    hslYellowLum = p.hslYellowLum,
-                    hslGreenHue = p.hslGreenHue,
-                    hslGreenSat = p.hslGreenSat,
-                    hslGreenLum = p.hslGreenLum,
-                    hslCyanHue = p.hslCyanHue,
-                    hslCyanSat = p.hslCyanSat,
-                    hslCyanLum = p.hslCyanLum,
-                    hslBlueHue = p.hslBlueHue,
-                    hslBlueSat = p.hslBlueSat,
-                    hslBlueLum = p.hslBlueLum,
-                    curveMasterBlack = p.curveMasterBlack,
-                    curveMasterShadows = p.curveMasterShadows,
-                    curveMasterMidtones = p.curveMasterMidtones,
-                    curveMasterHighlights = p.curveMasterHighlights,
-                    curveMasterWhite = p.curveMasterWhite,
-                    curveRedBlack = p.curveRedBlack,
-                    curveRedShadows = p.curveRedShadows,
-                    curveRedMidtones = p.curveRedMidtones,
-                    curveRedHighlights = p.curveRedHighlights,
-                    curveRedWhite = p.curveRedWhite,
-                    curveGreenBlack = p.curveGreenBlack,
-                    curveGreenShadows = p.curveGreenShadows,
-                    curveGreenMidtones = p.curveGreenMidtones,
-                    curveGreenHighlights = p.curveGreenHighlights,
-                    curveGreenWhite = p.curveGreenWhite,
-                    curveBlueBlack = p.curveBlueBlack,
-                    curveBlueShadows = p.curveBlueShadows,
-                    curveBlueMidtones = p.curveBlueMidtones,
-                    curveBlueHighlights = p.curveBlueHighlights,
-                    curveBlueWhite = p.curveBlueWhite
-                )
-            )
-        }
-    }
-
-    /**
-     * Applies the complete analog preset (Color Grade + Curves + Halation + Bloom + Mist + Grain + Optical FX).
-     * Tapping the already-active preset card cycles intensity through 100% -> 70% -> 40% -> 100%.
-     */
-    fun applyPreset(preset: FilmPreset, preserveManualOverrides: Boolean = false) {
-        if (!preserveManualOverrides && preset.id != "bypass_raw" &&
-            _uiState.value.activePresetId == preset.id) return cycleLookStrength(preset)
-        bannerDismissJob?.cancel()
-        recordUndoSnapshot()
-        _uiState.update { state ->
-            val cur = state.params
-            val p = preset.params
+            val p = if (color) Lut3dEngine.stripSpatialParamsForLutBake(preset.params) else preset.params
             val nextIntensity = when {
                 preset.id == "bypass_raw" -> 1.0f
                 preserveManualOverrides -> cur.filterIntensity.coerceIn(0f, 1.25f)
@@ -4690,7 +4375,7 @@ class FortnoxViewModel : ViewModel() {
             }
             val effectScale = when {
                 preset.id == "bypass_raw" -> 1.0f
-                preset.isUserRecipe -> 1.0f
+                preset.isUserRecipe -> nextIntensity / max(.15f, p.filterIntensity)
                 else -> nextIntensity
             }
             val retainOverrides = preserveManualOverrides
@@ -4699,8 +4384,8 @@ class FortnoxViewModel : ViewModel() {
                 if (retainOverrides && key in nextOverrides) currentVal else presetVal
 
             state.copy(
-                filterApplyMode = if (preserveManualOverrides) FilterApplyMode.WITH_EFFECTS else state.filterApplyMode,
-                activePresetId = preset.id,
+                filterApplyMode = mode,
+                activePresetId = if (color) "bypass_raw" else preset.id,
                 activeFilterId = preset.id,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
@@ -4889,7 +4574,7 @@ class FortnoxViewModel : ViewModel() {
                             strength = (p.fisheyeOptics.strength * effectScale).coerceIn(0.0f, 1.0f)
                         )
                     ),
-                    galleryFrame = if (preserveManualOverrides || !preset.isUserRecipe) cur.galleryFrame else p.galleryFrame,
+                    galleryFrame = if (color || preserveManualOverrides || !preset.isUserRecipe) cur.galleryFrame else p.galleryFrame,
                     pushProcess = keepOrPreset("pushProcess", cur.pushProcess, (p.pushProcess * effectScale).coerceIn(-1.0f, 2.0f)),
                     filmRollOff = if (preserveManualOverrides) cur.filmRollOff else p.filmRollOff,
                     filmChemistry = keepOrPreset("filmChemistry", cur.filmChemistry, p.filmChemistry),
@@ -5172,9 +4857,29 @@ class FortnoxViewModel : ViewModel() {
                     vignette = if ("vignette" in overridden) cur.vignette else (p.vignette * effectScale).coerceIn(-1.0f, 1.0f)
                 )
             } else {
-                cur.copy(
-                    filterIntensity = clamped
-                )
+                val look = state.activeFilterId.takeUnless { it == "bypass_raw" }?.let { findLook(it, state) }
+                if (look == null) cur.copy(filterIntensity = clamped) else {
+                    val scale = if (look.isUserRecipe) clamped / max(.15f, look.params.filterIntensity) else clamped
+                    val p = look.params
+                    val layers = p.editorial
+                    fun scaled(key: String, value: Float, base: Float) =
+                        if (key in overridden) value else (base * scale).coerceIn(0f, 1f)
+                    cur.copy(
+                        filterIntensity = clamped,
+                        bleachBypass = scaled("bleachBypass", cur.bleachBypass, p.bleachBypass),
+                        dyeTransfer = scaled("dyeTransfer", cur.dyeTransfer, p.dyeTransfer),
+                        sabattierSolarize = scaled("sabattierSolarize", cur.sabattierSolarize, p.sabattierSolarize),
+                        platinumPrint = scaled("platinumPrint", cur.platinumPrint, p.platinumPrint),
+                        pushProcess = if ("pushProcess" in overridden) cur.pushProcess else (p.pushProcess * scale).coerceIn(-1f, 2f),
+                        channelShiftIntensity = if ("channelShiftIntensity" in overridden) cur.channelShiftIntensity
+                            else (p.channelShiftIntensity * scale).coerceIn(0f, 1.25f),
+                        editorial = cur.editorial.copy(
+                            bandA = if ("bandA" in overridden) cur.editorial.bandA else layers.bandA.scaled(scale),
+                            bandB = if ("bandB" in overridden) cur.editorial.bandB else layers.bandB.scaled(scale),
+                            lab = layers.lab.colorOnly().applied(cur.editorial.lab, overridden, scale)
+                        )
+                    )
+                }
             }
             state.copy(
                 canUndo = undoStack.isNotEmpty(),
@@ -5202,22 +4907,12 @@ class FortnoxViewModel : ViewModel() {
             presets.filter { it.id == "bypass_raw" || !archived.contains(it.id) }
         }
         val byCategory = when (state.selectedPresetCategory) {
-            PresetCategory.ALL -> if (visibleRecipes.isEmpty()) visibleCatalog else visibleRecipes + visibleCatalog
+            PresetCategory.ALL -> if (visibleRecipes.isEmpty()) visibleCatalog else visibleCatalog.take(1) + visibleRecipes + visibleCatalog.drop(1)
             PresetCategory.FAVORITES -> (visibleRecipes + visibleCatalog).filter { state.favoritePresetIds.contains(it.id) }
             PresetCategory.RECIPES -> visibleRecipes
             else -> visibleCatalog.filter { it.category == state.selectedPresetCategory || it.id == "bypass_raw" }
         }
-        val query = state.presetSearchQuery.trim()
-        return if (query.isEmpty()) {
-            byCategory
-        } else {
-            byCategory.filter {
-                it.name.contains(query, ignoreCase = true) ||
-                    it.previousName?.contains(query, ignoreCase = true) == true ||
-                    it.subtitle.contains(query, ignoreCase = true) ||
-                    it.stockCode.contains(query, ignoreCase = true)
-            }
-        }
+        return byCategory.matchingPresets(state.presetSearchQuery)
     }
 
     /**
@@ -5231,8 +4926,12 @@ class FortnoxViewModel : ViewModel() {
             return
         }
         val currentId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
-        val curIdx = filtered.indexOfFirst { it.id == currentId }.let { if (it < 0) 0 else it }
-        val nextIdx = (curIdx + delta + filtered.size) % filtered.size
+        val curIdx = filtered.indexOfFirst { it.id == currentId }
+        val nextIdx = when {
+            curIdx >= 0 -> Math.floorMod(curIdx + delta, filtered.size)
+            delta < 0 -> filtered.lastIndex
+            else -> 0
+        }
         val targetPreset = filtered[nextIdx]
         applyFilterOrPreset(targetPreset)
         postTransientBanner("${targetPreset.name} (${nextIdx + 1}/${filtered.size})", 1200L)
@@ -8561,15 +8260,6 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun toggleExportFormat() {
-        val entries = ExportQualityPreset.entries
-        _uiState.update { state ->
-            val nextIdx = (entries.indexOf(state.exportQualityPreset) + 1) % entries.size
-            val nextPreset = entries[nextIdx]
-            state.copy(exportQualityPreset = nextPreset)
-        }
-    }
-
     // Gesture Zoom & Pan
     fun onTransformGesture(zoomChange: Float, panDeltaNormX: Float, panDeltaNormY: Float) {
         if (_uiState.value.params.isGeometryEditActive) return
@@ -8643,42 +8333,6 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    fun exportFullResolution(context: Context) {
-        val currentState = _uiState.value
-        val previewBitmap = currentState.bitmap ?: return
-        if (currentState.exportBusy || series.value.busy) return
-        val app = context.applicationContext
-
-        bannerDismissJob?.cancel()
-        _uiState.update {
-            it.copy(
-                isExporting = true,
-                statusBannerMessage = null
-            )
-        }
-
-        viewModelScope.launch {
-            val fileName = try {
-                withContext(Dispatchers.Default) { renderAndSave(app, currentState, previewBitmap) }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                null
-            } catch (_: OutOfMemoryError) {
-                null
-            }
-            _uiState.update { state ->
-                val saved = if (fileName != null) state.withSavedLook(currentState) else state
-                saved.copy(isExporting = false)
-            }
-            if (fileName != null) {
-                postTransientBanner("${app.getString(R.string.export_success_prefix)}$fileName", 2200L)
-            } else {
-                postTransientBanner("Ошибка сохранения снимка", 2200L)
-            }
-        }
-    }
-
     private suspend fun renderAndSave(app: Context, snapshot: FortnoxUiState, preview: Bitmap): String? {
         ShaderBinaryCache.init(app)
         val quality = snapshot.exportQualityPreset
@@ -8694,9 +8348,11 @@ class FortnoxViewModel : ViewModel() {
             val renderParams = if (params.isEffectActive(EffectToolItem.INFRARED)) {
                 params.withPortraitRegions(PortraitRegions.detect(preview))
             } else params
+            if (series.value.stopping) return null
             output = FortnoxGlRenderer.renderFullResolutionExport(
                 input, renderParams, snapshot.customLut, quality.maxDimension
             ) ?: return null
+            if (series.value.stopping) return null
             return ImageIoManager.saveBitmapToMediaStore(
                 app, output, quality.asPng, quality.jpegQuality, quality.maxDimension
             )

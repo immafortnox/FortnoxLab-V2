@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.FilmPreset
+import com.example.matchingPresets
 import com.example.PresetCategory
 import com.example.R
 import com.example.ui.theme.ControlActive
@@ -115,9 +116,7 @@ internal fun StudioMenuSheetDialog(
     onSavePreset: () -> Unit = {},
     onResetPreset: (() -> Unit)? = null,
     activeLutTitle: String? = null,
-    exportEnabled: Boolean = true,
     onImportCubeLut: () -> Unit = {},
-    onExportCubeLut: () -> Unit = {}
 ) {
     val activeCount = (totalArchivableCount - archivedCount).coerceAtLeast(0)
 
@@ -210,16 +209,6 @@ internal fun StudioMenuSheetDialog(
                 }
             )
 
-            if (!filterMenu && exportEnabled) StudioMenuActionCard(
-                icon = Icons.Rounded.Download,
-                title = stringResource(R.string.lut3d_export_title),
-                accentColor = TextPrimary,
-                testTag = "studio_menu_export_lut",
-                onClick = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    onExportCubeLut()
-                }
-            )
             }
         }
     }
@@ -344,7 +333,7 @@ internal fun PresetContextActionDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${preset.category.label} · ${preset.subtitle}",
+                        text = listOf(preset.category.label, preset.subtitle).distinct().joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                         color = TextSecondary,
                         maxLines = 1,
@@ -521,25 +510,16 @@ internal fun PresetArchiveSheetDialog(
     val trimmedQuery = searchQuery.trim()
 
     val filteredArchived = remember(archivedList, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
-            archivedList
-        } else {
-            archivedList.filter {
-                it.name.contains(trimmedQuery, ignoreCase = true) ||
-                    it.previousName?.contains(trimmedQuery, ignoreCase = true) == true ||
-                    it.subtitle.contains(trimmedQuery, ignoreCase = true) ||
-                    it.stockCode.contains(trimmedQuery, ignoreCase = true)
-            }
-        }
+        archivedList.matchingPresets(trimmedQuery)
     }
 
     val manageCategories = remember(userRecipes) {
         buildList {
             add(PresetCategory.ALL)
             if (userRecipes.isNotEmpty()) add(PresetCategory.RECIPES)
+            add(PresetCategory.EXPERIMENTAL)
             add(PresetCategory.SLIDE_COLOR)
             add(PresetCategory.CINE_FILM)
-            add(PresetCategory.EXPERIMENTAL)
         }
     }
 
@@ -549,16 +529,7 @@ internal fun PresetArchiveSheetDialog(
             PresetCategory.RECIPES -> allArchivable.filter { it.isUserRecipe }
             else -> allArchivable.filter { !it.isUserRecipe && it.category == manageCategory }
         }
-        if (trimmedQuery.isEmpty()) {
-            byCat
-        } else {
-            byCat.filter {
-                it.name.contains(trimmedQuery, ignoreCase = true) ||
-                    it.previousName?.contains(trimmedQuery, ignoreCase = true) == true ||
-                    it.subtitle.contains(trimmedQuery, ignoreCase = true) ||
-                    it.stockCode.contains(trimmedQuery, ignoreCase = true)
-            }
-        }
+        byCat.matchingPresets(trimmedQuery)
     }
 
     Dialog(
@@ -966,7 +937,7 @@ private fun ArchivePresetItemRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${preset.category.label} · ${preset.subtitle}",
+                text = listOf(preset.category.label, preset.subtitle).distinct().joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                 color = TextSecondary,
                 maxLines = 1,

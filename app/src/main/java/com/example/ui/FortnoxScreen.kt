@@ -113,6 +113,9 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -341,10 +344,9 @@ fun FortnoxScreen(
         }
     }
 
-    val savePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.exportFullResolution(context)
-        else viewModel.notifyUserMessage("Для сохранения нужен доступ к хранилищу")
-    }
+    var showExport by rememberSaveable { mutableStateOf(false) }
+    if (showExport) SeriesReview(viewModel, series, false, uiState.exportQualityPreset,
+        onLut = launchExportCubeLut) { showExport = false }
 
     val performExitApp = {
         if (onExitApp != null) {
@@ -431,6 +433,11 @@ fun FortnoxScreen(
     if (showGalleryDialog) {
         StudioGallerySourceDialog(
             recentPlates = uiState.recentPlates,
+            activeSeries = series.series,
+            onRemoveSeries = { key ->
+                showGalleryDialog = false
+                viewModel.removeSeries(context, key)
+            },
             hostView = hostView,
             onDismiss = { showGalleryDialog = false },
             onSelectRecent = { item ->
@@ -479,15 +486,10 @@ fun FortnoxScreen(
                 }
             } else null,
             activeLutTitle = uiState.customLut?.title,
-            exportEnabled = !uiState.exportBusy,
             onImportCubeLut = {
                 showStudioMenuSheet = false
                 launchImportCubeLut()
             },
-            onExportCubeLut = {
-                showStudioMenuSheet = false
-                launchExportCubeLut()
-            }
         )
     }
 
@@ -545,7 +547,7 @@ fun FortnoxScreen(
         val showStrip = series.frames.isNotEmpty() && !uiState.params.isGeometryEditActive
         val stripHeight = if (!showStrip) 0.dp else if (series.folded) maxOf(44.dp, FortnoxGlassMetrics.ChipHeight) else 56.dp
         val strip: @Composable () -> Unit = {
-            if (showStrip) SeriesStrip(viewModel, series, !uiState.isExporting && !series.busy,
+            if (showStrip) SeriesStrip(viewModel, series, !uiState.isExportingLut && !series.busy,
                 uiState.exportQualityPreset, uiState.isLoadingImage)
         }
         val availableHeight = (maxHeight - stripHeight - FortnoxGlassMetrics.TopBarHeight -
@@ -585,17 +587,10 @@ fun FortnoxScreen(
                     }
                 },
                 onOpenPhotoPicker = openPhoto,
-                onToggleExportFormat = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    viewModel.toggleExportFormat()
-                },
                 exportEnabled = !isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY,
                 onExportImage = {
                     hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    val write = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                    if (android.os.Build.VERSION.SDK_INT < 29 &&
-                        context.checkSelfPermission(write) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) savePermission.launch(write) else viewModel.exportFullResolution(context)
+                    showExport = true
                 }
             )
         }
@@ -904,7 +899,6 @@ private fun StudioTopBar(
     showAppliedEdits: Boolean,
     onOpenAppliedEdits: () -> Unit,
     onOpenPhotoPicker: () -> Unit,
-    onToggleExportFormat: () -> Unit,
     onExportImage: () -> Unit,
     exportEnabled: Boolean,
     modifier: Modifier = Modifier
@@ -973,8 +967,7 @@ private fun StudioTopBar(
                 listOf("JPG", "PNG", "2K").maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp()
             }
         }
-        val formatWidth = maxOf(buttonSize, formatTextWidth + if (isNarrowBar) 36.dp else 46.dp)
-        val clusterWidth = formatWidth + buttonSize
+        val clusterWidth = maxOf(92.dp, formatTextWidth + 48.dp)
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
             with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
         }
@@ -1026,58 +1019,15 @@ private fun StudioTopBar(
         }
 
         val rightExportCluster: @Composable (Modifier) -> Unit = { rowMod ->
-            Row(
-                modifier = rowMod.clip(CircleShape).background(ControlSubtle),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val formatInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .width(formatWidth).height(buttonSize)
-                        .tactileGlassPress(interactionSource = formatInteraction, pressedScale = 0.94f)
-                        .testTag("export_format_toggle")
-                        .clickable(
-                            interactionSource = formatInteraction,
-                            indication = null,
-                            onClick = onToggleExportFormat
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        AnimatedContent(
-                            targetState = formatLabel,
-                            modifier = Modifier.width(formatTextWidth),
-                            contentAlignment = Alignment.Center,
-                            transitionSpec = { FortnoxMotion.subtleSwap() },
-                            label = "export_format_label"
-                        ) { fmtLabel ->
-                            Text(
-                                text = fmtLabel,
-                                style = formatTextStyle,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Формат экспорта",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-
-                HeaderAction(
-                    icon = Icons.Rounded.IosShare,
-                    contentDescription = stringResource(R.string.action_export_image),
-                    enabled = exportEnabled && !uiState.exportBusy && hasPhoto,
-                    onClick = onExportImage,
-                    testTag = "export_image_button"
-                )
+            val enabled = exportEnabled && !uiState.exportBusy && hasPhoto
+            val tint = if (enabled) TextPrimary else TextSecondary
+            Row(rowMod.width(clusterWidth).height(buttonSize).clip(CircleShape).background(ControlSubtle)
+                .testTag("export_image_button").clickable(enabled = enabled, onClick = onExportImage),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(formatLabel, style = formatTextStyle, color = tint)
+                Icon(Icons.Rounded.IosShare, stringResource(R.string.action_export_image),
+                    Modifier.size(20.dp), tint = tint)
             }
         }
 
@@ -1901,13 +1851,11 @@ private fun ViewportStatusBannerPill(
     horizontalPadding: Dp = 16.dp
 ) {
     val isBusy = uiState.isExportingLut || uiState.isLoadingImage ||
-        uiState.isAnalyzingPerspective ||
-        uiState.isExporting
+        uiState.isAnalyzingPerspective
     val showStatus = isBusy || uiState.statusBannerMessage != null
     val hasUndoArchive = allowArchiveUndo && !isBusy && uiState.lastArchivedPresetId != null
 
     val message = when {
-        uiState.isExporting -> stringResource(R.string.export_in_progress)
         uiState.isExportingLut -> stringResource(R.string.lut3d_export_in_progress)
         uiState.isAnalyzingPerspective -> "Выравнивание…"
         uiState.isLoadingImage -> "Загрузка фото…"
@@ -2317,6 +2265,16 @@ private fun StudioFloatingLiquidSheet(
                             ) {
                                 viewModel.visiblePresetsFor(uiState)
                             }
+                            fun step(delta: Int): Boolean {
+                                if (visiblePresets.isEmpty()) return false
+                                viewModel.stepActivePreset(delta)
+                                val index = visiblePresets.indexOfFirst { it.id == viewModel.uiState.value.activeFilterId }
+                                if (index >= 0 && presetListState.layoutInfo.visibleItemsInfo.none {
+                                    it.index == index && it.offset >= 0 &&
+                                        it.offset + it.size <= presetListState.layoutInfo.viewportEndOffset
+                                }) presetListState.requestScrollToItem(index)
+                                return true
+                            }
                             PresetCategoryStrip(
                                 selectedCategory = uiState.selectedPresetCategory,
                                 isSearchVisible = uiState.isPresetSearchVisible,
@@ -2326,8 +2284,6 @@ private fun StudioFloatingLiquidSheet(
                                 onSelectCategory = viewModel::selectPresetCategory,
                                 onToggleSearch = viewModel::togglePresetSearch,
                                 onSearchQueryChange = viewModel::updatePresetSearchQuery,
-                                exportingLut = uiState.exportBusy,
-                                onExportLut = onExportCubeLut
                             )
                             PresetList(
                                 listState = presetListState,
@@ -2343,6 +2299,23 @@ private fun StudioFloatingLiquidSheet(
                                 onRenameRecipe = { recipeToRename = it },
                                 onClearSearch = { viewModel.updatePresetSearchQuery("") },
                                 modifier = Modifier.fillMaxWidth().weight(1f)
+                                    .semantics {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction("Предыдущий пресет") { step(-1) },
+                                            CustomAccessibilityAction("Следующий пресет") { step(1) }
+                                        )
+                                    }
+                                    .pointerInput(visiblePresets, presetListState) {
+                                        var distance = 0f
+                                        val threshold = 56.dp.toPx()
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { distance = 0f },
+                                            onHorizontalDrag = { _, dx -> distance += dx },
+                                            onDragEnd = {
+                                                if (abs(distance) >= threshold) step(if (distance < 0) 1 else -1)
+                                            }
+                                        )
+                                    }
                             )
                         } else {
                             when (tab) {
@@ -2428,16 +2401,26 @@ private fun StudioLiquidDock(
         val density = LocalDensity.current
         val navGap = with(density) { 3.dp.roundToPx().toDp() }
         val textMeasurer = rememberTextMeasurer()
-        val tabStyle = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.8.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.Medium,
+        // Reserve the actual label widths, including the selected weight. Fit the
+        // whole dock before falling back to scrolling at extreme accessibility scales.
+        val base = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 10.8.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
-        val minimumWidths = remember(density, textMeasurer, tabStyle) {
-            val selectedStyle = tabStyle.copy(fontWeight = FontWeight.SemiBold)
+        val (tabStyle, minimumWidths) = remember(maxWidth, density, textMeasurer, base) {
             with(density) {
-                tabs.map { maxOf(44.dp, textMeasurer.measure(it.title, selectedStyle).size.width.toDp() + 8.dp) }
+                fun measure(style: androidx.compose.ui.text.TextStyle) = tabs.map {
+                    maxOf(44.dp, textMeasurer.measure(it.title, style, softWrap = false).size.width.toDp() + 6.dp)
+                }
+                var style = base
+                var sizes = measure(style)
+                val floor = minOf(10.8f, 13f / fontScale)
+                while (sizes.reduce { a, b -> a + b } + navGap * (tabs.size - 1) > maxWidth &&
+                    style.fontSize.value > floor) {
+                    style = base.copy(fontSize = maxOf(floor, style.fontSize.value - .3f).sp)
+                    sizes = measure(style)
+                }
+                style to sizes
             }
         }
         val selectedTabIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
