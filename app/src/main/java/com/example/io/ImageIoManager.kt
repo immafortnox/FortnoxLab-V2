@@ -39,7 +39,7 @@ object ImageIoManager {
         val isRawDng: Boolean = false
     )
 
-    private fun isRawMimeOrExtension(context: Context, uri: Uri): Boolean {
+    internal fun isRawMimeOrExtension(context: Context, uri: Uri): Boolean {
         val mime = try {
             context.contentResolver.getType(uri)?.lowercase(Locale.US) ?: ""
         } catch (e: Exception) {
@@ -189,18 +189,18 @@ object ImageIoManager {
         }
     }
 
-    suspend fun decodeFromUri(context: Context, uri: Uri): DecodedPlate? = withContext(Dispatchers.IO) {
+    suspend fun decodeFromUri(context: Context, uri: Uri, previewLimit: Int = MAX_PREVIEW_DIMENSION): DecodedPlate? = withContext(Dispatchers.IO) {
         val raw = isRawMimeOrExtension(context, uri)
         // ImageDecoder reads oriented dimensions and decodes to preview size from one source.
         // Keep the existing RAW/legacy decoder as a fallback.
         val useImageDecoder = !raw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         if (useImageDecoder) {
-            decodeViaImageDecoder(context, uri, MAX_PREVIEW_DIMENSION)?.let { return@withContext it }
+            decodeViaImageDecoder(context, uri, previewLimit)?.let { return@withContext it }
         }
         decodeScaledPlate(
             context = context,
             uri = uri,
-            maxDimension = MAX_PREVIEW_DIMENSION,
+            maxDimension = previewLimit,
             logTagContext = "preview",
             isRaw = raw,
             triedImageDecoder = useImageDecoder

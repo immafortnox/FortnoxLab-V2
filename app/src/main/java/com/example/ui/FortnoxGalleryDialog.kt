@@ -81,8 +81,8 @@ internal fun StudioGallerySourceDialog(
     if (confirmClear) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Удалить недавние фото и черновики?") },
-            text = { Text("История правок будет удалена. Оригиналы и экспортированные снимки останутся в галерее.") },
+            title = { Text("Удалить недавние фото, серии и черновики?") },
+            text = { Text("Рабочие копии и история правок будут удалены. Оригиналы и экспортированные снимки останутся в галерее.") },
             confirmButton = { TextButton(onClick = onClearRecent) { Text("Удалить") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
         )
@@ -157,6 +157,8 @@ internal fun StudioGallerySourceDialog(
                     )
                 }
 
+                val counts = remember(recentPlates) { recentPlates.groupingBy { it.seriesId }.eachCount() }
+                val covers = remember(recentPlates) { recentPlates.distinctBy { it.seriesId ?: it.id } }
                 if (recentPlates.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = GridHairline)
@@ -192,8 +194,11 @@ internal fun StudioGallerySourceDialog(
                                 }
                             }
                         }
-                        items(recentPlates, key = { it.id }) { item ->
-                            RecentPlateRow(item, hostView, onClick = { onSelectRecent(item) })
+                        items(covers, key = { it.id }) { item ->
+                            val title = if (item.seriesId == null) item else item.copy(
+                                displayName = "Серия · ${counts[item.seriesId]}  /  ${item.displayName}"
+                            )
+                            RecentPlateRow(title, hostView, onClick = { onSelectRecent(item) })
                         }
                     }
                 }

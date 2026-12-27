@@ -31,7 +31,8 @@ data class RecentPlateItem(
     val width: Int,
     val height: Int,
     val timestampMs: Long,
-    val hasDraft: Boolean = false
+    val hasDraft: Boolean = false,
+    val seriesId: String? = null
 )
 
 /**
@@ -54,10 +55,11 @@ object RecentPlatesStore {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val thumbPath = o.optString("thumbPath", "")
-                if (thumbPath.isBlank() || !File(thumbPath).exists()) continue
+                val series = o.optString("seriesId", "").ifBlank { null }
+                if (series == null && (thumbPath.isBlank() || !File(thumbPath).exists())) continue
                 val cachedPath = o.optString("cachedPlatePath", "").takeIf { it.isNotBlank() && File(it).exists() }
                 val uriStr = o.optString("sourceUriString", "").takeIf { it.isNotBlank() }
-                if (cachedPath == null && uriStr == null) continue
+                if (series == null && cachedPath == null && uriStr == null) continue
                 result.add(
                     RecentPlateItem(
                         id = o.optString("id", "recent_$i"),
@@ -68,6 +70,7 @@ object RecentPlatesStore {
                         width = o.optInt("width", 0),
                         height = o.optInt("height", 0),
                         timestampMs = o.optLong("timestampMs", 0L),
+                        seriesId = series,
                         hasDraft = DraftStore.exists(context, o.optString("id", "recent_$i"))
                     )
                 )
@@ -165,8 +168,8 @@ object RecentPlatesStore {
 
             existing.add(0, newItem)
             // Only disposable previews count towards the recent-photo limit.
-            while (existing.count { !it.hasDraft } > MAX_RECENT_ITEMS) {
-                val removed = existing.removeAt(existing.indexOfLast { !it.hasDraft })
+            while (existing.count { it.seriesId == null && !it.hasDraft } > MAX_RECENT_ITEMS) {
+                val removed = existing.removeAt(existing.indexOfLast { it.seriesId == null && !it.hasDraft })
                 runCatching { File(removed.thumbPath).delete() }
                 removed.cachedPlatePath?.let { p -> runCatching { File(p).delete() } }
             }
@@ -179,9 +182,18 @@ object RecentPlatesStore {
         }
     }
 
+    internal fun addSeries(context: Context, frames: List<RecentPlateItem>): List<RecentPlateItem> {
+        val items = frames + loadRecent(context)
+        persistList(context, items)
+        return items
+    }
+
     fun clearAll(context: Context) {
         try {
+            thumbs.evictAll()
             DraftStore.clear(context)
+            com.example.SeriesUndo.clear(context)
+            com.example.SeriesStore.remember(context, null)
             File(context.filesDir, DIR_RECENT).deleteRecursively()
             // Also remove orphaned copies if Android evicted only the thumbnail.
             File(context.cacheDir, DIR_RECENT).listFiles()?.forEach { file ->
@@ -196,11 +208,16 @@ object RecentPlatesStore {
         }
     }
 
+    private val thumbs = object : android.util.LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+
     fun decodeThumbnail(thumbPath: String): Bitmap? {
+        thumbs.get(thumbPath)?.let { return it }
         return try {
             val file = File(thumbPath)
             if (!file.exists()) return null
-            BitmapFactory.decodeFile(file.absolutePath)
+            BitmapFactory.decodeFile(file.absolutePath)?.also { thumbs.put(thumbPath, it) }
         } catch (_: Throwable) {
             null
         }
@@ -208,6 +225,7 @@ object RecentPlatesStore {
 
     fun cachedUri(context: Context, item: RecentPlateItem): Uri? {
         val cached = item.cachedPlatePath?.let { File(it) }?.takeIf { it.exists() } ?: return null
+        if (item.seriesId != null) return Uri.fromFile(cached)
         return try {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cached)
         } catch (_: Throwable) {
@@ -232,6 +250,7 @@ object RecentPlatesStore {
             arr.put(
                 JSONObject().apply {
                     put("id", item.id)
+                    put("seriesId", item.seriesId ?: "")
                     put("displayName", item.displayName)
                     put("sourceUriString", item.sourceUriString ?: "")
                     put("cachedPlatePath", item.cachedPlatePath ?: "")
@@ -245,6 +264,6 @@ object RecentPlatesStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_ITEMS_JSON, arr.toString())
-            .apply()
+            .commit().also { check(it) }
     }
 }

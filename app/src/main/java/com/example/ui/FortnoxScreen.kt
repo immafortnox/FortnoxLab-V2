@@ -198,7 +198,6 @@ import com.example.gl.FortnoxGlTextureView
 import com.example.gl.GalleryFrameColor
 import com.example.gl.GalleryFrameRatio
 import com.example.gl.GeometryMath
-import com.example.io.RecentPlatesStore
 import com.example.io.UprightMode
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.ControlActive
@@ -272,47 +271,22 @@ fun FortnoxScreen(
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
-    // Native visual Gallery / Albums launcher (ACTION_PICK -> Google Photos / Samsung Gallery, zero permissions)
-    val visualGalleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val uri = result.data?.data
-        if (result.resultCode == Activity.RESULT_OK && uri != null) {
-            viewModel.loadFromUri(context, uri)
-        }
+    val series by viewModel.series.collectAsStateWithLifecycle()
+    SeriesStatus(viewModel, series)
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        viewModel.importPhotos(context, it)
     }
-
-    // Внутренний тихий фолбэк для устройств без штатной галереи ACTION_PICK
-    val fallbackPickVisualMediaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.loadFromUri(context, uri)
-        }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
+        viewModel.importPhotos(context, it)
     }
-
-    val fallbackGetContentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.loadFromUri(context, uri)
-        }
-    }
-
     val launchVisualGallery = {
         try {
-            visualGalleryLauncher.launch(RecentPlatesStore.createVisualGalleryIntent())
+            photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (_: Exception) {
             try {
-                fallbackPickVisualMediaLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+                documents.launch(arrayOf("image/*"))
             } catch (_: Exception) {
-                try {
-                    fallbackGetContentLauncher.launch("image/*")
-                } catch (_: Exception) {
-                    viewModel.notifyUserMessage("На устройстве не найдена галерея")
-                }
+                viewModel.notifyUserMessage("На устройстве не найдена галерея")
             }
         }
     }
@@ -383,10 +357,12 @@ fun FortnoxScreen(
     var showStudioMenuSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var archiveSheetInitialTab by rememberSaveable { mutableStateOf(ArchiveSheetTab.HIDDEN) }
-    var isPanelOpen by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
+    // Stay on the same tools while comparing frames of one series.
+    val panelKey = series.series ?: uiState.plateLoadSequence
+    var isPanelOpen by remember(panelKey) { mutableStateOf(false) }
     var showAppliedEdits by remember(uiState.plateLoadSequence) { mutableStateOf(false) }
     var appliedEffectSettings by remember(uiState.plateLoadSequence) { mutableStateOf<EffectToolItem?>(null) }
-    var selectedEffect by remember(uiState.plateLoadSequence, uiState.activeTab, isPanelOpen, showAppliedEdits) {
+    var selectedEffect by remember(panelKey, uiState.activeTab, isPanelOpen, showAppliedEdits) {
         mutableStateOf<EffectEntry?>(null)
     }
     // A diagnostic mask belongs to its inspector, including when entered from Applied edits.
@@ -427,7 +403,7 @@ fun FortnoxScreen(
 
     // Защита от случайного выхода по системной кнопке «Назад»
     BackHandler(
-        enabled = uiState.hasUnsavedChanges ||
+        enabled = (series.frames.isEmpty() && uiState.hasUnsavedChanges) ||
             pendingExitAction != null ||
             showGalleryDialog ||
             showStudioMenuSheet ||
@@ -566,14 +542,20 @@ fun FortnoxScreen(
         val isCompactViewport = maxHeight < 600.dp
         val bottomPadding = if (isCompactViewport) 4.dp else 10.dp
         val panelGap = if (isCompactViewport) 4.dp else 6.dp
-        val availableHeight = (maxHeight - FortnoxGlassMetrics.TopBarHeight -
+        val showStrip = series.frames.isNotEmpty() && !uiState.params.isGeometryEditActive
+        val stripHeight = if (!showStrip) 0.dp else if (series.folded) maxOf(44.dp, FortnoxGlassMetrics.ChipHeight) else 56.dp
+        val strip: @Composable () -> Unit = {
+            if (showStrip) SeriesStrip(viewModel, series, !uiState.isExporting && !series.busy,
+                uiState.exportQualityPreset, uiState.isLoadingImage)
+        }
+        val availableHeight = (maxHeight - stripHeight - FortnoxGlassMetrics.TopBarHeight -
             FortnoxGlassMetrics.DockHeight - bottomPadding - panelGap * 2).coerceAtLeast(0.dp)
         // Preserve space for controls on short screens without a step at 300 dp.
         val shortWindowAllowance = minOf(availableHeight * 0.72f, 216.dp)
         val panelHeight = maxOf(availableHeight * 0.48f, shortWindowAllowance).coerceAtMost(380.dp)
         val openPhoto = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-            if (uiState.hasUnsavedChanges) {
+            if (uiState.hasUnsavedChanges && series.frames.isEmpty()) {
                 pendingExitAction = PendingExitAction.OPEN_GALLERY
             } else {
                 launchSystemPhotoPicker()
@@ -841,6 +823,7 @@ fun FortnoxScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     toolbar()
+                    strip()
                     Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = panelGap),
                         contentAlignment = Alignment.Center
                     ) {
@@ -863,6 +846,7 @@ fun FortnoxScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             toolbar()
+            strip()
             photo(Modifier.weight(1f).fillMaxWidth())
             Box(
                 Modifier.fillMaxWidth().layout { measurable, constraints ->
@@ -2097,7 +2081,7 @@ private fun StudioFloatingLiquidSheet(
                         onDragEnd = {
                             val totalDrag = cumulativeDrag
                             cumulativeDrag = 0f
-                            if (totalDrag > 36f) {
+                            if (totalDrag > 36.dp.toPx()) {
                                 FortnoxHaptics.apertureDetent(hostView)
                                 closePanel()
                             }
@@ -2348,7 +2332,10 @@ private fun StudioFloatingLiquidSheet(
                             PresetList(
                                 listState = presetListState,
                                 visiblePresets = visiblePresets,
-                                uiState = uiState,
+                                activeId = uiState.activePresetId.takeUnless { it == "bypass_raw" } ?: uiState.activeFilterId,
+                                favorites = uiState.favoritePresetIds,
+                                category = uiState.selectedPresetCategory,
+                                searching = uiState.presetSearchQuery.isNotBlank(),
                                 hostView = hostView,
                                 onSelectPreset = viewModel::applyFilterOrPreset,
                                 onLongPressPreset = { contextMenuPreset = it },
@@ -4198,7 +4185,7 @@ internal fun StudioParameterSlider(
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentDefaultValue by rememberUpdatedState(safeDefault)
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.01f)
-    val isModified = abs(safeValue - safeDefault) / span > 0.015f
+    val isModified = abs(safeValue - safeDefault) / span > 0.0001f
     val isBipolar = valueRange.start < 0f && valueRange.endInclusive > 0f
 
     val resetToDefault: () -> Unit = {
@@ -4387,7 +4374,7 @@ internal fun StudioParameterSlider(
                             MechanicalHapticEvent.HARD_STOP -> FortnoxHaptics.hardStop(hostView)
                             MechanicalHapticEvent.NONE -> Unit
                         }
-                        currentOnValueChange(stepResult.snappedValue)
+                        if (stepResult.snappedValue != safeValue) currentOnValueChange(stepResult.snappedValue)
                     },
                     valueRange = valueRange,
                     colors = SliderDefaults.colors(

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -179,7 +180,7 @@ enum class ExportQualityPreset(
     val jpegQuality: Int,
     val maxDimension: Int
 ) {
-    JPG_MAX("JPG 100%", asPng = false, jpegQuality = 98, maxDimension = 0),
+    JPG_MAX("JPG 98%", asPng = false, jpegQuality = 98, maxDimension = 0),
     PNG_LOSSLESS("PNG 100%", asPng = true, jpegQuality = 100, maxDimension = 0),
     WEB_2K("JPG 2K", asPng = false, jpegQuality = 95, maxDimension = 2048);
 
@@ -2390,18 +2391,22 @@ class FortnoxViewModel : ViewModel() {
         val key = id to project.copy(steps = project.steps.map {
             it.copy(params = it.params.normalizedForDirtyCheck())
         })
-        if (lastQueued == key) return
+        val previous = lastQueued
+        if (previous?.first == id && previous.second.sameEdits(key.second)) return
         lastQueued = key
         val app = context.applicationContext
         // Complete a queued write even if finishing the activity clears the ViewModel.
         draftScope.launch {
             try {
-                if (RecentPlatesStore.loadRecent(app).none { it.id == id }) return@launch
+                if (_uiState.value.recentPlates.none { it.id == id } && RecentPlatesStore.loadRecent(app).none { it.id == id }) return@launch
                 DraftStore.write(app, id, project)
                 withContext(Dispatchers.Main) {
-                    _uiState.update { s -> s.copy(recentPlates = s.recentPlates.map {
-                        if (it.id == id) it.copy(hasDraft = true) else it
-                    }) }
+                    _uiState.update { s ->
+                        if (s.recentPlates.any { it.id == id && it.hasDraft }) s
+                        else s.copy(recentPlates = s.recentPlates.map {
+                            if (it.id == id) it.copy(hasDraft = true) else it
+                        })
+                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -2443,7 +2448,23 @@ class FortnoxViewModel : ViewModel() {
             }
             val appCtx = context.applicationContext
             draftContext = appCtx
-            updateRecent { RecentPlatesStore.loadRecent(appCtx) }
+            val startup = ++recentRevision
+            viewModelScope.launch {
+                try {
+                    val items = withContext(recentIo) {
+                        SeriesUndo.recover(appCtx)
+                        RecentPlatesStore.loadRecent(appCtx)
+                    }
+                    if (startup != recentRevision) return@launch
+                    _uiState.update { it.copy(recentPlates = items) }
+                    if (allowRestore && uiState.value.bitmap == null) {
+                        val last = SeriesStore.active(appCtx)
+                        items.firstOrNull { it.id == last && it.seriesId != null }?.let { openRecentPlate(appCtx, it) }
+                    }
+                } catch (_: Exception) {
+                    notifyUserMessage("Не удалось восстановить серию")
+                }
+            }
             viewModelScope.launch {
                 var previous: UndoHistoryEntry? = null
                 var editingCrop = false
@@ -3434,12 +3455,174 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
+    private val _series = MutableStateFlow(SeriesSession())
+    internal val series = _series.asStateFlow()
+    private val decodeLock = kotlinx.coroutines.sync.Mutex()
+    private var allowRestore = true
+
+    internal fun selectFrames(ids: Set<String>) {
+        _series.update { it.copy(selected = ids) }
+    }
+
+    internal fun foldStrip() = _series.update { it.copy(folded = !it.folded) }
+    internal fun dismissResult() = _series.update { it.copy(result = null, message = null) }
+    internal fun stopBatch() = _series.update { it.copy(stopping = true) }
+
+    private fun seriesOperation(label: String, total: Int, work: suspend () -> Unit) {
+        if (series.value.busy || uiState.value.exportBusy || total == 0) return
+        _series.update { it.copy(progress = SeriesProgress(label, 0, total), stopping = false, message = null) }
+        viewModelScope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _series.update { it.copy(message = "Не удалось завершить операцию. Проверьте доступ к файлам и свободное место.") }
+            } catch (_: OutOfMemoryError) {
+                _series.update { it.copy(message = "Недостаточно памяти. Повторите с меньшим числом кадров.") }
+            } finally {
+                _series.update { it.copy(progress = null, stopping = false) }
+            }
+        }
+    }
+
+    private fun report(done: Int) {
+        _series.update { it.copy(progress = it.progress?.copy(done = done)) }
+    }
+
+    internal fun importPhotos(context: Context, input: List<Uri>) {
+        val app = context.applicationContext
+        val uris = input.distinct()
+        if (uris.isEmpty() || series.value.busy) return
+        if (uris.size == 1) return loadFromUri(app, uris.first())
+        allowRestore = false
+        flushDraft(app)
+        seriesOperation("Импорт", uris.size) {
+            val id = java.util.UUID.randomUUID().toString()
+            val frames = mutableListOf<RecentPlateItem>()
+            val failed = mutableListOf<String>()
+            val revision = ++recentRevision
+            val items = withContext(Dispatchers.IO) {
+                var committed = false
+                try {
+                    for ((i, uri) in uris.withIndex()) {
+                        if (series.value.stopping) break
+                        try {
+                            frames.add(SeriesStore.prepare(app, uri, id))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failed.add(uri.lastPathSegment ?: "#${i + 1}")
+                        }
+                        report(i + 1)
+                    }
+                    if (frames.isEmpty() || series.value.stopping) null else withContext(recentIo) {
+                        RecentPlatesStore.addSeries(app, frames).also { committed = true }
+                    }
+                } finally {
+                    if (!committed) frames.forEach {
+                        java.io.File(it.thumbPath).delete()
+                        it.cachedPlatePath?.let { path -> java.io.File(path).delete() }
+                    }
+                }
+            }
+            if (items != null && revision == recentRevision) {
+                _uiState.update { it.copy(recentPlates = items) }
+                _series.update { it.copy(progress = null) }
+                openRecentPlate(app, frames.first())
+            }
+            if (failed.isNotEmpty() && !series.value.stopping) _series.update {
+                it.copy(message = "Не открыто файлов · ${failed.size}\n" + failed.take(5).joinToString("\n"))
+            }
+        }
+    }
+
+    internal fun syncFrames(context: Context, ids: Set<String>, groups: Set<TransferGroup>) {
+        val session = series.value
+        val key = session.series ?: return
+        val targets = session.frames.map { it.id }.filter { it != projectId && it in ids }
+        if (groups.isEmpty() || session.active != projectId || geometryEditSession != null) return
+        val app = context.applicationContext
+        val reference = uiState.value.snapshot()
+        flushDraft(app)
+        seriesOperation("Синхронизация", targets.size) {
+            val count = withContext(recentIo) {
+                SeriesUndo.sync(app, key, targets, reference, groups, ::report)
+            }
+            _series.update { it.copy(canUndo = count > 0 || it.canUndo) }
+            updateRecent { RecentPlatesStore.loadRecent(app) }
+            postTransientBanner(if (count > 0) "Обновлено кадров · $count" else "Правки уже совпадают", 2200)
+        }
+    }
+
+    internal fun undoSync(context: Context) {
+        val key = series.value.series ?: return
+        if (geometryEditSession != null) return
+        val app = context.applicationContext
+        flushDraft(app)
+        seriesOperation("Отмена синхронизации", 1) {
+            val changed = withContext(recentIo) { SeriesUndo.undo(app, key) }
+            val id = projectId
+            if (id != null && id in changed) {
+                val project = withContext(recentIo) { DraftStore.read(app, id) ?: blankProject() }
+                restore(project)
+                lastQueued = id to project
+            }
+            _series.update { it.copy(canUndo = false, message =
+                "Восстановлено кадров · ${changed.size}. Кадры с последующими правками сохранены.") }
+            updateRecent { RecentPlatesStore.loadRecent(app) }
+        }
+    }
+
+    internal fun exportSeries(context: Context, ids: Set<String>, quality: ExportQualityPreset) {
+        if (geometryEditSession != null) return
+        val app = context.applicationContext
+        val frames = series.value.frames.filter { it.id in ids }.associateBy { it.id }
+        val retry = series.value.result
+        val active = projectId
+        val current = uiState.value.snapshot()
+        flushDraft(app)
+        seriesOperation("Экспорт", frames.size) {
+            val result = runBatch(frames.keys.toList(), quality, { series.value.stopping }, ::report) { id ->
+                val item = frames.getValue(id)
+                val entry = if (id == active) current else withContext(recentIo) {
+                    DraftStore.read(app, id)?.current ?: blankProject().current
+                }
+                val uri = withContext(Dispatchers.IO) { RecentPlatesStore.cachedUri(app, item) } ?: return@runBatch false
+                val plate = ImageIoManager.decodeFromUri(app, uri) ?: return@runBatch false
+                try {
+                    val snapshot = FortnoxUiState(
+                        sourceUri = uri, imageWidth = plate.originalWidth, imageHeight = plate.originalHeight,
+                        params = entry.params.normalizedForDirtyCheck(), customLut = entry.customLut,
+                        exportQualityPreset = quality
+                    )
+                    withContext(Dispatchers.Default) { renderAndSave(app, snapshot, plate.bitmap) != null }
+                } finally {
+                    plate.bitmap.recycle()
+                }
+            }
+            val combined = if (retry == null) result else result.copy(
+                saved = retry.saved + result.saved,
+                failed = retry.failed.filterNot { it in ids } + result.failed,
+                remaining = retry.remaining.filterNot { it in ids } + result.remaining
+            )
+            _series.update { it.copy(result = combined) }
+        }
+    }
+
     fun loadFromUri(context: Context, uri: Uri) = loadPhoto(context.applicationContext, uri)
 
     fun openRecentPlate(context: Context, item: RecentPlateItem) =
         loadPhoto(context.applicationContext, item.sourceUriString?.let { Uri.parse(it) }, item)
 
     private fun loadPhoto(context: Context, original: Uri?, recent: RecentPlateItem? = null) {
+        if (series.value.busy) return
+        if (recent?.seriesId != null && recent.id == projectId) {
+            loadImageJob?.cancel()
+            _uiState.update { it.copy(isLoadingImage = false) }
+            return
+        }
+        allowRestore = false
         flushDraft(context)
         loadImageJob?.cancel()
         loadImageJob = viewModelScope.launch {
@@ -3452,11 +3635,13 @@ class FortnoxViewModel : ViewModel() {
             }
             try {
                 // Probe by decoding once. A newer selection cancels both the original and cache lookup.
-                val source = original?.let { uri ->
-                    ImageIoManager.decodeFromUri(context, uri)?.let { uri to it }
-                } ?: recent?.let { item ->
-                    val cached = withContext(Dispatchers.IO) { RecentPlatesStore.cachedUri(context, item) }
-                    cached?.let { uri -> ImageIoManager.decodeFromUri(context, uri)?.let { uri to it } }
+                val source = decodeLock.withLock {
+                    original?.let { uri ->
+                        ImageIoManager.decodeFromUri(context, uri)?.let { uri to it }
+                    } ?: recent?.let { item ->
+                        val cached = withContext(Dispatchers.IO) { RecentPlatesStore.cachedUri(context, item) }
+                        cached?.let { uri -> ImageIoManager.decodeFromUri(context, uri)?.let { uri to it } }
+                    }
                 }
                 if (source != null) {
                     val (uri, decoded) = source
@@ -3470,13 +3655,28 @@ class FortnoxViewModel : ViewModel() {
                     }
                     val id = known?.id ?: "plate_${java.util.UUID.randomUUID()}"
                     val draft = withContext(recentIo) { DraftStore.read(context, id) }
+                    val seriesId = known?.seriesId
+                    val undoAvailable = seriesId != null && withContext(recentIo) { SeriesUndo.available(context, seriesId) }
+                    // Commit edits made while the asynchronous decode was pending.
+                    flushDraft(context)
                     applyDecodedPlate(decoded, known?.displayName ?: label, uri)
                     projectId = id
                     if (draft != null) {
                         restore(draft)
                         lastQueued = id to draft
-                        postTransientBanner("Черновик восстановлен", 1600L)
+                        if (seriesId == null) postTransientBanner("Черновик восстановлен", 1600L)
                     }
+                    SeriesStore.remember(context, id.takeIf { seriesId != null })
+                    if (seriesId != null) {
+                        val frames = if (series.value.series == seriesId) series.value.frames
+                            else uiState.value.recentPlates.filter { it.seriesId == seriesId }
+                        _series.update {
+                            val session = if (it.series == seriesId) it else SeriesSession(message = it.message)
+                            session.copy(frames = frames, active = id, canUndo = undoAvailable)
+                        }
+                        return@launch
+                    }
+                    _series.value = SeriesSession()
                     val revision = ++recentRevision
                     val app = context.applicationContext
                     draftScope.launch {
@@ -3513,6 +3713,9 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun clearRecentPlates(context: Context) {
+        if (series.value.busy || uiState.value.exportBusy) return
+        allowRestore = false
+        _series.value = SeriesSession()
         val appCtx = context.applicationContext
         projectId = null
         lastQueued = null
@@ -3527,6 +3730,8 @@ class FortnoxViewModel : ViewModel() {
      * Loads a photograph into the darkroom with 100% clean neutral parameters (ZERO automatic effects).
      */
     fun setDecodedPlate(bitmap: Bitmap, plateName: String, isRawDng: Boolean = false) {
+        allowRestore = false
+        _series.value = SeriesSession()
         loadImageJob?.cancel()
         applyDecodedPlate(ImageIoManager.DecodedPlate(bitmap, bitmap.width, bitmap.height, isRawDng), plateName)
     }
@@ -8441,7 +8646,7 @@ class FortnoxViewModel : ViewModel() {
     fun exportFullResolution(context: Context) {
         val currentState = _uiState.value
         val previewBitmap = currentState.bitmap ?: return
-        if (currentState.exportBusy) return
+        if (currentState.exportBusy || series.value.busy) return
         val app = context.applicationContext
 
         bannerDismissJob?.cancel()

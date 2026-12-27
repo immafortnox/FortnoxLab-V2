@@ -398,7 +398,10 @@ private fun FilterStrength(
 internal fun PresetList(
     listState: LazyListState,
     visiblePresets: List<FilmPreset>,
-    uiState: FortnoxUiState,
+    activeId: String,
+    favorites: Set<String>,
+    category: PresetCategory,
+    searching: Boolean,
     hostView: View,
     onSelectPreset: (FilmPreset) -> Unit,
     onLongPressPreset: (FilmPreset) -> Unit,
@@ -407,7 +410,6 @@ internal fun PresetList(
     onClearSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeId = uiState.activePresetId.takeUnless { it == "bypass_raw" } ?: uiState.activeFilterId
     LazyColumn(
         state = listState,
         modifier = modifier.testTag("presets_vertical_list"),
@@ -415,7 +417,6 @@ internal fun PresetList(
         verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
     ) {
         if (visiblePresets.isEmpty()) {
-            val searching = uiState.presetSearchQuery.isNotBlank()
             item(key = "presets_empty_state") {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
@@ -424,8 +425,8 @@ internal fun PresetList(
                     Text(
                         text = when {
                             searching -> "Ничего не найдено"
-                            uiState.selectedPresetCategory == PresetCategory.FAVORITES -> "В избранном пока пусто"
-                            uiState.selectedPresetCategory == PresetCategory.RECIPES -> "Сохранённых пресетов пока нет"
+                            category == PresetCategory.FAVORITES -> "В избранном пока пусто"
+                            category == PresetCategory.RECIPES -> "Сохранённых пресетов пока нет"
                             else -> "В этой группе пока нет пресетов"
                         },
                         modifier = Modifier.weight(1f),
@@ -442,7 +443,7 @@ internal fun PresetList(
             PresetListRow(
                 preset = preset,
                 isSelected = activeId == preset.id,
-                isFavorite = preset.id in uiState.favoritePresetIds,
+                isFavorite = preset.id in favorites,
                 hostView = hostView,
                 onSelectItem = onSelectPreset,
                 onLongPressItem = onLongPressPreset,
