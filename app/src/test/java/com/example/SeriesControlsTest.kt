@@ -58,6 +58,27 @@ class SeriesControlsTest {
         compose.onNodeWithText("JPG 2K").assertIsSelected()
     }
 
+    @Test fun singleExportKeepsCloseAndSaveApartAtLargeFont() {
+        val vm = FortnoxViewModel()
+        var dismissed = false
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                FortnoxLabTheme {
+                    SeriesReview(vm, SeriesSession(), false, ExportQualityPreset.JPG_MAX, {}) { dismissed = true }
+                }
+            }
+        }
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val panel = bounds("series_dialog")
+        val close = bounds("series_close")
+        val save = bounds("series_apply")
+        assertTrue(panel.left >= 16.dp && panel.right <= 304.dp)
+        assertTrue(close.bottom <= save.top && save.bottom < panel.bottom)
+        assertTrue(bounds("export_lut").right <= save.left)
+        compose.onNodeWithTag("series_close").performClick()
+        compose.runOnIdle { assertTrue(dismissed) }
+    }
+
     @Test fun selectionReviewScrollsAndKeepsApplyVisible() {
         val frames = List(120) {
             RecentPlateItem("id$it", "Фото $it", null, null, "", 120, 80, 0, seriesId = "series")

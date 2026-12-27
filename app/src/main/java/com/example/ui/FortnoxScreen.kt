@@ -5,6 +5,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import android.app.Activity
 import android.net.Uri
@@ -101,7 +103,7 @@ import androidx.compose.material.icons.rounded.CropRotate
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Tune
 import com.example.EffectToolItem
-import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MyLocation
@@ -176,14 +178,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ColorSubGroup
 import com.example.CurveChannel
-import com.example.ExportQualityPreset
 import com.example.FilmPreset
 import com.example.withPortraitRegions
 import com.example.FortnoxParams
@@ -542,6 +542,7 @@ fun FortnoxScreen(
         val previewSurfaceWidth = maxWidth - controlsWidth
         val previewSurfaceHeight = maxHeight
         val isCompactViewport = maxHeight < 600.dp
+        val editorInset = if (maxWidth < 360.dp) 8.dp else 14.dp
         val bottomPadding = if (isCompactViewport) 4.dp else 10.dp
         val panelGap = if (isCompactViewport) 4.dp else 6.dp
         val showStrip = series.frames.isNotEmpty() && !uiState.params.isGeometryEditActive
@@ -662,12 +663,12 @@ fun FortnoxScreen(
         if (historyOpen) {
             val project = remember { viewModel.history() }
             val labels = remember { viewModel.historyLabels(project) }
-            Dialog(onDismissRequest = { historyOpen = false }) {
+            StudioDialog(onDismissRequest = { historyOpen = false }) {
                 Column(Modifier.widthIn(max = 420.dp).fillMaxWidth()
-                    .liquidGlassSurface(FortnoxShapes.Panel, isElevated = true).padding(16.dp)) {
+                    .liquidGlassSurface(FortnoxShapes.Panel).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("История", Modifier.weight(1f), color = TextPrimary,
-                            style = MaterialTheme.typography.titleMedium)
+                            style = MaterialTheme.typography.titleLarge)
                         LiquidGlassIconButton(icon = Icons.Rounded.Close, contentDescription = "Закрыть",
                             isActive = false, onClick = { historyOpen = false })
                     }
@@ -678,14 +679,16 @@ fun FortnoxScreen(
                             val selected = index == project.index
                             Row(Modifier.fillMaxWidth().clip(FortnoxShapes.InnerTile)
                                 .background(if (selected) ControlActive else Color.Transparent)
+                                .semantics { this.selected = selected }
                                 .testTag("history_step_$index").clickable {
                                     viewModel.jumpToEdit(index)
                                     historyOpen = false
                                 }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (selected) "✓" else index.toString(), Modifier.widthIn(min = 30.dp).padding(end = 6.dp),
-                                    style = controlLabelStyle(), maxLines = 1,
-                                    color = if (selected) StudioAccent else TextSecondary)
+                                Box(Modifier.widthIn(min = 30.dp).padding(end = 6.dp)) {
+                                    if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = StudioAccent)
+                                    else Text(index.toString(), style = controlLabelStyle(), color = TextSecondary)
+                                }
                                 Text(labels[index], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                                     color = if (index > project.index) TextSecondary else TextPrimary)
                             }
@@ -857,14 +860,14 @@ fun FortnoxScreen(
                             .wrapContentHeight(Alignment.Bottom, unbounded = true)
                             .widthIn(max = 680.dp)
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = panelGap)
+                            .padding(horizontal = editorInset, vertical = panelGap)
                             .height(panelHeight)
                     )
                 } else {
                     if (uiState.bitmap != null) collapsedHud(Modifier.fillMaxSize())
                 }
             }
-            dock(14.dp)
+            dock(editorInset)
         }
     }
 }
@@ -921,18 +924,13 @@ private fun StudioTopBar(
             uiState.effectiveFramedLayout?.let { it.canvasWidth to it.canvasHeight }
         }
     }
-    val shortFormat = when (uiState.exportQualityPreset) {
-        ExportQualityPreset.JPG_MAX -> "JPG"
-        ExportQualityPreset.PNG_LOSSLESS -> "PNG"
-        ExportQualityPreset.WEB_2K -> "2K"
-    }
     val subtitleText = when {
         uiState.isLoadingImage -> "Загрузка…"
         effectiveDims != null -> {
             val suffix = if (uiState.isRawDng) " · DNG" else ""
             "${effectiveDims.first} × ${effectiveDims.second}$suffix"
         }
-        else -> "Выберите фото"
+        else -> ""
     }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -954,20 +952,7 @@ private fun StudioTopBar(
         val isNarrowBar = maxWidth < 380.dp || density.fontScale > 1.15f
         val barInset = if (isNarrowBar) 8.dp else 16.dp
         val barGap = if (isNarrowBar) 4.dp else 8.dp
-        val buttonSize = 48.dp
-        val formatLabel = shortFormat
-        val formatTextStyle = MaterialTheme.typography.labelLarge.copy(
-            fontWeight = FontWeight.Medium,
-            fontSize = if (isNarrowBar) 12.sp else 13.sp,
-            fontFeatureSettings = "tnum",
-            platformStyle = PlatformTextStyle(includeFontPadding = false)
-        )
-        val formatTextWidth = remember(textMeasurer, formatTextStyle, density) {
-            with(density) {
-                listOf("JPG", "PNG", "2K").maxOf { textMeasurer.measure(it, formatTextStyle).size.width }.toDp()
-            }
-        }
-        val clusterWidth = maxOf(92.dp, formatTextWidth + 48.dp)
+        val clusterWidth = 96.dp
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
             with(density) { textMeasurer.measure(title, titleStyle).size.width.toDp() }
         }
@@ -1008,26 +993,13 @@ private fun StudioTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                if (subtitleText.isNotEmpty()) Text(
                     text = subtitleText,
                     style = subtitleStyle,
                     color = if (uiState.isRawDng) TextPrimary else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-        }
-
-        val rightExportCluster: @Composable (Modifier) -> Unit = { rowMod ->
-            val enabled = exportEnabled && !uiState.exportBusy && hasPhoto
-            val tint = if (enabled) TextPrimary else TextSecondary
-            Row(rowMod.width(clusterWidth).height(buttonSize).clip(CircleShape).background(ControlSubtle)
-                .testTag("export_image_button").clickable(enabled = enabled, onClick = onExportImage),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(formatLabel, style = formatTextStyle, color = tint)
-                Icon(Icons.Rounded.IosShare, stringResource(R.string.action_export_image),
-                    Modifier.size(20.dp), tint = tint)
             }
         }
 
@@ -1044,7 +1016,7 @@ private fun StudioTopBar(
             if (centerWidth >= titleWidth) {
                 centerIdentity(Modifier.weight(1f))
             } else {
-                Box(Modifier.weight(1f).semantics { contentDescription = "$title, $subtitleText" },
+                Box(Modifier.weight(1f).semantics { contentDescription = if (subtitleText.isEmpty()) title else "$title, $subtitleText" },
                     contentAlignment = Alignment.Center) {
                     val compactTitle = if (effectiveDims == null) title else "${effectiveDims.first}×${effectiveDims.second}"
                     val singleLineWidth = remember(compactTitle, subtitleStyle, density, textMeasurer) {
@@ -1061,7 +1033,17 @@ private fun StudioTopBar(
                     )
                 }
             }
-            rightExportCluster(Modifier)
+            Box(Modifier.width(clusterWidth), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.background(ControlSubtle, CircleShape)) {
+                    HeaderAction(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = stringResource(R.string.action_export_image),
+                        enabled = exportEnabled && !uiState.exportBusy && hasPhoto,
+                        onClick = onExportImage,
+                        testTag = "export_image_button"
+                    )
+                }
+            }
         }
     }
 }
@@ -2093,13 +2075,13 @@ private fun StudioFloatingLiquidSheet(
                         }
                         Text(
                             text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
-                            style = (if (compactSheet) {
+                            style = (if (compactSheet || selectedEffect != null || appliedEffectSettings != null) {
                                 MaterialTheme.typography.titleMedium
                             } else {
                                 MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 20.sp)
                             }),
                             color = TextPrimary,
-                            maxLines = 1,
+                            maxLines = if (selectedEffect != null || appliedEffectSettings != null) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
@@ -2399,12 +2381,12 @@ private fun StudioLiquidDock(
             .padding(4.dp)
     ) {
         val density = LocalDensity.current
-        val navGap = with(density) { 3.dp.roundToPx().toDp() }
+        val navGap = with(density) { 4.dp.roundToPx().toDp() }
         val textMeasurer = rememberTextMeasurer()
         // Reserve the actual label widths, including the selected weight. Fit the
         // whole dock before falling back to scrolling at extreme accessibility scales.
         val base = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.8.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
+            fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
         val (tabStyle, minimumWidths) = remember(maxWidth, density, textMeasurer, base) {
@@ -3748,46 +3730,49 @@ private fun CurvesInteractiveEditor(
             }
         }
 
-        // Bottom 5-Zone Readout Labels (balanced 2-line pro telemetry — zero collision on compact screens)
         val zoneLabels = listOf("Чёрный", "Тени", "Средние", "Светлые", "Белый")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding)
         ) {
-            for (i in 0..4) {
-                val deltaPct = ((activePts[i] - i * 0.25f) * 100f).roundToInt()
-                val deltaStr = if (deltaPct == 0) "0" else String.format(Locale.US, "%+d", deltaPct)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = zoneLabels[i],
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.8.sp,
-                            lineHeight = 11.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = deltaStr,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = if (deltaPct != 0) FontWeight.Medium else FontWeight.Normal,
-                            fontFeatureSettings = "tnum",
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
-                        ),
-                        color = if (deltaPct != 0) channelAccent else TextSecondary,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center
-                    )
+            val columns = (maxWidth / with(LocalDensity.current) { 52.sp.toDp() }).toInt().coerceIn(1, 5)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (indices in zoneLabels.indices.chunked(if (columns == 4) 3 else columns)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (i in indices) {
+                            val deltaPct = ((activePts[i] - i * 0.25f) * 100f).roundToInt()
+                            val deltaStr = if (deltaPct == 0) "0" else String.format(Locale.US, "%+d", deltaPct)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = zoneLabels[i],
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    ),
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = deltaStr,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                        fontWeight = if (deltaPct != 0) FontWeight.Medium else FontWeight.Normal,
+                                        fontFeatureSettings = "tnum",
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    ),
+                                    color = if (deltaPct != 0) channelAccent else TextSecondary,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3832,7 +3817,7 @@ private fun GeometrySubToolbar(
                     .horizontalScroll(geomScrollState)
                     .padding(horizontal = FortnoxGlassMetrics.ContentHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 LiquidGlassIconButton(
                     icon = Icons.Rounded.Rotate90DegreesCw,
@@ -4100,6 +4085,7 @@ private fun GeometryControlSection(
             LiquidGlassChip(
                 label = stringResource(R.string.action_cancel),
                 testTag = "cancel_crop_button",
+                modifier = Modifier.heightIn(min = 44.dp),
                 onClick = onCancel
             )
             Box(
@@ -4119,6 +4105,7 @@ private fun GeometryControlSection(
                 primaryAction = true,
                 enabled = !uiState.isAnalyzingPerspective,
                 testTag = "confirm_crop_button",
+                modifier = Modifier.heightIn(min = 44.dp),
                 onClick = {
                     FortnoxHaptics.shutterConfirm(hostView)
                     onDone()
@@ -4210,7 +4197,7 @@ internal fun StudioParameterSlider(
         else if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)))
         else null
     }
-    val trackHeight = if (inlineValue) 28.dp else FortnoxGlassMetrics.SliderHeight
+    val trackHeight = if (inlineValue) 32.dp else FortnoxGlassMetrics.SliderHeight
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
         Box(
             modifier = trackModifier
@@ -4273,7 +4260,7 @@ internal fun StudioParameterSlider(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(20.dp)
+                    .heightIn(min = 20.dp)
                     .padding(horizontal = 7.dp)
             ) {
                 val trackW = size.width.coerceAtLeast(1f)
@@ -4428,7 +4415,7 @@ internal fun StudioParameterSlider(
                     color = labelColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.alignByBaseline().weight(1f)
                 )
                 Text(
                     text = displayValue,
@@ -4437,7 +4424,7 @@ internal fun StudioParameterSlider(
                     textAlign = TextAlign.End,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(
+                    modifier = Modifier.alignByBaseline().widthIn(
                         min = numberMinWidth,
                         max = numberMaxWidth
                     )
@@ -4455,7 +4442,7 @@ private fun UnsavedChangesLiquidGlassDialog(
     onCancel: () -> Unit,
     onConfirmExit: () -> Unit
 ) {
-    Dialog(onDismissRequest = onCancel) {
+    StudioDialog(onDismissRequest = onCancel) {
         val cardShape = FortnoxShapes.Panel
         val btnShape = FortnoxShapes.Pill
 
@@ -4467,7 +4454,7 @@ private fun UnsavedChangesLiquidGlassDialog(
                     .liquidGlassSurface(cardShape, isElevated = true)
                     .verticalScroll(rememberScrollState())
                     .testTag("unsaved_changes_dialog")
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -4587,7 +4574,7 @@ private fun RenameRecipeLiquidGlassDialog(
     onUpdateWithCurrentParams: () -> Unit
 ) {
     var editedName by remember(recipe.id) { mutableStateOf(recipe.name) }
-    Dialog(onDismissRequest = onCancel) {
+    StudioDialog(onDismissRequest = onCancel) {
         val cardShape = FortnoxShapes.Panel
         val btnShape = FortnoxShapes.Pill
 
@@ -4600,7 +4587,7 @@ private fun RenameRecipeLiquidGlassDialog(
                     .liquidGlassSurface(cardShape, isElevated = true)
                     .testTag("rename_recipe_dialog")
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(

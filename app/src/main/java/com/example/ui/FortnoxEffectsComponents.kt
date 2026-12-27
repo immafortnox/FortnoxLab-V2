@@ -287,7 +287,7 @@ internal fun EffectsStudioSection(
                 val active = enabled && entry.isActive(uiState.params)
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clip(FortnoxShapes.InnerTile)
+                        .clip(FortnoxShapes.Card)
                         .background(if (active) ControlSelectedCard else ControlSubtle)
                         .testTag("open_effect_${root.id}")
                         .semantics {

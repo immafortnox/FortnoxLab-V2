@@ -461,8 +461,9 @@ private fun PresetListRow(
     onRenameRecipe: (FilmPreset) -> Unit
 ) {
     val cardShape = FortnoxShapes.Card
-    val actionWidth = 44.dp
-    val nameLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1
+    val actionWidth = 48.dp
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    val nameLines = if (LocalDensity.current.fontScale > 1.15f || narrow) 2 else 1
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg by animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
@@ -473,7 +474,7 @@ private fun PresetListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(maxOf(44.dp, with(LocalDensity.current) { (16 * nameLines).sp.toDp() } + 12.dp))
+            .height(maxOf(48.dp, with(LocalDensity.current) { (18 * nameLines).sp.toDp() } + 12.dp))
             .clip(cardShape)
             .background(cardBg),
         verticalAlignment = Alignment.CenterVertically
@@ -563,7 +564,7 @@ private fun PresetListRow(
                     imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = stringResource(R.string.cd_toggle_favorite),
                     tint = if (isFavorite) StudioAccent else TextMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }

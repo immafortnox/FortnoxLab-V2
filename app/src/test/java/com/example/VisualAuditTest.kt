@@ -82,6 +82,28 @@ class VisualAuditTest {
             val key = tab.name.lowercase()
             compose.onNodeWithTag("tab_$key").performClick()
             capture(key)
+            if (tab == LabControlTab.LIGHT) {
+                for (group in LightSubGroup.entries.drop(1)) {
+                    compose.runOnIdle { vm.selectLightSubGroup(group) }
+                    capture("light-" + group.name.lowercase())
+                }
+            }
+            if (tab == LabControlTab.COLOR) {
+                for (group in ColorSubGroup.entries.filterNot { it == ColorSubGroup.BALANCE }) {
+                    compose.runOnIdle { vm.selectColorSubGroup(group) }
+                    capture("color-" + group.name.lowercase())
+                }
+            }
+            if (tab == LabControlTab.GEOMETRY) {
+                compose.onNodeWithTag("crop_section_subtab_1").performClick()
+                capture("frames")
+            }
+            if (tab == LabControlTab.EFFECTS) {
+                compose.onNodeWithTag("effects_catalog").performScrollToNode(hasTestTag("open_effect_anamorphic"))
+                compose.onNodeWithTag("open_effect_anamorphic").performClick()
+                capture("optics")
+                compose.onNodeWithContentDescription("К списку эффектов").performClick()
+            }
             if (tab == LabControlTab.FILTERS) {
                 compose.onNodeWithTag("studio_menu_button").performClick()
                 capture("menu", compose.onNodeWithTag("studio_menu_dialog"))

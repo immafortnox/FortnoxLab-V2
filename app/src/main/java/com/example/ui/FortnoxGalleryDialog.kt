@@ -55,10 +55,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.io.RecentPlateItem
 import com.example.io.RecentPlatesStore
+import com.example.ui.theme.ControlSubtle
+import com.example.ui.theme.ControlSelectedCard
 import com.example.ui.theme.ControlIdle
 import com.example.ui.theme.ControlSelectedInk
 import com.example.ui.theme.FortnoxShapes
@@ -106,7 +107,7 @@ internal fun StudioGallerySourceDialog(
         )
         return
     }
-    Dialog(onDismissRequest = onDismiss) {
+    StudioDialog(onDismissRequest = onDismiss) {
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
@@ -259,59 +260,64 @@ private fun RecentPlateRow(
         }
     }
 
-        val rowShape = FortnoxShapes.Card
-        val thumbShape = FortnoxShapes.InnerTile
-        val interaction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .tactileGlassPress(interactionSource = interaction, pressedScale = 0.985f)
-                .clip(rowShape)
-                .testTag("recent_plate_${item.id}")
-                .clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    role = Role.Button
-                ) {
-                    FortnoxHaptics.apertureDetent(hostView)
-                    onClick()
-                }
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(thumbShape)
-                    .background(ControlIdle)
-                    .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, thumbShape),
-                contentAlignment = Alignment.Center
+    val rowShape = FortnoxShapes.Card
+    val thumbShape = FortnoxShapes.InnerTile
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileGlassPress(interactionSource = interaction, pressedScale = 0.985f)
+            .clip(rowShape)
+            .background(if (active) ControlSelectedCard else ControlSubtle)
+            .testTag("recent_plate_${item.id}")
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button
             ) {
-                val bitmap = thumbnail
-                if (bitmap != null && !bitmap.isRecycled) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextSecondary)
-                }
+                FortnoxHaptics.apertureDetent(hostView)
+                onClick()
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(thumbShape)
+                .background(ControlIdle)
+                .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, thumbShape),
+            contentAlignment = Alignment.Center
+        ) {
+            val bitmap = thumbnail
+            if (bitmap != null && !bitmap.isRecycled) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
-            if (item.width > 0 && item.height > 0) {
+            } else {
+                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = TextSecondary)
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            val detail = if (item.seriesId != null) {
+                listOfNotNull("Открыта".takeIf { active }, size.takeIf { it.isNotBlank() }).joinToString(" · ")
+            } else if (item.width > 0 && item.height > 0) {
+                (if (item.hasDraft) "Черновик · " else "") + "${item.width} × ${item.height}"
+            } else ""
+            if (detail.isNotEmpty()) {
                 Text(
-                    if (item.seriesId != null) (if (active) "Открыта · " else "") + size
-                    else (if (item.hasDraft) "Черновик · " else "") + "${item.width} × ${item.height}",
+                    detail,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = TextSecondary
                 )

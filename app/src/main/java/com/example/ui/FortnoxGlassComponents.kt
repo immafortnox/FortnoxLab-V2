@@ -1,5 +1,11 @@
 package com.example.ui
 
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
@@ -205,16 +211,16 @@ internal fun Modifier.studioPane(
 internal object FortnoxGlassMetrics {
     val compactHeight: Boolean
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
-    val IconButtonSize: Dp @Composable get() = if (compactHeight) 32.dp else 34.dp
+    val IconButtonSize: Dp @Composable get() = if (compactHeight) 36.dp else 40.dp
     val ChipHeight: Dp
-        @Composable get() = maxOf(if (compactHeight) 30.dp else 32.dp, with(LocalDensity.current) { 16.sp.toDp() } + 10.dp)
+        @Composable get() = maxOf(if (compactHeight) 32.dp else 36.dp, with(LocalDensity.current) { 16.sp.toDp() } + 10.dp)
     val StripHeight: Dp @Composable get() = ChipHeight + 4.dp
     val OutlineWidth: Dp = 0.85.dp
     val SliderGap: Dp @Composable get() = if (compactHeight) 4.dp else 6.dp
-    val SliderHeight: Dp @Composable get() = if (compactHeight) 28.dp else 32.dp
+    val SliderHeight: Dp @Composable get() = if (compactHeight) 32.dp else 36.dp
     val FieldHeight: Dp
         @Composable get() = maxOf(if (compactHeight) 38.dp else 42.dp, with(LocalDensity.current) { 18.sp.toDp() } + 16.dp)
-    val ControlGap: Dp = 4.dp
+    val ControlGap: Dp = 6.dp
     val GroupGap: Dp = 12.dp
     val HudIconSize: Dp = 16.dp
     val ContentHorizontalPadding: Dp = 14.dp
@@ -1245,6 +1251,34 @@ internal fun <T> DirectionalGlassSubpanelTransition(
     ) {
         androidx.compose.runtime.key(targetKey) {
             content(targetKey)
+        }
+    }
+}
+
+// Keep system insets outside the panel. Surface absorbs taps in the gaps between controls.
+@Composable
+internal fun StudioDialog(
+    onDismissRequest: () -> Unit,
+    outsideDismiss: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    Dialog(onDismissRequest, properties = DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+        dismissOnClickOutside = outsideDismiss
+    )) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (outsideDismiss) {
+                Box(Modifier.matchParentSize()
+                    .clickable(remember { MutableInteractionSource() }, null, onClick = onDismissRequest)
+                    .clearAndSetSemantics {})
+            }
+            androidx.compose.material3.Surface(
+                modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                    .widthIn(max = 440.dp),
+                color = Color.Transparent,
+                content = content
+            )
         }
     }
 }

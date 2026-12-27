@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,8 +71,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.FilmPreset
 import com.example.matchingPresets
 import com.example.PresetCategory
@@ -120,7 +116,7 @@ internal fun StudioMenuSheetDialog(
 ) {
     val activeCount = (totalArchivableCount - archivedCount).coerceAtLeast(0)
 
-    Dialog(onDismissRequest = onDismiss) {
+    StudioDialog(onDismissRequest = onDismiss) {
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
@@ -129,7 +125,7 @@ internal fun StudioMenuSheetDialog(
                     .studioPane(FortnoxShapes.Panel)
                     .testTag("studio_menu_dialog")
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
             Row(
@@ -232,7 +228,6 @@ private fun StudioMenuActionCard(
             .heightIn(min = 52.dp)
             .clip(cardShape)
             .background(ControlSubtle)
-            .border(FortnoxGlassMetrics.OutlineWidth, HairlineSubtle, cardShape)
             .testTag(testTag)
             .clickable(
                 interactionSource = interactionSource,
@@ -243,30 +238,14 @@ private fun StudioMenuActionCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(FortnoxShapes.InnerTile)
-                .background(ControlActive),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        Icon(icon, null, tint = accentColor, modifier = Modifier.size(22.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.5.sp
-                ),
+                style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -274,7 +253,7 @@ private fun StudioMenuActionCard(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -298,7 +277,7 @@ internal fun PresetContextActionDialog(
     onRenameRecipe: (() -> Unit)? = null,
     onDeleteRecipe: (() -> Unit)? = null
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    StudioDialog(onDismissRequest = onDismiss) {
         LiquidGlassDialogEntrance(fromBottom = false) {
             Column(
                 modifier = Modifier
@@ -334,7 +313,7 @@ internal fun PresetContextActionDialog(
                     )
                     Text(
                         text = listOf(preset.category.label, preset.subtitle).distinct().joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                        style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -532,35 +511,23 @@ internal fun PresetArchiveSheetDialog(
         byCat.matchingPresets(trimmedQuery)
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onDismiss)
-                .padding(horizontal = 12.dp, vertical = 16.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            contentAlignment = Alignment.BottomCenter
-        ) {
+    StudioDialog(onDismissRequest = onDismiss) {
+        Box(Modifier.fillMaxWidth()) {
             LiquidGlassDialogEntrance(fromBottom = true) {
                 Column(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.84f)
+                        .fillMaxHeight(0.94f)
                         .studioPane(FortnoxShapes.Panel)
                         .testTag("preset_archive_dialog")
-                        .clickable(enabled = false) {}
                         .padding(top = 16.dp, bottom = 14.dp)
                 ) {
                 // Шапка окна
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -629,7 +596,7 @@ internal fun PresetArchiveSheetDialog(
                     tagPrefix = "archive_sheet",
                     hostView = hostView,
                     itemTestTags = listOf("archive_tab_hidden", "archive_tab_manage"),
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     onSelect = { idx ->
                         activeTab = if (idx == 0) ArchiveSheetTab.HIDDEN else ArchiveSheetTab.MANAGE
                     }
@@ -642,7 +609,7 @@ internal fun PresetArchiveSheetDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
+                        .padding(horizontal = 16.dp)
                         .height(FortnoxGlassMetrics.FieldHeight)
                         .clip(searchShape)
                         .background(StudioTrough)
@@ -728,7 +695,7 @@ internal fun PresetArchiveSheetDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 2.dp),
+                                            .padding(horizontal = 16.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -807,7 +774,7 @@ internal fun PresetArchiveSheetDialog(
                                 } else {
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         items(
@@ -866,7 +833,7 @@ internal fun PresetArchiveSheetDialog(
                                 } else {
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         items(
