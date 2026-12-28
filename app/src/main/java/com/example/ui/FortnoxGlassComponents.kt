@@ -209,6 +209,9 @@ internal fun Modifier.studioPane(
  * Unified 4 / 8 / 12 / 16 / 20 dp rhythm and metrics for the Graphite Pro Darkroom design system.
  */
 internal object FortnoxGlassMetrics {
+    fun screenInset(width: Dp) = if (width < 360.dp) 8.dp else ContentHorizontalPadding
+    val CatalogRowHeight = 48.dp
+    val CatalogRowInset = 12.dp
     val compactHeight: Boolean
         @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600
     val IconButtonSize: Dp @Composable get() = if (compactHeight) 36.dp else 40.dp
@@ -238,7 +241,7 @@ internal object FortnoxGlassMetrics {
 
 internal object FortnoxMotion {
     fun <T> pillSpring() = spring<T>(
-        dampingRatio = 0.84f,
+        dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 540f
     )
 

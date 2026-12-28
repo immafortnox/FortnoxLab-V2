@@ -569,7 +569,7 @@ fun FortnoxScreen(
         val previewSurfaceWidth = maxWidth - controlsWidth
         val previewSurfaceHeight = maxHeight
         val isCompactViewport = maxHeight < 600.dp
-        val editorInset = if (maxWidth < 360.dp) 8.dp else 14.dp
+        val editorInset = FortnoxGlassMetrics.screenInset(maxWidth)
         val bottomPadding = if (isCompactViewport) 4.dp else 10.dp
         val panelGap = if (isCompactViewport) 4.dp else 6.dp
         val showStrip = series.frames.isNotEmpty() && !uiState.params.isGeometryEditActive
@@ -982,7 +982,7 @@ private fun StudioTopBar(
             platformStyle = PlatformTextStyle(includeFontPadding = false)
         )
         val isNarrowBar = maxWidth < 380.dp || density.fontScale > 1.15f
-        val barInset = if (isNarrowBar) 8.dp else 16.dp
+        val barInset = FortnoxGlassMetrics.screenInset(maxWidth)
         val barGap = if (isNarrowBar) 4.dp else 8.dp
         val clusterWidth = 96.dp
         val titleWidth = remember(title, titleStyle, density, textMeasurer) {
@@ -2107,7 +2107,7 @@ private fun StudioFloatingLiquidSheet(
                             )
                         }
                         Text(
-                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.label ?: uiState.activeTab.title,
+                            text = if (showAppliedEdits) appliedEffectSettings?.label ?: "Правки" else selectedEffect?.inspectorTitle ?: uiState.activeTab.title,
                             style = (if (compactSheet || selectedEffect != null || appliedEffectSettings != null) {
                                 MaterialTheme.typography.titleMedium
                             } else {
@@ -2485,7 +2485,12 @@ private fun StudioLiquidDock(
             Box(
                 modifier = Modifier
                     .offset { androidx.compose.ui.unit.IntOffset(pillOffset.roundToPx(), 0) }
-                    .width(pillWidth)
+                    .layout { measurable, constraints ->
+                        // Read the animated width during measurement, outside dock composition.
+                        val width = pillWidth.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+                        val pill = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                        layout(width, pill.height) { pill.place(0, 0) }
+                    }
                     .fillMaxHeight()
                     .graphicsLayer { alpha = pillAlpha }
                     .clip(tabShape)

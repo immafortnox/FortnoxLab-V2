@@ -146,6 +146,7 @@ private val studios = listOf(
 
 private val studioByLayer = studios.flatMap { studio -> studio.layers.map { it to studio } }.toMap()
 private fun EffectEntry.studio() = studioByLayer[this]
+internal val EffectEntry.inspectorTitle: String get() = studio()?.title ?: label
 internal fun EffectEntry.catalogLayers() = studio()?.layers ?: listOf(this)
 private fun EffectEntry.enabledLayer(params: FortnoxParams) = isActive(params) && params.isEffectEnabled(tool)
 
@@ -286,7 +287,7 @@ internal fun EffectsStudioSection(
                 val enabled = uiState.params.isEffectEnabled(entry.tool)
                 val active = enabled && entry.isActive(uiState.params)
                 Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = FortnoxGlassMetrics.CatalogRowHeight)
                         .clip(FortnoxShapes.Card)
                         .background(if (active) ControlSelectedCard else ControlSubtle)
                         .testTag("open_effect_${root.id}")
@@ -301,7 +302,7 @@ internal fun EffectsStudioSection(
                             FortnoxHaptics.apertureDetent(hostView)
                             onSelect(entry)
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = FortnoxGlassMetrics.CatalogRowInset, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -309,7 +310,7 @@ internal fun EffectsStudioSection(
                         CatalogSymbol(entry, if (active) TextPrimary else TextSecondary)
                     }
                     Text(
-                        studio?.title ?: entry.label, modifier = Modifier.weight(1f),
+                        entry.inspectorTitle, modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (enabled) TextPrimary else TextMuted
                     )

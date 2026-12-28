@@ -463,8 +463,8 @@ private fun PresetListRow(
 ) {
     val cardShape = FortnoxShapes.Card
     val actionWidth = 48.dp
-    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
-    val nameLines = if (LocalDensity.current.fontScale > 1.15f || narrow) 2 else 1
+    val nameStyle = MaterialTheme.typography.bodyMedium
+    val twoLines = with(LocalDensity.current) { nameStyle.lineHeight.toDp() * 2 }
     val cardInteraction = remember { MutableInteractionSource() }
     val cardBg = animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
@@ -475,7 +475,7 @@ private fun PresetListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(maxOf(48.dp, with(LocalDensity.current) { (18 * nameLines).sp.toDp() } + 12.dp))
+            .height(maxOf(FortnoxGlassMetrics.CatalogRowHeight, twoLines + 8.dp))
             .clip(cardShape)
             .drawBehind { drawRect(cardBg.value) },
         verticalAlignment = Alignment.CenterVertically
@@ -502,7 +502,7 @@ private fun PresetListRow(
                         null
                     }
                 )
-                .padding(start = 12.dp, end = FortnoxGlassMetrics.ControlGap),
+                .padding(start = FortnoxGlassMetrics.CatalogRowInset, end = FortnoxGlassMetrics.ControlGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PresetMoodIndicator(
@@ -515,9 +515,9 @@ private fun PresetListRow(
             Text(
                 text = preset.name,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
+                style = nameStyle,
                 color = TextPrimary,
-                maxLines = nameLines,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Box(Modifier.width(26.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {

@@ -214,23 +214,20 @@ internal fun StudioGallerySourceDialog(
                             }
                         }
                         items(covers, key = { it.id }) { item ->
-                            val title = if (item.seriesId == null) item else item.copy(
-                                displayName = "Серия · ${counts[item.seriesId]}  /  ${item.displayName}"
-                            )
                             val key = item.seriesId
                             val app = LocalContext.current.applicationContext
                             var size by remember(recentPlates, key) { mutableStateOf("") }
                             LaunchedEffect(recentPlates, key) {
                                 if (key != null) size = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        android.text.format.Formatter.formatShortFileSize(app,
-                                            RecentPlatesStore.seriesBytes(app, key, recentPlates))
+                                        val bytes = RecentPlatesStore.seriesBytes(app, key, recentPlates)
+                                        if (bytes > 0) android.text.format.Formatter.formatShortFileSize(app, bytes) else ""
                                     }.getOrDefault("")
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
-                                    RecentPlateRow(title, hostView, size, key != null && key == activeSeries) { onSelectRecent(item) }
+                                    RecentPlateRow(item, hostView, counts[key], size, key != null && key == activeSeries) { onSelectRecent(item) }
                                 }
                                 if (key != null && key != activeSeries && onRemoveSeries != null)
                                     IconButton(onClick = { removal = item }) {
@@ -249,6 +246,7 @@ internal fun StudioGallerySourceDialog(
 private fun RecentPlateRow(
     item: RecentPlateItem,
     hostView: View,
+    seriesCount: Int?,
     size: String,
     active: Boolean,
     onClick: () -> Unit
@@ -311,7 +309,11 @@ private fun RecentPlateRow(
                 overflow = TextOverflow.Ellipsis
             )
             val detail = if (item.seriesId != null) {
-                listOfNotNull("Открыта".takeIf { active }, size.takeIf { it.isNotBlank() }).joinToString(" · ")
+                listOfNotNull(
+                    seriesCount?.let { "Серия · $it" },
+                    "Открыта".takeIf { active },
+                    size.takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
             } else if (item.width > 0 && item.height > 0) {
                 (if (item.hasDraft) "Черновик · " else "") + "${item.width} × ${item.height}"
             } else ""

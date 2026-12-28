@@ -283,26 +283,26 @@ internal fun SeriesStatus(vm: FortnoxViewModel, state: SeriesSession) {
                 else LinearProgressIndicator(progress = { progress.done.toFloat() / progress.total },
                     modifier = Modifier.fillMaxWidth(), color = StudioAccent, trackColor = ControlIdle)
                 if (canStop) LiquidGlassChip(if (state.stopping) "Остановка…" else "Остановить",
-                    onClick = stop, enabled = !state.stopping)
+                    modifier = Modifier.align(Alignment.End), onClick = stop, enabled = !state.stopping)
             }
         }
     } else if (state.message != null || result != null) {
         SeriesDialog(vm::dismissResult) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                state.message?.let { Text(it, color = TextPrimary) }
+                state.message?.let { Text(it, color = TextPrimary, style = MaterialTheme.typography.bodyMedium) }
                 if (result != null) {
                     Text("Сохранено · ${result.saved}", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                     if (result.failed.isNotEmpty()) {
                         val failed = result.failed.take(5).toSet()
                         val names = state.frames.filter { it.id in failed }.joinToString("\n") { it.displayName }
-                        Text("Ошибки · ${result.failed.size}\n$names", color = TextSecondary)
+                        Text("Ошибки · ${result.failed.size}\n$names", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                         LiquidGlassChip("Повторить неудачные", onClick = { vm.exportSeries(context, result.failed.toSet()) })
                     }
                     if (result.remaining.isNotEmpty()) LiquidGlassChip("Продолжить · ${result.remaining.size}",
                         onClick = { vm.exportSeries(context, result.remaining.toSet()) })
                 }
-                LiquidGlassChip("Готово", primaryAction = true, onClick = vm::dismissResult)
+                LiquidGlassChip("Готово", modifier = Modifier.align(Alignment.End), primaryAction = true, onClick = vm::dismissResult)
             }
         }
     }

@@ -105,6 +105,9 @@ class VisualAuditTest {
                 compose.onNodeWithContentDescription("К списку эффектов").performClick()
             }
             if (tab == LabControlTab.FILTERS) {
+                compose.onNodeWithTag("search_presets_toggle").performClick()
+                capture("search")
+                compose.onNodeWithTag("search_presets_toggle").performClick()
                 compose.onNodeWithTag("studio_menu_button").performClick()
                 capture("menu", compose.onNodeWithTag("studio_menu_dialog"))
                 compose.onNodeWithTag("studio_menu_open_manage").performScrollTo().performClick()

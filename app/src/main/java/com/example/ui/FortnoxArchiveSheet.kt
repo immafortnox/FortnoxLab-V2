@@ -553,11 +553,11 @@ internal fun PresetArchiveSheetDialog(
                         }
                         Column {
                             Text(
-                                text = stringResource(R.string.archive_title),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 16.5.sp
+                                text = stringResource(
+                                    if (activeTab == ArchiveSheetTab.HIDDEN) R.string.archive_title
+                                    else R.string.archive_manage_title
                                 ),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Text(
