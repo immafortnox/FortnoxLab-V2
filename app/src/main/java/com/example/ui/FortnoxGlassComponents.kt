@@ -401,6 +401,7 @@ private class TactileGlassPressNode(
     override fun onDetach() {
         animJob?.cancel()
         animJob = null
+        scaleAnim = null
         isDown = false
     }
 
@@ -1069,7 +1070,7 @@ internal fun GlassSegments(
                     item(index, Modifier.weight(if (equal) 1f else minimums[index] + extra))
                 }
             }
-        } else key(pages) {
+        } else key(labels, pages) {
             val selectedPage = pages.indexOfFirst { selectedIndex in it }
             val pager = rememberPagerState(initialPage = selectedPage.coerceAtLeast(0)) { pages.size }
             val scope = rememberCoroutineScope()

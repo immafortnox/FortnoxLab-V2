@@ -319,7 +319,9 @@ internal fun FilterQuickControls(
         val modeBudget = space - trackGap - percentWidth - 80.dp
         val stacked = modeWidth > modeBudget
         val strength: @Composable () -> Unit = {
-            FilterStrength(uiState, viewModel, hostView, inlineValue = true, valueWidth = percentWidth)
+            androidx.compose.runtime.key(uiState.plateLoadSequence, uiState.activeFilterId, uiState.filterApplyMode) {
+                FilterStrength(uiState, viewModel, hostView, inlineValue = true, valueWidth = percentWidth)
+            }
         }
         Column {
             Row(

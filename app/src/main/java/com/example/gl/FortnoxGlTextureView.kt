@@ -15,6 +15,10 @@ import android.view.TextureView
 import com.example.FortnoxParams
 import kotlin.math.max
 
+// null means superseded. Publication and the final check share the submission lock.
+internal inline fun presentIfCurrent(lock: Any, current: () -> Boolean, swap: () -> Boolean): Boolean? =
+    synchronized(lock) { if (current()) swap() else null }
+
 // Access under the view lock. A failed swap is not a displayed preview.
 // Retry a transient failure once per request, including failures during EGL setup.
 internal class PreviewDelivery {
@@ -66,7 +70,7 @@ class FortnoxGlTextureView(
     private var paused: Boolean = false
     private val delivery = PreviewDelivery()
     private var renderRequested: Boolean = false
-    private var sizeChanged: Boolean = false
+    private var revision = 0L
     private var isShutDown: Boolean = false
 
     private var lastReportedGlHealthy: Boolean? = null
@@ -78,10 +82,10 @@ class FortnoxGlTextureView(
 
     // Update the delivered state only on the UI thread. A newer selection or
     // window can invalidate a queued success just as easily as a queued error.
-    private fun reportHealth(ok: Boolean, surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame) {
+    private fun reportHealth(ok: Boolean, surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long) {
         mainHandler.post {
             synchronized(lock) {
-                if (isShutDown || paused || pendingSurfaceTexture !== surface ||
+                if (request != revision || isShutDown || paused || pendingSurfaceTexture !== surface ||
                     !renderer.isCurrent(frame) || lastReportedGlHealthy == ok) return@post
                 lastReportedGlHealthy = ok
             }
@@ -119,6 +123,7 @@ class FortnoxGlTextureView(
     }
 
     private fun scheduleLocked() {
+        revision++
         renderRequested = true
         startIfNeeded()
         lock.notifyAll()
@@ -129,7 +134,6 @@ class FortnoxGlTextureView(
             if (isShutDown || (previewWidth == width && previewHeight == height)) return
             previewWidth = width
             previewHeight = height
-            sizeChanged = true
             scheduleLocked()
         }
     }
@@ -169,7 +173,6 @@ class FortnoxGlTextureView(
             surfaceHeight = max(1, height)
             surfaceAvailable = true
             delivery.reset()
-            sizeChanged = true
             scheduleLocked()
         }
     }
@@ -179,7 +182,6 @@ class FortnoxGlTextureView(
             if (isShutDown || pendingSurfaceTexture !== surface) return
             surfaceWidth = max(1, width)
             surfaceHeight = max(1, height)
-            sizeChanged = true
             scheduleLocked()
         }
     }
@@ -190,8 +192,7 @@ class FortnoxGlTextureView(
                 surfaceAvailable = false
                 pendingSurfaceTexture = null
             }
-            // Transfer ownership until the GL thread has unbound the old window. Never
-            // block the UI waiting for a shader compilation or a vsync-limited swap.
+            // Transfer ownership until the GL thread has unbound the old window.
             if (renderThread == null) return true
             retiredSurfaces.addLast(surface)
             lock.notifyAll()
@@ -220,7 +221,8 @@ class FortnoxGlTextureView(
                     var h = 1
                     var visibleWidth = 1
                     var visibleHeight = 1
-                    var doSizeChanged = false
+                    var request = 0L
+                    var selected: FortnoxGlRenderer.PreviewFrame? = null
 
                     var retired: SurfaceTexture? = null
                     synchronized(lock) {
@@ -231,16 +233,16 @@ class FortnoxGlTextureView(
                                 break
                             }
                             if (surfaceAvailable && !paused && pendingSurfaceTexture != null &&
-                                (renderRequested || sizeChanged)
+                                renderRequested
                             ) {
                                 currentSt = pendingSurfaceTexture
                                 w = surfaceWidth
                                 h = surfaceHeight
                                 visibleWidth = previewWidth.coerceIn(1, w)
                                 visibleHeight = previewHeight.coerceIn(1, h)
-                                doSizeChanged = sizeChanged
+                                request = revision
+                                selected = renderer.latestPreview()
                                 renderRequested = false
-                                sizeChanged = false
                                 break
                             }
                             try {
@@ -260,24 +262,22 @@ class FortnoxGlTextureView(
                         continue
                     }
                     val surfaceTex = currentSt ?: continue
-                    val frame = renderer.latestPreview() ?: continue
+                    val frame = selected ?: continue
                     val success = try {
-                        val newWindow = eglSurface == EGL14.EGL_NO_SURFACE
                         if (!prepareWindow(surfaceTex)) {
                             false
                         } else {
-                            if (newWindow || doSizeChanged) {
-                                renderer.setPreviewViewport(
-                                    visibleWidth, visibleHeight,
-                                    (w - visibleWidth) / 2, (h - visibleHeight + 1) / 2
-                                )
-                            }
-                            // Compilation and drawing can take longer than a selection.
-                            // Keep newer requests pending, even when this one fails.
-                            if (!canPresent(surfaceTex, frame)) continue
+                            if (!canPresent(surfaceTex, frame, request)) continue
+                            renderer.setPreviewViewport(
+                                visibleWidth, visibleHeight,
+                                (w - visibleWidth) / 2, (h - visibleHeight + 1) / 2
+                            )
                             val drawn = renderer.drawPreview(frame)
-                            if (!canPresent(surfaceTex, frame)) continue
-                            drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                            // Rendering and shader compilation stay outside the commit lock.
+                            // A superseded draw isn't an EGL failure and must never reach swap.
+                            presentIfCurrent(lock, { canPresentLocked(surfaceTex, frame, request) }) {
+                                drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                            } ?: continue
                         }
                     } catch (e: RuntimeException) {
                         Log.e(TAG, "Preview frame failed", e)
@@ -288,14 +288,14 @@ class FortnoxGlTextureView(
                         teardownAllEgl()
                     }
                     synchronized(lock) {
-                        if (canPresent(surfaceTex, frame)) {
+                        if (canPresentLocked(surfaceTex, frame, request)) {
                             if (success) {
                                 delivery.reset()
-                                reportHealth(true, surfaceTex, frame)
+                                reportHealth(true, surfaceTex, frame, request)
                             } else if (delivery.retry(frame)) {
                                 scheduleLocked()
                             } else {
-                                reportHealth(false, surfaceTex, frame)
+                                reportHealth(false, surfaceTex, frame, request)
                             }
                         }
                     }
@@ -315,10 +315,11 @@ class FortnoxGlTextureView(
             }
         }
 
-        private fun canPresent(surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame) =
-            synchronized(lock) {
-                !isShutDown && !paused && pendingSurfaceTexture === surface && renderer.isCurrent(frame)
-            }
+        private fun canPresent(surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long) =
+            synchronized(lock) { canPresentLocked(surface, frame, request) }
+
+        private fun canPresentLocked(surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long) =
+            revision == request && !isShutDown && !paused && pendingSurfaceTexture === surface && renderer.isCurrent(frame)
 
         private fun prepareWindow(surface: SurfaceTexture): Boolean {
             if (eglContext == EGL14.EGL_NO_CONTEXT && !initEglContext()) return false

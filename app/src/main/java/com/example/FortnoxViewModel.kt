@@ -4360,8 +4360,7 @@ class FortnoxViewModel : ViewModel() {
                 preset.id == "bypass_raw" -> 1.0f
                 preserveManualOverrides -> cur.filterIntensity.coerceIn(0f, 1.25f)
                 preset.isUserRecipe -> p.filterIntensity.coerceIn(0.15f, 1.25f)
-                cur.filterIntensity < 0.05f -> 1.0f
-                else -> cur.filterIntensity.coerceIn(0.15f, 1.25f)
+                else -> cur.filterIntensity.coerceIn(0f, 1.25f)
             }
             val effectScale = when {
                 preset.id == "bypass_raw" -> 1.0f

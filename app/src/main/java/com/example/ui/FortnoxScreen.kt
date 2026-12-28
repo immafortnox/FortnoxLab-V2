@@ -411,19 +411,20 @@ fun FortnoxScreen(
         }
     }
     val closeEditorPanel: () -> Unit = {
-        if (uiState.activeTab == LabControlTab.GEOMETRY) viewModel.cancelGeometrySession()
+        if (viewModel.uiState.value.activeTab == LabControlTab.GEOMETRY) viewModel.cancelGeometrySession()
         showAppliedEdits = false
         appliedEffectSettings = null
         isPanelOpen = false
     }
     val selectEditorTab: (LabControlTab) -> Unit = { tab ->
+        val currentTab = viewModel.uiState.value.activeTab
         val wasShowingEdits = showAppliedEdits
         showAppliedEdits = false
         appliedEffectSettings = null
-        if (isPanelOpen && !wasShowingEdits && uiState.activeTab == tab) {
+        if (isPanelOpen && !wasShowingEdits && currentTab == tab) {
             closeEditorPanel()
         } else {
-            if (uiState.activeTab == LabControlTab.GEOMETRY) viewModel.cancelGeometrySession()
+            if (currentTab == LabControlTab.GEOMETRY) viewModel.cancelGeometrySession()
             viewModel.selectTab(tab)
             if (tab == LabControlTab.GEOMETRY) viewModel.beginGeometrySession()
             isPanelOpen = true
@@ -1961,6 +1962,7 @@ private fun StudioFloatingLiquidSheet(
     val sectionScroll = remember(uiState.plateLoadSequence) {
         mutableMapOf<Any, androidx.compose.foundation.ScrollState>()
     }
+    val effectPositions = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val sheetShape = FortnoxShapes.Panel
     val localContext = LocalContext.current
     var recipeToRename by remember { mutableStateOf<FilmPreset?>(null) }
@@ -2258,14 +2260,16 @@ private fun StudioFloatingLiquidSheet(
             val tab = uiState.activeTab
             key(tab) {
                 if (tab == LabControlTab.EFFECTS) {
-                    EffectsStudioSection(
-                        selected = selectedEffect,
-                        onSelect = onSelectEffect,
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        hostView = hostView,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    effectPositions.SaveableStateProvider("effects") {
+                        EffectsStudioSection(
+                            selected = selectedEffect,
+                            onSelect = onSelectEffect,
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            hostView = hostView,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 } else if (tab == LabControlTab.GEOMETRY) {
                     GeometryControlSection(uiState, viewModel, hostView, onClose, onConfirmGeometry)
                 } else {
@@ -2280,11 +2284,15 @@ private fun StudioFloatingLiquidSheet(
                             ) {
                                 viewModel.visiblePresetsFor(uiState)
                             }
-                            val listScope = key(presetListState) { rememberCoroutineScope() }
+                            val listScope = key(presetListState, visiblePresets) { rememberCoroutineScope() }
+                            var reveal by remember(presetListState, visiblePresets) {
+                                mutableStateOf<kotlinx.coroutines.Job?>(null)
+                            }
                             fun step(delta: Int): Boolean {
                                 if (visiblePresets.isEmpty()) return false
                                 val index = viewModel.stepActivePreset(delta, visiblePresets)
-                                if (index >= 0) listScope.launch { presetListState.revealItem(index) }
+                                reveal?.cancel()
+                                if (index >= 0) reveal = listScope.launch { presetListState.revealItem(index) }
                                 return true
                             }
                             PresetCategoryStrip(
@@ -2305,7 +2313,10 @@ private fun StudioFloatingLiquidSheet(
                                 category = uiState.selectedPresetCategory,
                                 searching = uiState.presetSearchQuery.isNotBlank(),
                                 hostView = hostView,
-                                onSelectPreset = viewModel::applyFilterOrPreset,
+                                onSelectPreset = {
+                                    reveal?.cancel()
+                                    viewModel.applyFilterOrPreset(it)
+                                },
                                 onLongPressPreset = { contextMenuPreset = it },
                                 onToggleFavorite = { viewModel.toggleFavoritePreset(it, localContext) },
                                 onRenameRecipe = { recipeToRename = it },
