@@ -1014,7 +1014,8 @@ internal fun GlassSegments(
             LaunchedEffect(selectedIndex, minimums, width) {
                 if (selectedIndex in labels.indices) {
                     val start = minimums.take(selectedIndex).sum()
-                    scroll.scrollTo(start.coerceAtMost((minimums.sum() - width).coerceAtLeast(0)))
+                    val minOffset = (start + minimums[selectedIndex] - width).coerceIn(0, start)
+                    scroll.scrollTo(scroll.value.coerceIn(minOffset, start))
                 }
             }
             Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
@@ -1226,27 +1227,20 @@ internal fun <T> DirectionalGlassSubpanelTransition(
     slidePx: Float = 14f,
     content: @Composable (T) -> Unit
 ) {
-    val progress = remember { Animatable(1f) }
+    // Start each page at its initial offset on its first layout, before it is drawn.
     var lastOrdinal by remember { mutableIntStateOf(ordinalOf(targetKey)) }
-    var directionSign by remember { mutableFloatStateOf(1f) }
-
+    val ordinal = ordinalOf(targetKey)
+    val distance = remember(targetKey) {
+        Animatable((ordinal.compareTo(lastOrdinal)) * slidePx)
+    }
     LaunchedEffect(targetKey) {
-        val nextOrd = ordinalOf(targetKey)
-        if (nextOrd != lastOrdinal) {
-            directionSign = if (nextOrd >= lastOrdinal) 1f else -1f
-            lastOrdinal = nextOrd
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 125, easing = FastOutSlowInEasing)
-            )
-        }
+        lastOrdinal = ordinal
+        distance.animateTo(0f, tween(125, easing = FastOutSlowInEasing))
     }
 
     Box(
         modifier = modifier.graphicsLayer {
-            val p = progress.value
-            translationX = (1f - p) * slidePx * directionSign
+            translationX = distance.value
         }
     ) {
         androidx.compose.runtime.key(targetKey) {

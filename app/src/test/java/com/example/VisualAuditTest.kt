@@ -49,16 +49,16 @@ class VisualAuditTest {
             view = LocalView.current
             CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                 FortnoxLabTheme {
-                    if (overlay.value == "strip") SeriesStrip(vm, session, true, ExportQualityPreset.JPG_MAX, false)
+                    if (overlay.value == "strip") SeriesStrip(vm, session, true, false)
                     else FortnoxScreen(vm)
                     when (overlay.value) {
                         "progress" -> SeriesStatus(vm, session.copy(progress = SeriesProgress("Экспорт", 3, 8)))
                         "errors" -> SeriesStatus(vm, session.copy(result = BatchResult(5, listOf("plate_1"),
-                            listOf("plate_5", "plate_6"), ExportQualityPreset.JPG_MAX)))
+                            listOf("plate_5", "plate_6"))))
                         "gallery" -> StudioGallerySourceDialog(frames, view, {}, {}, {}, onRemoveSeries = {}) {}
-                        "sync", "export", "single" -> SeriesReview(vm,
-                            if (overlay.value == "single") SeriesSession() else session,
-                            overlay.value == "sync", ExportQualityPreset.JPG_MAX, {}) {}
+                        "sync", "export" -> SeriesReview(vm,
+                            session,
+                            overlay.value == "sync") {}
                     }
                 }
             }
@@ -112,7 +112,7 @@ class VisualAuditTest {
                 compose.onNodeWithTag("archive_close_button").performClick()
             }
         }
-        for (dialog in listOf("gallery", "sync", "export", "single", "progress", "errors", "strip")) {
+        for (dialog in listOf("gallery", "sync", "export", "progress", "errors", "strip")) {
             compose.runOnIdle { overlay.value = dialog }
             capture(dialog, when (dialog) {
                 "strip" -> compose.onNodeWithTag("series_strip")

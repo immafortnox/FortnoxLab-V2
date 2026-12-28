@@ -172,34 +172,6 @@ enum class SplitTonePalette(
 }
 
 /**
- * Export format & resolution presets.
- */
-enum class ExportQualityPreset(
-    val label: String,
-    val asPng: Boolean,
-    val jpegQuality: Int,
-    val maxDimension: Int
-) {
-    JPG_MAX("JPG 98%", asPng = false, jpegQuality = 98, maxDimension = 0),
-    PNG_LOSSLESS("PNG 100%", asPng = true, jpegQuality = 100, maxDimension = 0),
-    WEB_2K("JPG 2K", asPng = false, jpegQuality = 95, maxDimension = 2048);
-
-    // The output limit applies after cropping. Decode just enough of the original
-    // to fill that output, subject to the same memory cap as full-size export.
-    internal fun decodeLimit(width: Int, height: Int, params: FortnoxParams): Int {
-        val cap = ImageIoManager.MAX_EXPORT_DIMENSION
-        if (maxDimension == 0 || width <= 0 || height <= 0) return cap
-        val swapped = params.quarterTurns % 2 != 0
-        val w = if (swapped) height else width
-        val h = if (swapped) width else height
-        val cropW = w * (params.cropRight - params.cropLeft).coerceIn(0.1f, 1f)
-        val cropH = h * (params.cropBottom - params.cropTop).coerceIn(0.1f, 1f)
-        val required = maxDimension.toDouble() * max(w, h) / max(cropW, cropH)
-        return kotlin.math.ceil(required).toInt().coerceIn(maxDimension, cap)
-    }
-}
-
-/**
  * 11 оптических, стеклянных и лабораторных эффектов в разделе «Эффекты»,
  * выстроенных в 3 смысловых кластера:
  * 0 — Свет и стекло | 1 — Плёнка и оптика | 2 — Ретро-лаб
@@ -1854,8 +1826,8 @@ data class FortnoxParams(
         val w = if (swapped) height else width
         val h = if (swapped) width else height
         return GeometryMath.computeFramedLayout(
-            max(16, (w * (cropRight - cropLeft).coerceIn(.1f, 1f)).roundToInt()),
-            max(16, (h * (cropBottom - cropTop).coerceIn(.1f, 1f)).roundToInt()),
+            max(1, (w * (cropRight - cropLeft).coerceIn(.1f, 1f)).roundToInt()),
+            max(1, (h * (cropBottom - cropTop).coerceIn(.1f, 1f)).roundToInt()),
             galleryFrame, limit
         )
     }
@@ -2109,7 +2081,7 @@ data class FortnoxUiState(
     val isLoadingImage: Boolean = false,
     val isAnalyzingPerspective: Boolean = false,
     val activeUprightMode: UprightMode? = null,
-    val exportQualityPreset: ExportQualityPreset = ExportQualityPreset.JPG_MAX,
+    val isSavingPhoto: Boolean = false,
     val statusBannerMessage: String? = null,
     val lastSavedParams: FortnoxParams = FortnoxParams(),
     val lastSavedFilterId: String = "bypass_raw",
@@ -2137,7 +2109,7 @@ data class FortnoxUiState(
         return if (mode == null) params.isEffectActive(tool) else params.isVintageOpticActive(mode)
     }
 
-    internal val exportBusy: Boolean get() = isExportingLut || isLoadingImage
+    internal val exportBusy: Boolean get() = isSavingPhoto || isExportingLut || isLoadingImage
 
     internal fun withSavedLook(snapshot: FortnoxUiState): FortnoxUiState {
         if (snapshot.plateLoadSequence != plateLoadSequence || snapshot.bitmap !== bitmap) return this
@@ -2183,13 +2155,7 @@ data class FortnoxUiState(
     val effectiveFramedLayout: FramedCanvasLayout?
         get() {
             if (imageWidth <= 0 || imageHeight <= 0) return null
-            val limit = exportQualityPreset.decodeLimit(imageWidth, imageHeight, params)
-            val scale = minOf(1f, limit.toFloat() / max(imageWidth, imageHeight))
-            return params.exportLayout(
-                max(1, (imageWidth * scale).roundToInt()),
-                max(1, (imageHeight * scale).roundToInt()),
-                exportQualityPreset.maxDimension.takeIf { it > 0 } ?: limit
-            )
+            return params.exportLayout(imageWidth, imageHeight, 0)
         }
 
     val effectiveOutputWidth: Int
@@ -3581,25 +3547,50 @@ class FortnoxViewModel : ViewModel() {
         }
     }
 
-    internal fun exportSeries(context: Context, ids: Set<String>, quality: ExportQualityPreset) {
+    internal fun savePhoto(context: Context) {
+        val state = uiState.value
+        val preview = state.bitmap ?: return
+        if (geometryEditSession != null || state.exportBusy || series.value.busy) return
+        val app = context.applicationContext
+        _uiState.update { it.copy(isSavingPhoto = true, statusBannerMessage = null) }
+        viewModelScope.launch {
+            val saved = try {
+                withContext(Dispatchers.Default) {
+                    renderAndSave(app, state.copy(params = state.params.normalizedForDirtyCheck()), preview) != null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            } catch (_: OutOfMemoryError) {
+                false
+            } finally {
+                _uiState.update { it.copy(isSavingPhoto = false) }
+            }
+            if (saved) _uiState.update { it.withSavedLook(state) }
+            if (state.plateLoadSequence == uiState.value.plateLoadSequence) {
+                postTransientBanner(if (saved) "Фото сохранено" else "Не удалось сохранить фото в полном размере")
+            }
+        }
+    }
+
+    internal fun exportSeries(context: Context, ids: Set<String>) {
         if (geometryEditSession != null) return
         val app = context.applicationContext
         val state = uiState.value
         if (series.value.busy || state.exportBusy) return
-        _uiState.update { it.copy(exportQualityPreset = quality) }
         val frames = series.value.frames.filter { it.id in ids }.associateBy { it.id }
         val retry = series.value.result
         val active = projectId
         val current = uiState.value.snapshot()
         flushDraft(app)
-        val queue = if (series.value.frames.isEmpty()) listOf("single") else frames.keys.toList()
+        val queue = frames.keys.toList()
         seriesOperation("Экспорт", queue.size) {
-            val result = runBatch(queue, quality, { series.value.stopping }, ::report) { id ->
-                if (id == "single" || id == active) {
+            val result = runBatch(queue, { series.value.stopping }, ::report) { id ->
+                if (id == active) {
                     val preview = state.bitmap ?: return@runBatch false
                     val saved = withContext(Dispatchers.Default) {
-                        renderAndSave(app, state.copy(exportQualityPreset = quality,
-                            params = current.params.normalizedForDirtyCheck()), preview) != null
+                        renderAndSave(app, state.copy(params = current.params.normalizedForDirtyCheck()), preview) != null
                     }
                     if (saved) _uiState.update { it.withSavedLook(state) }
                     return@runBatch saved
@@ -3613,8 +3604,7 @@ class FortnoxViewModel : ViewModel() {
                 try {
                     val snapshot = FortnoxUiState(
                         sourceUri = uri, imageWidth = plate.originalWidth, imageHeight = plate.originalHeight,
-                        params = entry.params.normalizedForDirtyCheck(), customLut = entry.customLut,
-                        exportQualityPreset = quality
+                        params = entry.params.normalizedForDirtyCheck(), customLut = entry.customLut
                     )
                     withContext(Dispatchers.Default) { renderAndSave(app, snapshot, plate.bitmap) != null }
                 } finally {
@@ -4918,12 +4908,11 @@ class FortnoxViewModel : ViewModel() {
     /**
      * Steps to the previous or next preset/filter in the currently visible category/search list.
      */
-    fun stepActivePreset(delta: Int) {
+    fun stepActivePreset(delta: Int, filtered: List<FilmPreset> = visiblePresetsFor()): Int {
         val state = _uiState.value
-        val filtered = visiblePresetsFor(state)
         if (filtered.isEmpty()) {
             postTransientBanner("В этой категории нет пресетов", 1400L)
-            return
+            return -1
         }
         val currentId = if (state.activePresetId != "bypass_raw") state.activePresetId else state.activeFilterId
         val curIdx = filtered.indexOfFirst { it.id == currentId }
@@ -4932,9 +4921,8 @@ class FortnoxViewModel : ViewModel() {
             delta < 0 -> filtered.lastIndex
             else -> 0
         }
-        val targetPreset = filtered[nextIdx]
-        applyFilterOrPreset(targetPreset)
-        postTransientBanner("${targetPreset.name} (${nextIdx + 1}/${filtered.size})", 1200L)
+        applyFilterOrPreset(filtered[nextIdx])
+        return nextIdx
     }
 
     // Halation Color Palette & Quick Optical Profiles
@@ -8335,27 +8323,27 @@ class FortnoxViewModel : ViewModel() {
 
     private suspend fun renderAndSave(app: Context, snapshot: FortnoxUiState, preview: Bitmap): String? {
         ShaderBinaryCache.init(app)
-        val quality = snapshot.exportQualityPreset
         val source = snapshot.sourceUri
         val params = snapshot.params.forRendering()
-        val limit = quality.decodeLimit(snapshot.imageWidth, snapshot.imageHeight, params)
-        val needsOriginal = minOf(limit, max(snapshot.imageWidth, snapshot.imageHeight)) > max(preview.width, preview.height)
-        val input = if (source != null && needsOriginal) {
-            ImageIoManager.decodeHighResBitmapForExport(app, source, limit) ?: return null
+        val needsOriginal = snapshot.imageWidth > preview.width || snapshot.imageHeight > preview.height
+        val input = if (needsOriginal) {
+            ImageIoManager.decodeHighResBitmapForExport(app, source ?: return null) ?: return null
         } else preview
         var output: Bitmap? = null
         try {
+            // A missing original or embedded thumbnail must never be published as full resolution.
+            if (input.width != snapshot.imageWidth || input.height != snapshot.imageHeight) return null
             val renderParams = if (params.isEffectActive(EffectToolItem.INFRARED)) {
                 params.withPortraitRegions(PortraitRegions.detect(preview))
             } else params
             if (series.value.stopping) return null
             output = FortnoxGlRenderer.renderFullResolutionExport(
-                input, renderParams, snapshot.customLut, quality.maxDimension
+                input, renderParams, snapshot.customLut
             ) ?: return null
             if (series.value.stopping) return null
-            return ImageIoManager.saveBitmapToMediaStore(
-                app, output, quality.asPng, quality.jpegQuality, quality.maxDimension
-            )
+            val layout = params.exportLayout(input.width, input.height, 0)
+            if (output.width != layout.canvasWidth || output.height != layout.canvasHeight) return null
+            return ImageIoManager.saveBitmapToMediaStore(app, output)
         } finally {
             if (output !== preview && output !== input) output?.recycle()
             if (input !== preview) input.recycle()

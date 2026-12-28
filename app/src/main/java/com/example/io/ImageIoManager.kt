@@ -19,18 +19,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * Handles memory-safe Bitmap decoding with EXIF orientation normalization
- * and configurable MediaStore image export.
+ * and full-resolution JPEG export.
  */
 object ImageIoManager {
 
     private const val TAG = "ImageIoManager"
     private const val MAX_PREVIEW_DIMENSION = 1920
-    internal const val MAX_EXPORT_DIMENSION = 4096
 
     data class DecodedPlate(
         val bitmap: Bitmap,
@@ -207,16 +205,8 @@ object ImageIoManager {
         )
     }
 
-    /**
-     * Decodes a full-resolution bitmap (up to [maxDim] = 4096px) on a background thread
-     * exclusively for high-resolution export, avoiding keeping 4K bitmaps in interactive RAM.
-     */
-    suspend fun decodeHighResBitmapForExport(
-        context: Context,
-        uri: Uri,
-        maxDim: Int = MAX_EXPORT_DIMENSION
-    ): Bitmap? = withContext(Dispatchers.IO) {
-        val targetCap = if (maxDim > 0) min(maxDim, MAX_EXPORT_DIMENSION) else MAX_EXPORT_DIMENSION
+    suspend fun decodeHighResBitmapForExport(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        val targetCap = Int.MAX_VALUE
         val raw = isRawMimeOrExtension(context, uri)
         val modern = !raw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         if (modern) {
@@ -261,35 +251,16 @@ object ImageIoManager {
 
     suspend fun saveBitmapToMediaStore(
         context: Context,
-        bitmap: Bitmap,
-        asPng: Boolean = false,
-        jpegQuality: Int = 98,
-        maxDimension: Int = 0
+        bitmap: Bitmap
     ): String? = withContext(Dispatchers.IO) {
-        val finalBitmap = if (maxDimension > 0 && max(bitmap.width, bitmap.height) > maxDimension) {
-            val scale = maxDimension.toFloat() / max(bitmap.width, bitmap.height).toFloat()
-            val targetW = max(1, (bitmap.width * scale).roundToInt())
-            val targetH = max(1, (bitmap.height * scale).roundToInt())
-            try {
-                Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
-            } catch (_: OutOfMemoryError) {
-                // Never publish a larger image than the requested format allows.
-                return@withContext null
-            }
-        } else {
-            bitmap
-        }
-
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        val extension = if (asPng) "png" else "jpg"
-        val mimeType = if (asPng) "image/png" else "image/jpeg"
-        val fileName = "FORTNOX_${timestamp}.$extension"
+        val fileName = "FORTNOX_${timestamp}.jpg"
 
         val contentValues = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Images.Media.WIDTH, finalBitmap.width)
-            put(MediaStore.Images.Media.HEIGHT, finalBitmap.height)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.WIDTH, bitmap.width)
+            put(MediaStore.Images.Media.HEIGHT, bitmap.height)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
@@ -310,10 +281,8 @@ object ImageIoManager {
         var published = false
         try {
             itemUri = resolver.insert(collection, contentValues) ?: return@withContext null
-            val format = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            val quality = if (asPng) 100 else jpegQuality.coerceIn(70, 100)
             checkNotNull(resolver.openOutputStream(itemUri)).use { stream ->
-                if (!finalBitmap.compress(format, quality, stream)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream)) {
                     throw IllegalStateException("Bitmap compression failed")
                 }
             }
@@ -337,9 +306,7 @@ object ImageIoManager {
                     Log.w(TAG, "Failed to clean up pending MediaStore entry: $uri", deleteError)
                 }
             }
-            if (finalBitmap !== bitmap && !finalBitmap.isRecycled) {
-                finalBitmap.recycle()
-            }
+
         }
     }
 

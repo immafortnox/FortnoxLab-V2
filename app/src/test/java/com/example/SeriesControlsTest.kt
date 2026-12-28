@@ -41,42 +41,59 @@ class SeriesControlsTest {
         org.junit.Assert.assertEquals(subset.last().id, vm.uiState.value.activeFilterId)
     }
 
-    @Test fun exportSwitchesScopeAndFormatWithoutChangingSelection() {
+    @Test fun swipeRevealsOnlyClippedRowAndKeepsPreviewStill() {
+        val vm = FortnoxViewModel()
+        vm.setDecodedPlate(android.graphics.Bitmap.createBitmap(80, 60, android.graphics.Bitmap.Config.ARGB_8888), "frame.jpg")
+        compose.setContent { FortnoxLabTheme { com.example.ui.FortnoxScreen(vm) } }
+        compose.onNodeWithTag("tab_filters").performClick()
+        val list = compose.onNodeWithTag("presets_vertical_list")
+        val viewport = compose.onNodeWithTag("opengl_viewport_canvas")
+        val before = viewport.getUnclippedBoundsInRoot()
+        val looks = vm.visiblePresetsFor()
+        fun row(index: Int) = compose.onNodeWithTag("filter_" + looks[index].id)
+        list.performScrollToIndex(12)
+        row(12).performClick()
+        repeat(4) { list.performTouchInput { swipeLeft() } }
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(looks[16].id, vm.uiState.value.activeFilterId)
+        val bounds = row(16).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val panel = list.getUnclippedBoundsInRoot()
+        assertTrue(bounds.bottom <= panel.bottom && bounds.top > panel.top)
+        row(15).assertIsDisplayed()
+        org.junit.Assert.assertEquals(before, viewport.getUnclippedBoundsInRoot())
+        list.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(bounds, row(16).getUnclippedBoundsInRoot())
+    }
+
+    @Test fun exportSwitchesScopeWithoutQualityPromptOrChangingSelection() {
         val frames = List(6) { RecentPlateItem("id$it", "Фото $it", null, null, "", 120, 80, 0, seriesId = "series") }
         val vm = FortnoxViewModel()
         val session = SeriesSession(frames, "id0", setOf("id1", "id2"))
         compose.setContent {
-            FortnoxLabTheme { SeriesReview(vm, session, false, ExportQualityPreset.JPG_MAX, {}) {} }
+            FortnoxLabTheme { SeriesReview(vm, session, false) {} }
         }
         compose.onNodeWithText("Выбрано · 2").assertIsSelected()
         compose.onNodeWithText("Серия · 6").performClick().assertIsSelected()
-        compose.onNodeWithText("JPG 2K").performClick().assertIsSelected()
         compose.onNodeWithText("Сохранить · 6").assertIsDisplayed()
-        compose.onNodeWithTag("export_lut").assertDoesNotExist()
         compose.onNodeWithText("Кадр").performClick().assertIsSelected()
-        compose.onNodeWithTag("export_lut").assertIsDisplayed()
-        compose.onNodeWithText("JPG 2K").assertIsSelected()
+        compose.onNodeWithText("Сохранить").assertIsDisplayed()
+        compose.onNodeWithText("JPG 2K").assertDoesNotExist()
+        compose.onNodeWithText("PNG 100%").assertDoesNotExist()
     }
 
-    @Test fun singleExportKeepsCloseAndSaveApartAtLargeFont() {
+    @Test fun singleExportStartsOnFirstTapWithoutDialog() {
         val vm = FortnoxViewModel()
-        var dismissed = false
-        compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                FortnoxLabTheme {
-                    SeriesReview(vm, SeriesSession(), false, ExportQualityPreset.JPG_MAX, {}) { dismissed = true }
-                }
-            }
+        vm.setDecodedPlate(android.graphics.Bitmap.createBitmap(80, 60, android.graphics.Bitmap.Config.ARGB_8888), "photo.jpg")
+        compose.setContent { FortnoxLabTheme { com.example.ui.FortnoxScreen(vm) } }
+        compose.onNodeWithTag("export_image_button").assertIsEnabled().performClick()
+        compose.onNodeWithTag("series_dialog").assertDoesNotExist()
+        compose.waitUntil(5000) { vm.uiState.value.isSavingPhoto || vm.uiState.value.statusBannerMessage != null }
+        compose.waitUntil(5000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            !vm.uiState.value.isSavingPhoto
         }
-        fun bounds(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
-        val panel = bounds("series_dialog")
-        val close = bounds("series_close")
-        val save = bounds("series_apply")
-        assertTrue(panel.left >= 16.dp && panel.right <= 304.dp)
-        assertTrue(close.bottom <= save.top && save.bottom < panel.bottom)
-        assertTrue(bounds("export_lut").right <= save.left)
-        compose.onNodeWithTag("series_close").performClick()
-        compose.runOnIdle { assertTrue(dismissed) }
+        compose.onNodeWithTag("series_dialog").assertDoesNotExist()
     }
 
     @Test fun selectionReviewScrollsAndKeepsApplyVisible() {
@@ -87,7 +104,7 @@ class SeriesControlsTest {
         val state = SeriesSession(frames, "id0", setOf("id1", "id2"))
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                FortnoxLabTheme { SeriesStrip(vm, state, true, ExportQualityPreset.JPG_MAX, false) }
+                FortnoxLabTheme { SeriesStrip(vm, state, true, false) }
             }
         }
         val export = compose.onNodeWithTag("series_select").assertIsDisplayed().getUnclippedBoundsInRoot()

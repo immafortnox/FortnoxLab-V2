@@ -37,7 +37,7 @@ import com.example.io.RecentPlateItem
 import com.example.ui.theme.*
 
 @Composable
-internal fun SeriesStrip(vm: FortnoxViewModel, session: SeriesSession, enabled: Boolean, quality: ExportQualityPreset, loading: Boolean) {
+internal fun SeriesStrip(vm: FortnoxViewModel, session: SeriesSession, enabled: Boolean, loading: Boolean) {
     if (session.frames.isEmpty()) return
     val context = LocalContext.current
     var review by rememberSaveable(session.series) { mutableStateOf(false) }
@@ -47,10 +47,7 @@ internal fun SeriesStrip(vm: FortnoxViewModel, session: SeriesSession, enabled: 
     val scroll = rememberLazyListState()
     LaunchedEffect(activeIndex, session.folded) {
         if (!session.folded && activeIndex >= 0) {
-            val layout = scroll.layoutInfo
-            if (layout.visibleItemsInfo.none { it.index == activeIndex && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset }) {
-                scroll.scrollToItem(activeIndex)
-            }
+            scroll.revealItem(activeIndex)
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).testTag("series_strip"),
@@ -90,7 +87,7 @@ internal fun SeriesStrip(vm: FortnoxViewModel, session: SeriesSession, enabled: 
                 if (picking) "Завершить выбор" else "Выбрать кадры", tint = if (picking) StudioAccent else TextPrimary) }
         }
     }
-    if (review) SeriesReview(vm, session, true, quality) { review = false }
+    if (review) SeriesReview(vm, session, true) { review = false }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -178,15 +175,13 @@ private fun ExportOptions(labels: List<String>, selectedIndex: Int, select: (Int
 }
 
 @Composable
-internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Boolean,
-                         initial: ExportQualityPreset, onLut: (() -> Unit)? = null, close: () -> Unit) {
+internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Boolean, close: () -> Unit) {
     val context = LocalContext.current
     val frames = remember(session.frames, sync, session.active) {
         session.frames.filter { !sync || it.id != session.active }
     }
     val all = remember(frames) { frames.mapTo(mutableSetOf()) { it.id } }
-    val single = session.frames.isEmpty()
-    val current = setOf(session.active ?: "single")
+    val current = setOfNotNull(session.active)
     val selection = remember(session.selected, all) { session.selected.intersect(all) }
     var targets by rememberSaveable(session.series, session.active) {
         mutableStateOf(ArrayList(when {
@@ -197,10 +192,9 @@ internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Bo
     }
     val chosen = remember(targets) { targets.toSet() }
     var groups by rememberSaveable { mutableStateOf(ArrayList(TransferGroup.defaults)) }
-    var quality by rememberSaveable { mutableStateOf(initial) }
     val run = {
         if (sync) vm.selectFrames(if (chosen == all) emptySet() else chosen)
-        if (sync) vm.syncFrames(context, chosen, groups.toSet()) else vm.exportSeries(context, chosen, quality)
+        if (sync) vm.syncFrames(context, chosen, groups.toSet()) else vm.exportSeries(context, chosen)
         close()
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -219,7 +213,7 @@ internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Bo
             if (sync) Text("Эталон · " + session.frames.firstOrNull { it.id == session.active }?.displayName.orEmpty(),
                 color = TextSecondary, style = controlLabelStyle(), maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (!sync && !single && all.size > 1) {
+            if (!sync && all.size > 1) {
                 val scopes = buildList {
                     add("Кадр" to current)
                     if (selection.isNotEmpty() && selection != current && selection != all)
@@ -258,21 +252,9 @@ internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Bo
                         }
                     }
                 }
-            } else {
-                val formats = ExportQualityPreset.entries
-                ExportOptions(formats.map { it.label }, formats.indexOf(quality)) { quality = formats[it] }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (!sync && onLut != null && chosen == current) Arrangement.SpaceBetween else Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically) {
-            if (!sync && onLut != null && chosen == current) {
-                TextButton(onClick = { close(); onLut() }, modifier = Modifier.testTag("export_lut")
-                    .semantics { contentDescription = "Сохранить LUT" }) {
-                    Icon(Icons.Rounded.Download, null, Modifier.size(18.dp), tint = TextSecondary)
-                    Spacer(Modifier.width(6.dp))
-                    Text("LUT", style = controlLabelStyle(), color = TextSecondary)
-                }
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             LiquidGlassChip(if (sync) "Применить · ${chosen.size}" else if (chosen.size == 1) "Сохранить" else "Сохранить · ${chosen.size}",
                 primaryAction = true, testTag = "series_apply", modifier = Modifier.weight(1f, fill = false).heightIn(min = 44.dp),
                 enabled = chosen.isNotEmpty() && (!sync || groups.isNotEmpty()), onClick = {
@@ -315,10 +297,10 @@ internal fun SeriesStatus(vm: FortnoxViewModel, state: SeriesSession) {
                         val failed = result.failed.take(5).toSet()
                         val names = state.frames.filter { it.id in failed }.joinToString("\n") { it.displayName }
                         Text("Ошибки · ${result.failed.size}\n$names", color = TextSecondary)
-                        LiquidGlassChip("Повторить неудачные", onClick = { vm.exportSeries(context, result.failed.toSet(), result.quality) })
+                        LiquidGlassChip("Повторить неудачные", onClick = { vm.exportSeries(context, result.failed.toSet()) })
                     }
                     if (result.remaining.isNotEmpty()) LiquidGlassChip("Продолжить · ${result.remaining.size}",
-                        onClick = { vm.exportSeries(context, result.remaining.toSet(), result.quality) })
+                        onClick = { vm.exportSeries(context, result.remaining.toSet()) })
                 }
                 LiquidGlassChip("Готово", primaryAction = true, onClick = vm::dismissResult)
             }

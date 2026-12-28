@@ -80,6 +80,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.key
 import androidx.compose.foundation.rememberScrollState
@@ -239,6 +241,26 @@ private enum class PendingExitAction {
     EXIT_APP
 }
 
+// Both the catalog and filmstrip have uniform item sizes. Expose just the
+// clipped edge on adjacent steps, including an item just beyond the viewport.
+internal suspend fun LazyListState.revealItem(index: Int) {
+    val layout = layoutInfo
+    val first = layout.visibleItemsInfo.firstOrNull()
+    if (first == null) {
+        scrollToItem(index)
+        return
+    }
+    val start = first.offset + (index - first.index) * (first.size + layout.mainAxisItemSpacing)
+    val end = start + first.size
+    val bottom = layout.viewportEndOffset - layout.afterContentPadding
+    val distance = when {
+        start < 0 -> start
+        end > bottom -> (end - bottom).coerceAtMost(start)
+        else -> 0
+    }
+    if (distance != 0) scrollBy(distance.toFloat())
+}
+
 @Composable
 private fun rememberCatalogPosition(category: com.example.PresetCategory, query: String): LazyListState {
     var selected: LazyListState? = null
@@ -344,9 +366,14 @@ fun FortnoxScreen(
         }
     }
 
-    var showExport by rememberSaveable { mutableStateOf(false) }
-    if (showExport) SeriesReview(viewModel, series, false, uiState.exportQualityPreset,
-        onLut = launchExportCubeLut) { showExport = false }
+    var showBatch by rememberSaveable(series.series) { mutableStateOf(false) }
+    if (showBatch && series.frames.size > 1) {
+        SeriesReview(viewModel, series, false) { showBatch = false }
+    }
+    val writePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.savePhoto(context)
+        else viewModel.notifyUserMessage("Нужен доступ к хранилищу")
+    }
 
     val performExitApp = {
         if (onExitApp != null) {
@@ -549,7 +576,7 @@ fun FortnoxScreen(
         val stripHeight = if (!showStrip) 0.dp else if (series.folded) maxOf(44.dp, FortnoxGlassMetrics.ChipHeight) else 56.dp
         val strip: @Composable () -> Unit = {
             if (showStrip) SeriesStrip(viewModel, series, !uiState.isExportingLut && !series.busy,
-                uiState.exportQualityPreset, uiState.isLoadingImage)
+                uiState.isLoadingImage)
         }
         val availableHeight = (maxHeight - stripHeight - FortnoxGlassMetrics.TopBarHeight -
             FortnoxGlassMetrics.DockHeight - bottomPadding - panelGap * 2).coerceAtLeast(0.dp)
@@ -588,10 +615,16 @@ fun FortnoxScreen(
                     }
                 },
                 onOpenPhotoPicker = openPhoto,
-                exportEnabled = !isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY,
+                exportEnabled = !series.busy && (!isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY),
                 onExportImage = {
-                    hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    showExport = true
+                    val write = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    when {
+                        series.frames.size > 1 -> showBatch = true
+                        android.os.Build.VERSION.SDK_INT < 29 &&
+                            context.checkSelfPermission(write) != android.content.pm.PackageManager.PERMISSION_GRANTED ->
+                            writePermission.launch(write)
+                        else -> viewModel.savePhoto(context)
+                    }
                 }
             )
         }
@@ -908,7 +941,6 @@ private fun StudioTopBar(
 ) {
     val hasPhoto = uiState.bitmap != null
     val effectiveDims = remember(
-        uiState.exportQualityPreset,
         uiState.imageWidth,
         uiState.imageHeight,
         uiState.params.quarterTurns,
@@ -1832,12 +1864,13 @@ private fun ViewportStatusBannerPill(
     allowArchiveUndo: Boolean = true,
     horizontalPadding: Dp = 16.dp
 ) {
-    val isBusy = uiState.isExportingLut || uiState.isLoadingImage ||
+    val isBusy = uiState.isSavingPhoto || uiState.isExportingLut || uiState.isLoadingImage ||
         uiState.isAnalyzingPerspective
     val showStatus = isBusy || uiState.statusBannerMessage != null
     val hasUndoArchive = allowArchiveUndo && !isBusy && uiState.lastArchivedPresetId != null
 
     val message = when {
+        uiState.isSavingPhoto -> "Сохранение…"
         uiState.isExportingLut -> stringResource(R.string.lut3d_export_in_progress)
         uiState.isAnalyzingPerspective -> "Выравнивание…"
         uiState.isLoadingImage -> "Загрузка фото…"
@@ -2247,14 +2280,11 @@ private fun StudioFloatingLiquidSheet(
                             ) {
                                 viewModel.visiblePresetsFor(uiState)
                             }
+                            val listScope = key(presetListState) { rememberCoroutineScope() }
                             fun step(delta: Int): Boolean {
                                 if (visiblePresets.isEmpty()) return false
-                                viewModel.stepActivePreset(delta)
-                                val index = visiblePresets.indexOfFirst { it.id == viewModel.uiState.value.activeFilterId }
-                                if (index >= 0 && presetListState.layoutInfo.visibleItemsInfo.none {
-                                    it.index == index && it.offset >= 0 &&
-                                        it.offset + it.size <= presetListState.layoutInfo.viewportEndOffset
-                                }) presetListState.requestScrollToItem(index)
+                                val index = viewModel.stepActivePreset(delta, visiblePresets)
+                                if (index >= 0) listScope.launch { presetListState.revealItem(index) }
                                 return true
                             }
                             PresetCategoryStrip(

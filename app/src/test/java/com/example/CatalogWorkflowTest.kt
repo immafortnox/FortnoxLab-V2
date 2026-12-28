@@ -82,7 +82,7 @@ class CatalogWorkflowTest {
 
     @Test fun cancellationBeforePublishLeavesCurrentFileInQueue() = runBlocking {
         var stop = false
-        val result = runBatch(listOf("a", "b"), ExportQualityPreset.JPG_MAX, { stop }, {}) {
+        val result = runBatch(listOf("a", "b"), { stop }, {}) {
             stop = true
             false
         }

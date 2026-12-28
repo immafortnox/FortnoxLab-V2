@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -183,8 +184,8 @@ internal fun PresetCategoryStrip(
 
         AnimatedVisibility(
             visible = isSearchVisible,
-            enter = fadeIn(tween(140)) + expandVertically(animationSpec = FortnoxMotion.sizeSpring()),
-            exit = fadeOut(tween(100)) + shrinkVertically(animationSpec = FortnoxMotion.sizeSpring()),
+            enter = fadeIn(tween(120)) + expandVertically(animationSpec = tween(150)),
+            exit = fadeOut(tween(90)) + shrinkVertically(animationSpec = tween(120)),
             modifier = Modifier.padding(horizontal = FortnoxGlassMetrics.StripHorizontalPadding)
         ) {
             val searchShape = FortnoxShapes.Pill
@@ -465,9 +466,9 @@ private fun PresetListRow(
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
     val nameLines = if (LocalDensity.current.fontScale > 1.15f || narrow) 2 else 1
     val cardInteraction = remember { MutableInteractionSource() }
-    val cardBg by animateColorAsState(
+    val cardBg = animateColorAsState(
         targetValue = if (isSelected) ControlSelectedCard else ControlSubtle,
-        animationSpec = tween(140),
+        animationSpec = tween(90),
         label = "preset_card_bg"
     )
 
@@ -476,7 +477,7 @@ private fun PresetListRow(
             .fillMaxWidth()
             .height(maxOf(48.dp, with(LocalDensity.current) { (18 * nameLines).sp.toDp() } + 12.dp))
             .clip(cardShape)
-            .background(cardBg),
+            .drawBehind { drawRect(cardBg.value) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(

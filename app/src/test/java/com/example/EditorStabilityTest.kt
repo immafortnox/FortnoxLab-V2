@@ -331,31 +331,25 @@ class EditorStabilityTest {
         assertFalse(File(first.cachedPlatePath!!).exists())
     }
 
-    @Test fun exportLimitAccountsForCropAndRotatedAxes() {
-        val web = ExportQualityPreset.WEB_2K
-        val half = FortnoxParams(cropLeft = .25f, cropRight = .75f, cropTop = .25f, cropBottom = .75f)
-        assertEquals(2048, web.decodeLimit(6000, 4000, FortnoxParams()))
-        assertEquals(4096, web.decodeLimit(6000, 4000, half))
-        assertEquals(4096, web.decodeLimit(6000, 4000, half.copy(cropRight = .4f, cropBottom = .4f)))
-        val vertical = half.copy(cropTop = 0f, cropBottom = 1f)
-        assertEquals(3072, web.decodeLimit(6000, 4000, vertical))
-        assertEquals(2048, web.decodeLimit(6000, 4000, vertical.copy(quarterTurns = 1)))
-        assertEquals(4096, ExportQualityPreset.JPG_MAX.decodeLimit(6000, 4000, vertical))
+    @Test fun exportDimensionsFollowOriginalCropAndFrame() {
+        val full = FortnoxUiState(imageWidth = 6000, imageHeight = 4000)
+        assertEquals(6000, full.effectiveOutputWidth)
+        assertEquals(4000, full.effectiveOutputHeight)
+        val rotated = full.copy(params = FortnoxParams(quarterTurns = 1, cropBottom = .5f))
+        assertEquals(4000, rotated.effectiveOutputWidth)
+        assertEquals(3000, rotated.effectiveOutputHeight)
+        val frame = GalleryFrameParams(colorMode = GalleryFrameColor.WHITE, galleryBottom = true)
+        val framed = full.copy(params = full.params.copy(galleryFrame = frame))
+        assertTrue(framed.effectiveOutputWidth > full.effectiveOutputWidth)
+        assertTrue(framed.effectiveOutputHeight > full.effectiveOutputHeight)
     }
 
-    @Test fun exportDimensionsFollowFormatCropAndFrame() {
-        val full = FortnoxUiState(imageWidth = 6000, imageHeight = 4000)
-        val web = full.copy(exportQualityPreset = ExportQualityPreset.WEB_2K)
-        assertEquals(4096, full.effectiveOutputWidth)
-        assertEquals(2048, web.effectiveOutputWidth)
-        assertEquals(1365, web.effectiveOutputHeight)
-        val rotated = web.copy(params = FortnoxParams(quarterTurns = 1, cropBottom = .5f))
-        assertEquals(2048, rotated.effectiveOutputWidth)
-        assertEquals(1536, rotated.effectiveOutputHeight)
-        val frame = GalleryFrameParams(colorMode = GalleryFrameColor.WHITE, galleryBottom = true)
-        val framed = rotated.copy(params = rotated.params.copy(galleryFrame = frame))
-        assertEquals(2048, framed.effectiveOutputWidth)
-        assertTrue(framed.effectiveOutputHeight > rotated.effectiveOutputHeight)
+    @Test fun exportPreservesLongSideAbove4096() {
+        val source = Bitmap.createBitmap(6017, 64, Bitmap.Config.ARGB_8888)
+        val result = requireNotNull(FortnoxGlRenderer.renderFullResolutionExport(source, FortnoxParams()))
+        assertEquals(6017, result.width)
+        assertEquals(64, result.height)
+        assertFalse(source.isRecycled)
     }
 
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)

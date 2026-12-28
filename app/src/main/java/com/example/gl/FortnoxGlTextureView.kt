@@ -275,9 +275,9 @@ class FortnoxGlTextureView(
                             // Compilation and drawing can take longer than a selection.
                             // Keep newer requests pending, even when this one fails.
                             if (!canPresent(surfaceTex, frame)) continue
-                            if (!renderer.drawPreview(frame)) false
-                            else if (!canPresent(surfaceTex, frame)) continue
-                            else EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                            val drawn = renderer.drawPreview(frame)
+                            if (!canPresent(surfaceTex, frame)) continue
+                            drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)
                         }
                     } catch (e: RuntimeException) {
                         Log.e(TAG, "Preview frame failed", e)

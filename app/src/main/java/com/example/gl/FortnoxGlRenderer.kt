@@ -65,8 +65,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             customLut: Lut3dData? = null,
             maxDimension: Int = 0
         ): Bitmap? {
-            val cap = com.example.io.ImageIoManager.MAX_EXPORT_DIMENSION
-            val outputLimit = if (maxDimension > 0) min(cap, maxDimension) else cap
+            val outputLimit = maxDimension
             if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
                 return null
             }
@@ -146,7 +145,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
                 val maxTexSizeBuf = IntArray(1)
                 GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, maxTexSizeBuf, 0)
-                val maxTexSize = max(2048, min(maxTexSizeBuf[0].takeIf { it > 0 } ?: 4096, 4096))
+                val maxTexSize = maxTexSizeBuf[0]
+                val viewport = IntArray(2)
+                GLES30.glGetIntegerv(GLES30.GL_MAX_VIEWPORT_DIMS, viewport, 0)
 
                 val exportParams = params.copy(
                     isSplitEnabled = false,
@@ -158,10 +159,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
 
                 val framedLayout = exportParams.exportLayout(
-                    sourceBitmap.width, sourceBitmap.height, min(maxTexSize, outputLimit)
+                    sourceBitmap.width, sourceBitmap.height, outputLimit
                 )
-                val targetW = max(16, framedLayout.canvasWidth)
-                val targetH = max(16, framedLayout.canvasHeight)
+                val targetW = framedLayout.canvasWidth
+                val targetH = framedLayout.canvasHeight
+                // No implicit GPU downsampling. Only the recovery preview requests a reduced size.
+                if (targetW > min(maxTexSize, viewport[0]) || targetH > min(maxTexSize, viewport[1]) ||
+                    (outputLimit <= 0 && max(sourceBitmap.width, sourceBitmap.height) > maxTexSize)
+                ) return renderCpuExportFallback(sourceBitmap, params, outputLimit)
 
                 offlineRenderer = FortnoxGlRenderer().also { renderer ->
                     renderer.initGlResources()
@@ -1171,6 +1176,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 quadTransY = innerTransY,
                 flipFinalY = true,
                 params = paramsSnapshot,
+                previewRequest = frame,
                 clearOutput = false
             )
             if (drawnOk && paramsSnapshot.frameColorMode.hasGateOverlay) {
@@ -1215,6 +1221,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 quadTransY = paramsSnapshot.panY,
                 flipFinalY = true,
                 params = paramsSnapshot,
+                previewRequest = frame,
                 clearOutput = true
             )
         }
@@ -1974,8 +1981,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         quadTransY: Float,
         flipFinalY: Boolean,
         params: FortnoxParams,
-        clearOutput: Boolean = true
+        clearOutput: Boolean = true,
+        previewRequest: PreviewFrame? = null
     ): Boolean {
+        // Superseded previews are discarded before swap. Stop between passes so
+        // the GPU does not queue the rest of a frame that can never be presented.
+        fun superseded() = previewRequest != null && !isCurrent(previewRequest)
+        if (superseded()) return false
         if (vaoId == 0 || sourceTextureId == 0) return false
         val checkGlErrors = outputFboId != 0
         if (checkGlErrors) drainGlErrors()
@@ -2111,7 +2123,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             needOpticalChemFbo ||
             effDiagnosticMode == 2
 
+        if (superseded()) return false
         ensureOpticalPrograms(needHalationPass, needBloomPass, params.starburst > 0.002f)
+        if (superseded()) return false
         var halationReady = false
         val halExt = uHalationExtract
         val blurU = uSeparableBlur
@@ -2191,6 +2205,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             if (effDiagnosticMode == 1) effDiagnosticMode = 0
         }
 
+        if (superseded()) return false
         var bloomReady = false
         val blmExt = uBloomExtract
         if (needBloomPass &&
@@ -2337,6 +2352,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         // =========================================================================
         // 3b. STARBURST PASS: Point-Source Peak Extraction + Multi-Pass Kawase Directional Streaks
         // =========================================================================
+        if (superseded()) return false
         var effStarburst = params.starburst
         var starburstReady = false
         val starExt = uStarburstExtract
@@ -2471,6 +2487,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             effStarburst = 0.0f
         }
 
+        if (superseded()) return false
         // A preview can degrade gracefully. Never publish an incomplete photo or LUT.
         if (checkGlErrors && ((needHalationPass && !halationReady) ||
             (needBloomPass && !bloomReady) || (params.starburst > 0.002f && !starburstReady))

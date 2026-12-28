@@ -76,7 +76,7 @@ class SeriesTest {
         val ids = listOf("a", "b", "c", "d", "e", "f")
         val done = mutableListOf<Int>()
         val visited = mutableListOf<String>()
-        val result = runBatch(ids, ExportQualityPreset.WEB_2K, { done.size == 4 }, { done.add(it) }) {
+        val result = runBatch(ids, { done.size == 4 }, { done.add(it) }) {
             visited.add(it)
             if (it == "b") error("decode")
             it != "d"
@@ -85,22 +85,24 @@ class SeriesTest {
         assertEquals(listOf("e","f"), result.remaining)
         assertEquals(listOf("b","d"), result.failed)
         assertEquals(2, result.saved)
-        val retry = runBatch(result.failed, result.quality, { false }, {}) { visited.add(it) }
+        val retry = runBatch(result.failed, { false }, {}) { visited.add(it) }
         assertEquals(2, retry.saved)
         assertEquals(listOf("a","b","c","d","b","d"), visited)
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun publishesSuccessfulBatchFilesAndRemovesBrokenPendingItem() {
         RecentPlatesStore.clearAll(app)
         val exported = mutableListOf<File>()
         var attempts = 0
         val provider = object : android.content.ContentProvider() {
             override fun onCreate() = true
-            override fun getType(uri: Uri) = "image/png"
+            override fun getType(uri: Uri) = "image/jpeg"
             override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                                selectionArgs: Array<out String>?, sortOrder: String?): android.database.Cursor? = null
             override fun insert(uri: Uri, values: android.content.ContentValues?): Uri {
-                val file = File.createTempFile("export", ".png", app.cacheDir)
+                assertEquals("image/jpeg", values?.getAsString(android.provider.MediaStore.Images.Media.MIME_TYPE))
+                val file = File.createTempFile("export", ".jpg", app.cacheDir)
                 exported.add(file)
                 return android.content.ContentUris.withAppendedId(uri, exported.size.toLong())
             }
@@ -119,7 +121,7 @@ class SeriesTest {
         org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", provider)
         val originals = List(6) { i ->
             File.createTempFile("source$i", ".jpg", app.cacheDir).also { file ->
-                file.outputStream().use { Bitmap.createBitmap(60 + i, 80, Bitmap.Config.ARGB_8888)
+                file.outputStream().use { Bitmap.createBitmap(if (i == 0) 5101 else 60 + i, 80, Bitmap.Config.ARGB_8888)
                     .compress(Bitmap.CompressFormat.JPEG, 95, it) }
             }
         }
@@ -129,21 +131,42 @@ class SeriesTest {
             vm.importPhotos(app, originals.map(Uri::fromFile))
             await { vm.series.value.frames.size == 6 }
             val ids = vm.series.value.frames.map { it.id }
-            vm.exportSeries(app, ids.toSet(), ExportQualityPreset.PNG_LOSSLESS)
+            vm.exportSeries(app, ids.toSet())
             await { vm.series.value.result != null && !vm.series.value.busy }
             val partial = vm.series.value.result!!
             assertEquals(5, partial.saved)
             assertEquals(listOf(ids[1]), partial.failed)
             assertFalse(exported[1].exists())
-            vm.exportSeries(app, partial.failed.toSet(), partial.quality)
+            vm.exportSeries(app, partial.failed.toSet())
             await { !vm.series.value.busy }
             assertEquals(6, vm.series.value.result!!.saved)
             assertTrue(vm.series.value.result!!.failed.isEmpty())
             assertEquals(7, attempts)
-            exported.filter { it.exists() }.forEach { assertTrue(it.length() > 0) }
+            val widths = exported.filter { it.exists() }.map {
+                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(it.path, options)
+                assertEquals("image/jpeg", options.outMimeType)
+                options.outWidth
+            }
+            assertTrue(5101 in widths)
+            vm.dismissResult()
+            vm.savePhoto(app)
+            vm.savePhoto(app)
+            await { !vm.uiState.value.isSavingPhoto }
+            assertEquals(8, attempts)
+            assertEquals("Фото сохранено", vm.uiState.value.statusBannerMessage)
+            assertEquals(5101, android.graphics.BitmapFactory.decodeFile(exported.last().path).width)
+            assertTrue(vm.uiState.value.bitmap!!.width < 5101)
             vm.series.value.frames.forEachIndexed { i, frame ->
                 assertArrayEquals(originals[i].readBytes(), File(frame.cachedPlatePath!!).readBytes())
             }
+            val uri = requireNotNull(vm.uiState.value.sourceUri)
+            assertTrue(File(requireNotNull(uri.path)).delete())
+            vm.savePhoto(app)
+            await { !vm.uiState.value.isSavingPhoto }
+            assertEquals(8, attempts)
+            assertTrue(vm.uiState.value.statusBannerMessage.orEmpty().contains("Не удалось"))
+
         } finally {
             (originals + exported).forEach { it.delete() }
             RecentPlatesStore.clearAll(app)

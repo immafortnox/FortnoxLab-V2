@@ -58,13 +58,12 @@ internal data class SeriesProgress(val label: String, val done: Int, val total: 
 internal data class BatchResult(
     val saved: Int,
     val failed: List<String>,
-    val remaining: List<String>,
-    val quality: ExportQualityPreset
+    val remaining: List<String>
 )
 
 // Stop between files, never half way through publishing a MediaStore item.
 internal suspend fun runBatch(
-    ids: List<String>, quality: ExportQualityPreset, stop: () -> Boolean,
+    ids: List<String>, stop: () -> Boolean,
     progress: (Int) -> Unit, export: suspend (String) -> Boolean
 ): BatchResult {
     val failed = mutableListOf<String>()
@@ -85,7 +84,7 @@ internal suspend fun runBatch(
         if (!saved) failed.add(id)
         progress(++done)
     }
-    return BatchResult(done - failed.size, failed, ids.drop(done), quality)
+    return BatchResult(done - failed.size, failed, ids.drop(done))
 }
 
 internal data class SeriesSession(
