@@ -125,7 +125,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -576,7 +581,7 @@ fun FortnoxScreen(
         val showStrip = series.frames.isNotEmpty() && !uiState.params.isGeometryEditActive
         val stripHeight = if (!showStrip) 0.dp else if (series.folded) maxOf(44.dp, FortnoxGlassMetrics.ChipHeight) else 56.dp
         val strip: @Composable () -> Unit = {
-            if (showStrip) SeriesStrip(viewModel, series, !uiState.isExportingLut && !series.busy,
+            if (showStrip) SeriesStrip(viewModel, series, !uiState.exportBusy && !series.busy,
                 uiState.isLoadingImage)
         }
         val availableHeight = (maxHeight - stripHeight - FortnoxGlassMetrics.TopBarHeight -
@@ -617,10 +622,11 @@ fun FortnoxScreen(
                 },
                 onOpenPhotoPicker = openPhoto,
                 exportEnabled = !series.busy && (!isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY),
+                onExportSeries = if (series.frames.size > 1) ({ showBatch = true }) else null,
                 onExportImage = {
                     val write = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
                     when {
-                        series.frames.size > 1 -> showBatch = true
+                        series.frames.size > 1 && series.selected.isNotEmpty() -> showBatch = true
                         android.os.Build.VERSION.SDK_INT < 29 &&
                             context.checkSelfPermission(write) != android.content.pm.PackageManager.PERMISSION_GRANTED ->
                             writePermission.launch(write)
@@ -907,12 +913,14 @@ fun FortnoxScreen(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun HeaderAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     testTag: String,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     isSelected: Boolean = false
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -923,7 +931,11 @@ private fun HeaderAction(
             .clip(CircleShape)
             .background(if (isSelected) ControlSelectedCard else Color.Transparent)
             .tactileGlassPress(interactionSource = interaction, enabled = enabled)
-            .clickable(interaction, LocalIndication.current, enabled = enabled, onClick = onClick),
+            .combinedClickable(
+                interactionSource = interaction, indication = LocalIndication.current, enabled = enabled,
+                onLongClickLabel = if (onLongClick != null) "Экспорт серии" else null,
+                onLongClick = onLongClick, onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription, tint = if (enabled) TextPrimary else TextDisabled, modifier = Modifier.size(20.dp))
@@ -936,6 +948,7 @@ private fun StudioTopBar(
     showAppliedEdits: Boolean,
     onOpenAppliedEdits: () -> Unit,
     onOpenPhotoPicker: () -> Unit,
+    onExportSeries: (() -> Unit)?,
     onExportImage: () -> Unit,
     exportEnabled: Boolean,
     modifier: Modifier = Modifier
@@ -1073,6 +1086,7 @@ private fun StudioTopBar(
                         contentDescription = stringResource(R.string.action_export_image),
                         enabled = exportEnabled && !uiState.exportBusy && hasPhoto,
                         onClick = onExportImage,
+                        onLongClick = onExportSeries,
                         testTag = "export_image_button"
                     )
                 }
@@ -4195,9 +4209,6 @@ internal fun StudioParameterSlider(
     }
     var lastHapticTick by remember(testTag, label) { mutableFloatStateOf(safeValue) }
     var wasAtBoundary by remember(testTag, label) { mutableStateOf(false) }
-    var lastTrackTapUpMs by remember(testTag, label) { mutableLongStateOf(0L) }
-    var lastTrackTapPos by remember(testTag, label) { mutableStateOf(Offset.Zero) }
-    var lastResetUptimeMs by remember(testTag, label) { mutableLongStateOf(0L) }
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentDefaultValue by rememberUpdatedState(safeDefault)
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.01f)
@@ -4205,7 +4216,6 @@ internal fun StudioParameterSlider(
     val isBipolar = valueRange.start < 0f && valueRange.endInclusive > 0f
 
     val resetToDefault: () -> Unit = {
-        lastResetUptimeMs = SystemClock.uptimeMillis()
         FortnoxHaptics.zeroDetent(hostView)
         lastHapticTick = currentDefaultValue
         wasAtBoundary = false
@@ -4223,10 +4233,8 @@ internal fun StudioParameterSlider(
         label = "slider_value_color"
     )
 
-    val sliderInteractionSource = remember { MutableInteractionSource() }
-    val isSliderDragged by sliderInteractionSource.collectIsDraggedAsState()
-    val isSliderPressed by sliderInteractionSource.collectIsPressedAsState()
-    val isSliderEngaged = isSliderDragged || isSliderPressed
+    val currentValue by rememberUpdatedState(safeValue)
+    var isSliderEngaged by remember(testTag, label) { mutableStateOf(false) }
     val thumbRadius by animateDpAsState(
         targetValue = if (isSliderEngaged) 7.5.dp else 6.dp,
         animationSpec = FortnoxMotion.pillSpring(),
@@ -4239,174 +4247,165 @@ internal fun StudioParameterSlider(
 
     val tintBrush = remember(tintTrack, temperatureTrack, hueTrack, hueOrigin) {
         if (hueTrack) Brush.horizontalGradient((0..12).map { Color.hsv((hueOrigin + it * 30f) % 360f, 0.72f, 0.92f) })
-        else if (temperatureTrack) Brush.horizontalGradient(listOf(Color(0xFF628ECE), HairlineStrong, Color(0xFFD4A25D)))
-        else if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF63836C), HairlineStrong, Color(0xFF936C8D)))
+        else if (temperatureTrack) Brush.horizontalGradient(listOf(Color(0xFF628ECE), Color(0xFFA7A6A3), Color(0xFFD4A25D)))
+        else if (tintTrack) Brush.horizontalGradient(listOf(Color(0xFF73A680), Color(0xFFA7A6A3), Color(0xFFB588AC)))
         else null
     }
     val trackHeight = if (inlineValue) 32.dp else FortnoxGlassMetrics.SliderHeight
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val inset = 9.dp
     val sliderTrack: @Composable (Modifier) -> Unit = { trackModifier ->
-        Box(
-            modifier = trackModifier
-                .height(trackHeight)
-                .pointerInput(testTag, label, enabled) {
-                    if (!enabled) return@pointerInput
-                    val slopPx = viewConfiguration.touchSlop
-                    val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
-                    val maxDoubleTapDistPx = 48.dp.toPx()
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        val downPos = down.position
-                        val downTime = down.uptimeMillis
-                        val dtFromPrevUp = downTime - lastTrackTapUpMs
-                        val prevDx = downPos.x - lastTrackTapPos.x
-                        val prevDy = downPos.y - lastTrackTapPos.y
-                        val isSecondDoubleTap = lastTrackTapUpMs > 0L &&
-                            dtFromPrevUp in 1L..doubleTapTimeoutMs &&
-                            (prevDx * prevDx + prevDy * prevDy) <= maxDoubleTapDistPx * maxDoubleTapDistPx
-                        var maxMoveSq = 0f
-                        var upPos = downPos
-                        var upTime = downTime
-                        val pointerId = down.id
-                        while (true) {
-                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                            val dx = change.position.x - downPos.x
-                            val dy = change.position.y - downPos.y
-                            val distSq = dx * dx + dy * dy
-                            if (distSq > maxMoveSq) maxMoveSq = distSq
-                            if (!change.pressed) {
-                                upPos = change.position
-                                upTime = change.uptimeMillis
-                                // Intercept only a completed second tap. A drag must reach the slider or scroll container.
-                                if (isSecondDoubleTap &&
-                                    maxMoveSq <= slopPx * slopPx &&
-                                    upTime - downTime <= 280L
-                                ) {
-                                    change.consume()
-                                }
-                                break
+        Canvas(
+            trackModifier.fillMaxWidth().height(trackHeight).testTag(testTag)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = displayValue
+                    progressBarRangeInfo = ProgressBarRangeInfo(safeValue, valueRange)
+                    if (!enabled) disabled() else {
+                        setProgress { raw ->
+                            val next = raw.coerceIn(valueRange)
+                            if (!next.isFinite() || next == currentValue) false else {
+                                currentOnValueChange(next)
+                                true
                             }
                         }
-                        val wasQuickTap = maxMoveSq <= (slopPx * slopPx) && (upTime - downTime) <= 280L
-                        if (wasQuickTap) {
-                            if (isSecondDoubleTap) {
-                                lastTrackTapUpMs = 0L
-                                resetToDefault()
-                            } else {
-                                lastTrackTapUpMs = upTime
-                                lastTrackTapPos = upPos
+                        customActions = listOf(CustomAccessibilityAction("Сбросить") { resetToDefault(); true })
+                    }
+                }
+                .onKeyEvent { event ->
+                    if (!enabled || event.type != KeyEventType.KeyDown) false else {
+                        val direction = when (event.key) {
+                            Key.DirectionLeft -> if (rtl) 1 else -1
+                            Key.DirectionRight -> if (rtl) -1 else 1
+                            Key.DirectionUp -> 1
+                            Key.DirectionDown -> -1
+                            else -> return@onKeyEvent false
+                        }
+                        currentOnValueChange((currentValue + span * direction / 100f).coerceIn(valueRange))
+                        true
+                    }
+                }
+                .focusable(enabled)
+                .pointerInput(testTag, label, enabled, valueRange, safeDefault, rtl, hapticStep) {
+                    if (!enabled) return@pointerInput
+                    var tapTime = -1L
+                    var tapPosition = Offset.Zero
+                    val margin = inset.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val second = tapTime >= 0 &&
+                            down.uptimeMillis - tapTime in viewConfiguration.doubleTapMinTimeMillis..viewConfiguration.doubleTapTimeoutMillis &&
+                            (down.position - tapPosition).getDistance() <= 32.dp.toPx()
+                        tapTime = -1L
+                        val width = (size.width - 2f * margin).coerceAtLeast(1f)
+                        var previous = currentValue
+                        val fraction = (previous - valueRange.start) / span
+                        val thumb = margin + width * (if (rtl) 1f - fraction else fraction)
+                        val offset = if (abs(down.position.x - thumb) <= margin) down.position.x - thumb else 0f
+                        var dragging = false
+                        lastHapticTick = previous
+                        wasAtBoundary = false
+                        isSliderEngaged = true
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.singleOrNull() ?: break
+                                if (change.id != down.id || change.isConsumed) break
+                                val delta = change.position - down.position
+                                if (!dragging && delta.getDistance() > viewConfiguration.touchSlop) {
+                                    if (abs(delta.y) >= abs(delta.x)) break
+                                    dragging = true
+                                }
+                                if (!dragging && change.pressed) continue
+                                change.consume()
+                                if (!dragging && change.uptimeMillis - down.uptimeMillis <= viewConfiguration.longPressTimeoutMillis) {
+                                    if (second) {
+                                        resetToDefault()
+                                        break
+                                    }
+                                    tapTime = change.uptimeMillis
+                                    tapPosition = change.position
+                                }
+                                if (!change.pressed && dragging && change.position == change.previousPosition) break
+                                val x = ((change.position.x - margin - offset) / width).coerceIn(0f, 1f)
+                                val raw = valueRange.start + span * (if (rtl) 1f - x else x)
+                                val step = MechanicalDetentEvaluator.evaluateSliderMove(
+                                    previous, raw, safeDefault, valueRange.start, valueRange.endInclusive,
+                                    lastHapticTick, wasAtBoundary, hapticStep
+                                )
+                                lastHapticTick = step.nextAnchorValue
+                                wasAtBoundary = step.nextWasAtBoundary
+                                when (step.event) {
+                                    MechanicalHapticEvent.ZERO_DETENT -> FortnoxHaptics.zeroDetent(hostView)
+                                    MechanicalHapticEvent.APERTURE_DETENT -> FortnoxHaptics.apertureDetent(hostView)
+                                    MechanicalHapticEvent.HARD_STOP -> FortnoxHaptics.hardStop(hostView)
+                                    MechanicalHapticEvent.NONE -> Unit
+                                }
+                                if (step.snappedValue != previous) {
+                                    previous = step.snappedValue
+                                    currentOnValueChange(previous)
+                                }
+                                if (!change.pressed) break
                             }
-                        } else {
-                            lastTrackTapUpMs = 0L
+                        } finally {
+                            isSliderEngaged = false
                         }
                     }
-                },
-            contentAlignment = Alignment.Center
+                }.padding(horizontal = inset)
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 20.dp)
-                    .padding(horizontal = 7.dp)
-            ) {
-                val trackW = size.width.coerceAtLeast(1f)
-                val centerY = size.height * 0.5f
-                val trackStroke = 2.5.dp.toPx()
+            val trackW = size.width.coerceAtLeast(1f)
+            val centerY = size.height * 0.5f
+            val trackStroke = 2.5.dp.toPx()
 
-                val valFraction = ((safeValue - valueRange.start) / span).coerceIn(0f, 1f)
-                val defaultFraction = ((safeDefault - valueRange.start) / span).coerceIn(0f, 1f)
-                val thumbX = valFraction * trackW
-                val defaultX = defaultFraction * trackW
+            val valFraction = ((safeValue - valueRange.start) / span).coerceIn(0f, 1f)
+            val defaultFraction = ((safeDefault - valueRange.start) / span).coerceIn(0f, 1f)
+            val thumbX = (if (rtl) 1f - valFraction else valFraction) * trackW
+            val defaultX = (if (rtl) 1f - defaultFraction else defaultFraction) * trackW
 
-                val trackStart = Offset(0f, centerY - trackStroke * 0.5f)
-                val trackSize = Size(trackW, trackStroke)
-                val trackCorner = CornerRadius(trackStroke * 0.5f)
-                if (tintBrush != null) {
-                    drawRoundRect(
-                        brush = tintBrush,
-                        topLeft = trackStart,
-                        size = trackSize,
-                        cornerRadius = trackCorner
-                    )
-                } else {
-                    drawRoundRect(HairlineStrong, trackStart, trackSize, trackCorner)
-                }
-
-                val fillStartX = if (isBipolar) defaultX else 0f
-                val fillLeft = minOf(fillStartX, thumbX)
-                val fillWidth = abs(thumbX - fillStartX)
-                if (tintBrush == null && fillWidth > 0.5f) {
-                    drawRoundRect(
-                        color = if (enabled) accentColor.copy(alpha = 0.90f) else TextDisabled,
-                        topLeft = Offset(fillLeft, centerY - trackStroke * 0.5f),
-                        size = Size(fillWidth, trackStroke),
-                        cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
-                    )
-                }
-
-                if (isBipolar && abs(thumbX - defaultX) > thumbRadius.toPx() + 2.dp.toPx()) {
-                    val tickW = 1.5.dp.toPx()
-                    val tickH = 8.dp.toPx()
-                    drawRoundRect(
-                        color = TextSecondary,
-                        topLeft = Offset(defaultX - tickW * 0.5f, centerY - tickH * 0.5f),
-                        size = Size(tickW, tickH),
-                        cornerRadius = CornerRadius(tickW * 0.5f, tickW * 0.5f)
-                    )
-                }
-                val center = Offset(thumbX, centerY)
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.48f),
-                    radius = thumbRadius.toPx() + 1.5.dp.toPx(),
-                    center = Offset(thumbX, centerY + 1.dp.toPx())
+            val trackStart = Offset(0f, centerY - trackStroke * 0.5f)
+            val trackSize = Size(trackW, trackStroke)
+            val trackCorner = CornerRadius(trackStroke * 0.5f)
+            if (tintBrush != null) {
+                drawRoundRect(
+                    brush = tintBrush,
+                    topLeft = trackStart,
+                    size = trackSize,
+                    cornerRadius = trackCorner
                 )
-                drawCircle(if (enabled) TextPrimary else TextDisabled, thumbRadius.toPx(), center)
-                if (isBipolar && (!isModified || tintBrush != null && abs(thumbX - defaultX) < thumbRadius.toPx())) {
-                    drawCircle(StudioTrough.copy(alpha = 1f), 2.dp.toPx(), center)
-                }
+            } else {
+                drawRoundRect(HairlineStrong, trackStart, trackSize, trackCorner)
             }
 
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides trackHeight) {
-                Slider(
-                    value = safeValue,
-                    enabled = enabled,
-                    interactionSource = sliderInteractionSource,
-                    onValueChange = { rawValue ->
-                        val stepResult = MechanicalDetentEvaluator.evaluateSliderMove(
-                            previousValue = safeValue,
-                            rawValue = rawValue,
-                            defaultValue = safeDefault,
-                            rangeStart = valueRange.start,
-                            rangeEnd = valueRange.endInclusive,
-                            lastTickAnchor = lastHapticTick,
-                            wasAtBoundary = wasAtBoundary,
-                            customStep = hapticStep
-                        )
-                        lastHapticTick = stepResult.nextAnchorValue
-                        wasAtBoundary = stepResult.nextWasAtBoundary
-                        when (stepResult.event) {
-                            MechanicalHapticEvent.ZERO_DETENT -> FortnoxHaptics.zeroDetent(hostView)
-                            MechanicalHapticEvent.APERTURE_DETENT -> FortnoxHaptics.apertureDetent(hostView)
-                            MechanicalHapticEvent.HARD_STOP -> FortnoxHaptics.hardStop(hostView)
-                            MechanicalHapticEvent.NONE -> Unit
-                        }
-                        if (stepResult.snappedValue != safeValue) currentOnValueChange(stepResult.snappedValue)
-                    },
-                    valueRange = valueRange,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.Transparent,
-                        activeTrackColor = Color.Transparent,
-                        inactiveTrackColor = Color.Transparent,
-                        disabledThumbColor = Color.Transparent,
-                        disabledActiveTrackColor = Color.Transparent,
-                        disabledInactiveTrackColor = Color.Transparent
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(trackHeight)
-                        .semantics { contentDescription = label; stateDescription = displayValue }
-                        .testTag(testTag)
+            val fillStartX = if (isBipolar) defaultX else if (rtl) trackW else 0f
+            val fillLeft = minOf(fillStartX, thumbX)
+            val fillWidth = abs(thumbX - fillStartX)
+            if (tintBrush == null && fillWidth > 0.5f) {
+                drawRoundRect(
+                    color = if (enabled) accentColor.copy(alpha = 0.90f) else TextDisabled,
+                    topLeft = Offset(fillLeft, centerY - trackStroke * 0.5f),
+                    size = Size(fillWidth, trackStroke),
+                    cornerRadius = CornerRadius(trackStroke * 0.5f, trackStroke * 0.5f)
                 )
+            }
+
+            if (isBipolar && abs(thumbX - defaultX) > thumbRadius.toPx() + 2.dp.toPx()) {
+                val tickW = 1.5.dp.toPx()
+                val tickH = 8.dp.toPx()
+                drawRoundRect(
+                    color = TextSecondary,
+                    topLeft = Offset(defaultX - tickW * 0.5f, centerY - tickH * 0.5f),
+                    size = Size(tickW, tickH),
+                    cornerRadius = CornerRadius(tickW * 0.5f, tickW * 0.5f)
+                )
+            }
+            val center = Offset(thumbX, centerY)
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.48f),
+                radius = thumbRadius.toPx() + 1.5.dp.toPx(),
+                center = Offset(thumbX, centerY + 1.dp.toPx())
+            )
+            drawCircle(if (enabled) TextPrimary else TextDisabled, thumbRadius.toPx(), center)
+            if (isBipolar && (!isModified || tintBrush != null && abs(thumbX - defaultX) < thumbRadius.toPx())) {
+                drawCircle(StudioTrough.copy(alpha = 1f), 2.dp.toPx(), center)
             }
         }
     }
@@ -4424,25 +4423,16 @@ internal fun StudioParameterSlider(
         fontFeatureSettings = "tnum",
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     )
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth()
-            .pointerInput(testTag, label, enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onDoubleTap = {
-                        if (SystemClock.uptimeMillis() - lastResetUptimeMs > 400L) {
-                            resetToDefault()
-                        }
-                    }
-                )
-            }
-    ) {
+    val resetLabel = Modifier.pointerInput(testTag, label, enabled) {
+        if (enabled) detectTapGestures(onDoubleTap = { resetToDefault() })
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (inlineValue) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 sliderTrack(Modifier.weight(1f))
                 Text(
                     text = displayValue, style = numberStyle, color = valueColor,
-                    textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(valueWidth)
+                    textAlign = TextAlign.End, maxLines = 1, modifier = resetLabel.width(valueWidth)
                 )
             }
             return@BoxWithConstraints
@@ -4451,7 +4441,7 @@ internal fun StudioParameterSlider(
         val numberMaxWidth = maxWidth * 0.55f
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = resetLabel.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {

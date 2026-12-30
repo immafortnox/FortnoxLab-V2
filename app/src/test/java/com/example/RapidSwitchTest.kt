@@ -15,6 +15,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w412dp-h880dp-port-mdpi")
 class RapidSwitchTest {
+    @Test fun rapidLookChangesPreserveFinalStrength() {
+        val vm = FortnoxViewModel()
+        vm.selectPresetCategory(PresetCategory.ALL)
+        val looks = vm.visiblePresetsFor().filterNot { it.id == "bypass_raw" }
+        repeat(128) { index ->
+            val look = looks[index % looks.size]
+            vm.applyFilterOrPreset(look)
+            vm.updateFilterIntensity(.02f)
+            assertEquals(look.id, vm.uiState.value.activePresetId)
+            assertEquals(.02f, vm.uiState.value.params.filterIntensity, .0001f)
+        }
+    }
+
     @get:Rule val compose = createComposeRule()
 
     @Test fun returnBeforeRecompositionKeepsCatalogOpenAndViewportStill() {
