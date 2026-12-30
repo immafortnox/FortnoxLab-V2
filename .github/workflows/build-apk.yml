@@ -27,6 +27,11 @@ jobs:
           if [[ ! -f debug.keystore ]]; then
             keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+      - name: Link GLSL ES programs on Mesa
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl-mesa0 libgl1-mesa-dri libgl1
+          python3 tools/check_gles.py
       - run: gradle --continue testDebugUnitTest lintDebug lintRelease :app:packageReleaseBundle assembleDebug compileDebugAndroidTestKotlin
       - uses: actions/upload-artifact@v4
         if: always()
@@ -69,13 +74,38 @@ jobs:
             keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
           sudo chmod 666 /dev/kvm
+      - name: Supply the approved six-scene control for release tests
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          CONTROL_URL: ${{ secrets.FORTNOX_CONTROL_URL }}
+          CONTROL_SHA: ${{ vars.FORTNOX_CONTROL_SHA256 }}
+        run: |
+          set -euo pipefail
+          asset=app/src/androidTest/assets/control-collage.jpg
+          curl --proto '=https' --fail --silent --show-error "${CONTROL_URL:?}" -o "$asset"
+          printf '%s  %s\n' "${CONTROL_SHA:?}" "$asset" | sha256sum -c -
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           ram-size: ${{ matrix.ram }}
           disable-animations: true
-          script: gradle connectedDebugAndroidTest
+          script: gradle --no-build-cache connectedDebugAndroidTest
+      - name: Require device evidence before signing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          cases = [case for path in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+                   for case in ET.parse(path).iter("testcase")]
+          required = {"fullCatalogOnControlCollage", "tonalRangeColorModeOnControlCollage",
+                      "latestLookReachesTheTextureAfterRapidSwitches", "lastTransformWinsAcrossBurstsAndResume",
+                      "spatialPassesAreContinuousAcrossOddTileEdges"}
+          missing = required - {case.get("name") for case in cases}
+          if missing or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit(f"Skipped or missing instrumentation tests: {missing}")
+          PYTHON
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -18,7 +18,7 @@ import java.io.File
 class CatalogRenderTest {
     @Test fun tonalRangeColorModeOnControlCollage() {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        val input = File(cache, "control-collage.jpg")
+        val input = controlCollage(cache)
         assumeTrue("Missing control collage", input.isFile)
         val source = requireNotNull(BitmapFactory.decodeFile(input.path))
         val output = File(cache, "catalog-review").apply { mkdirs() }
@@ -64,7 +64,7 @@ class CatalogRenderTest {
 
     @Test fun fullCatalogOnControlCollage() {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        val input = File(cache, "control-collage.jpg")
+        val input = controlCollage(cache)
         assumeTrue("Missing control collage", input.isFile)
         val source = requireNotNull(BitmapFactory.decodeFile(input.path))
         val output = File(cache, "catalog-review").apply { mkdirs() }

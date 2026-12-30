@@ -13,7 +13,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /** Same private input as CatalogRenderTest. Read the composited TextureView, not an export. */
 @RunWith(AndroidJUnit4::class)
@@ -21,7 +20,7 @@ class PreviewSwitchTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun latestLookReachesTheTextureAfterRapidSwitches() {
-        val file = File(compose.activity.cacheDir, "control-collage.jpg")
+        val file = controlCollage(compose.activity.cacheDir)
         assumeTrue("Missing control collage", file.isFile)
         val plate = requireNotNull(BitmapFactory.decodeFile(file.path))
         val vm = compose.runOnIdle {
@@ -90,7 +89,7 @@ class PreviewSwitchTest {
             strength(.31f)
             // Do not wait for GPU completion between taps. Begin on B so a stale B cannot pass.
             val beforeBurst = stamp()
-            repeat(4) { select(a.id); select(b.id) }
+            repeat(55) { select(a.id); select(b.id) }
             tap("tab_effects")
             tap("tab_filters")
             select(a.id)
