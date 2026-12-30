@@ -109,7 +109,7 @@ class FortnoxGlTextureView(
     fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams, customLut: Lut3dData? = null): Boolean {
         synchronized(lock) {
             if (isShutDown || bitmap?.isRecycled == true) return false
-            if (!renderer.submitPreview(bitmap, params, customLut) && !delivery.failed) return false
+            if (!renderer.submitPreview(bitmap, params, customLut)) return false
             delivery.reset()
             scheduleLocked()
             return true
@@ -279,6 +279,9 @@ class FortnoxGlTextureView(
                                 drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)
                             } ?: continue
                         }
+                    } catch (e: OutOfMemoryError) {
+                        Log.e(TAG, "Insufficient memory for preview")
+                        false
                     } catch (e: RuntimeException) {
                         Log.e(TAG, "Preview frame failed", e)
                         false

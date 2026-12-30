@@ -609,6 +609,7 @@ object FortnoxShaders {
         uniform vec4 uBandA, uBandB, uFluor, uBath;
         uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
+        uniform vec2 uTileOrigin;
         uniform vec2 uResolution;
         uniform vec2 uFrameResolution;
         uniform int uSplitEnabled;
@@ -3132,7 +3133,7 @@ object FortnoxShaders {
                     vec2 frostCenter = clamp(stage1FrameUv + glassBend, vec2(0.002), vec2(0.998));
 
                     // Aspect-corrected 20-tap Vogel spiral bokeh disc rotated per pixel by Interleaved Gradient Noise (IGN)
-                    float ignFrost = ignNoise(gl_FragCoord.xy + vec2(uSeed * 17.3, 11.7));
+                    float ignFrost = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(uSeed * 17.3, 11.7));
                     float baseAngle = ignFrost * 6.2831853;
                     float maxRadiusUv = (0.0045 + 0.0195 * pow(frostAmt, 0.90)) * edgeSoftBoost;
                     vec2 aspectScale = vec2(1.0 / max(0.55, aspectRatio), 1.0);
@@ -3186,7 +3187,7 @@ object FortnoxShaders {
                     vec2 fgAxisX = vec2(fgC / max(0.55, aspectRatio), fgS);
                     vec2 fgAxisY = vec2(-fgS / max(0.55, aspectRatio), fgC);
                     vec2 aspectScale = vec2(1.0 / max(0.55, aspectRatio), 1.0);
-                    float ignGlass = ignNoise(gl_FragCoord.xy + vec2(uSeed * 19.1, 7.3));
+                    float ignGlass = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(uSeed * 19.1, 7.3));
 
                     if (fgPattern == 1) {
                         // Pattern 1: Fluted / Reeded Architectural Glass (Cylindrical lens ribs + dispersion + Fresnel ridge glint)
@@ -3349,7 +3350,7 @@ object FortnoxShaders {
 
                 if (blurStrength > 0.004) {
                     vec3 priorRainDelta = baseColor - texture(uBaseTexture, stage1Uv).rgb;
-                    float ignRain = ignNoise(gl_FragCoord.xy + vec2(uSeed * 13.7, 29.3));
+                    float ignRain = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(uSeed * 13.7, 29.3));
                     float baseAng = ignRain * 6.2831853;
                     float maxRad = (0.0035 + 0.0175 * pow(blurStrength, 0.92));
                     vec2 aScale = vec2(1.0 / max(0.55, rAspect), 1.0);
@@ -3495,7 +3496,7 @@ object FortnoxShaders {
                 vec2 icmDir = vec2(cos(icmAng), sin(icmAng)) * aspectScale;
                 vec2 icmOrtho = vec2(-sin(icmAng), cos(icmAng)) * aspectScale;
 
-                float ignIcm = ignNoise(gl_FragCoord.xy + vec2(37.1, uSeed * 13.9));
+                float ignIcm = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(37.1, uSeed * 13.9));
                 float totalSpan = 0.016 + 0.072 * pow(icmAmt, 1.05);
                 float rotArcMax = 0.026 * icmAmt;
                 vec2 relCtr = stage1FrameUv - vec2(0.5);
@@ -7824,7 +7825,7 @@ object FortnoxShaders {
                 float sdSoft = clamp(uStarDiffExt.z, 0.0, 1.0); // 0.0 default
                 int sdTone = int(floor(uStarDiffExt.w + 0.5));  // 0=Spectrum, 1=Silver, 2=Blue Streak, 3=Amber Silk
 
-                float ditherJitter = (ignNoise(gl_FragCoord.xy) - 0.5) * 0.68;
+                float ditherJitter = (ignNoise((gl_FragCoord.xy + uTileOrigin)) - 0.5) * 0.68;
                 vec3 diffAccum = vec3(0.0);
                 float bladeGain = 0.72;
 
@@ -8760,7 +8761,7 @@ object FortnoxShaders {
 
                 // (2) Authentic interline-transfer CCD vertical smear columns from extreme specular peaks
                 if (smearAmt > 0.002) {
-                    float dither = (ignNoise(gl_FragCoord.xy) - 0.5) * 0.72;
+                    float dither = (ignNoise((gl_FragCoord.xy + uTileOrigin)) - 0.5) * 0.72;
                     vec3 smearAccum = vec3(0.0);
                     float maxSpan = mix(65.0, 240.0, smearAmt);
                     vec2 flankX = vec2(frameNormTexel.x * 3.8, 0.0);
@@ -8864,7 +8865,7 @@ object FortnoxShaders {
 
                 // Expressive 0°/90° + subtle 45° silk-stocking thread diffraction (IGN-jittered for silky speed)
                 if (gridAmt > 0.002) {
-                    float silkIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                    float silkIgn = fract(52.9829189 * fract(dot((gl_FragCoord.xy + uTileOrigin), vec2(0.06711056, 0.00583715))));
                     float gReach = mix(0.75, 1.85, gridAmt);
                     vec3 netCross = vec3(0.0);
                     // 3 jittered rings × 4 cardinal directions (12 taps — 40% faster & creamier than 20 unjittered taps)
@@ -8899,7 +8900,7 @@ object FortnoxShaders {
                                    + d4 * smoothstep(0.50, 0.90, dot(d4, vec3(0.2126, 0.7152, 0.0722)))) * 0.12;
 
                     // Subtle microscopic silk-mesh sheen modulated by brightness
-                    vec2 meshFreq = gl_FragCoord.xy * 0.62;
+                    vec2 meshFreq = (gl_FragCoord.xy + uTileOrigin) * 0.62;
                     float weavePattern = 0.88 + 0.12 * (cos(meshFreq.x) * cos(meshFreq.y));
                     vec3 netHalo = (netCross + diagGlow) * silkTint * (gridAmt * 0.96 * weavePattern);
                     vec3 netScreen = 1.0 - (1.0 - combined) * (1.0 - clamp(netHalo, vec3(0.0), vec3(0.78)));

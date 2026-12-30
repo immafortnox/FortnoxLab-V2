@@ -68,10 +68,17 @@ object ShaderBinaryCache {
                 while (payload.hasRemaining()) check(channel.write(payload) > 0)
             }
             if (!temp.renameTo(file)) {
-                // Windows JVM tests need an explicit atomic replacement. Android uses rename(2).
-                check(File.separator == "\\")
-                java.nio.file.Files.move(temp.toPath(), file.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                // Android's same-directory rename replaces atomically on every
+                // supported SDK. Never remove a valid cache entry on I/O failure.
+                check(File.separator == "\\" && file.isFile)
+                // Windows File.renameTo cannot replace a target in JVM tests.
+                val old = File(temp.path + ".old")
+                check(file.renameTo(old))
+                try {
+                    check(temp.renameTo(file))
+                } finally {
+                    if (file.exists()) old.delete() else check(old.renameTo(file))
+                }
             }
         } finally {
             temp.delete()

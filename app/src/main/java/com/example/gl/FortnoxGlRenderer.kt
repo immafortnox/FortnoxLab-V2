@@ -63,8 +63,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             sourceBitmap: Bitmap,
             params: FortnoxParams,
             customLut: Lut3dData? = null,
-            maxDimension: Int = 0
+            maxDimension: Int = 0,
+            tileLimit: Int = if (Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024) 1024 else 2048,
+            cancelled: () -> Boolean = { false }
         ): Bitmap? {
+            if (cancelled() || tileLimit <= 0) return null
             val outputLimit = maxDimension
             if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
                 return null
@@ -74,6 +77,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             var eglSurface: EGLSurface? = EGL14.EGL_NO_SURFACE
             var offlineRenderer: FortnoxGlRenderer? = null
             var exportFbo: FboTarget? = null
+            var unfinished: Bitmap? = null
 
             try {
                 eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -163,12 +167,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
                 val targetW = framedLayout.canvasWidth
                 val targetH = framedLayout.canvasHeight
-                // No implicit GPU downsampling. Only the recovery preview requests a reduced size.
-                if (targetW > min(maxTexSize, viewport[0]) || targetH > min(maxTexSize, viewport[1]) ||
-                    (outputLimit <= 0 && max(sourceBitmap.width, sourceBitmap.height) > maxTexSize)
-                ) return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                val limit = minOf(tileLimit, maxTexSize, viewport[0], viewport[1])
+                if (limit < 16 || (outputLimit <= 0 && max(sourceBitmap.width, sourceBitmap.height) > maxTexSize)) {
+                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                }
+                if (cancelled()) return null
 
-                offlineRenderer = FortnoxGlRenderer().also { renderer ->
+                offlineRenderer = FortnoxGlRenderer()
+                offlineRenderer.let { renderer ->
                     renderer.initGlResources()
                     if (customLut != null && params.customLutIntensity > 0.001f &&
                         !renderer.uploadCustomLutTexture(customLut)
@@ -181,127 +187,136 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 }
 
                 exportFbo = FboTarget().also { fbo ->
-                    fbo.allocate(targetW, targetH)
+                    fbo.allocate(min(targetW, limit), min(targetH, limit))
                 }
                 if (!exportFbo.isComplete) {
                     return renderCpuExportFallback(sourceBitmap, params, outputLimit)
                 }
 
-                val outScaleX: Float
-                val outScaleY: Float
-                val outTransX: Float
-                val outTransY: Float
-                val clearTarget: Boolean
-                if (framedLayout.isFramed) {
-                    offlineRenderer.drawSolidMatteQuad(
-                        outputFboId = exportFbo.fboId,
-                        outputWidth = targetW,
-                        outputHeight = targetH,
-                        quadScaleX = 1f,
-                        quadScaleY = 1f,
-                        quadTransX = 0f,
-                        quadTransY = 0f,
-                        color = exportParams.frameColorMode,
-                        framedLayout = framedLayout,
-                        flipY = false,
-                        clearFirst = true
-                    )
-                    if (offlineRenderer.progSolidMatte == 0 || offlineRenderer.drainGlErrors() != GLES30.GL_NO_ERROR) return null
-                    outScaleX = framedLayout.innerRight - framedLayout.innerLeft
-                    outScaleY = framedLayout.innerBottom - framedLayout.innerTop
-                    val innerCx = (framedLayout.innerLeft + framedLayout.innerRight) * 0.5f
-                    val innerCy = (framedLayout.innerTop + framedLayout.innerBottom) * 0.5f
-                    // Offscreen FBO export uses flipFinalY = false, where NDC -1 is visual TOP (row 0 in glReadPixels)
-                    outTransX = innerCx * 2.0f - 1.0f
-                    outTransY = innerCy * 2.0f - 1.0f
-                    clearTarget = false
-                } else {
-                    outScaleX = 1f
-                    outScaleY = 1f
-                    outTransX = 0f
-                    outTransY = 0f
-                    clearTarget = true
-                }
-
-                val drawn = offlineRenderer.executePipeline(
-                    outputFboId = exportFbo.fboId,
-                    outputWidth = targetW,
-                    outputHeight = targetH,
-                    quadScaleX = outScaleX,
-                    quadScaleY = outScaleY,
-                    quadTransX = outTransX,
-                    quadTransY = outTransY,
-                    flipFinalY = false,
-                    params = exportParams,
-                    clearOutput = clearTarget
-                )
-                if (!drawn) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
-                }
-
-                if (framedLayout.isFramed && exportParams.frameColorMode.hasGateOverlay) {
-                    offlineRenderer.drawGalleryFrameOverlay(
-                        outputFboId = exportFbo.fboId,
-                        outputWidth = targetW,
-                        outputHeight = targetH,
-                        quadScaleX = 1f,
-                        quadScaleY = 1f,
-                        quadTransX = 0f,
-                        quadTransY = 0f,
-                        color = exportParams.frameColorMode,
-                        framedLayout = framedLayout,
-                        flipY = false
-                    )
-                    if (offlineRenderer.progFrameOverlay == 0 || offlineRenderer.drainGlErrors() != GLES30.GL_NO_ERROR) return null
-                }
-
-                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, exportFbo.fboId)
-                GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 4)
-
-                // Banded (256-row strip) glReadPixels: cuts peak native buffer RAM on 4K exports
-                // from ~67 MB down to ~4 MB while producing 100% bit-identical ARGB_8888 output.
                 val outputBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                val bandHeight = min(256, targetH)
-                // Reading RGBA bytes as little-endian integers gives ABGR. Swap red and blue in place.
-                val stripBytes = ByteBuffer.allocateDirect(targetW * bandHeight * 4)
-                    .order(ByteOrder.LITTLE_ENDIAN)
+                unfinished = outputBitmap
+                val bandHeight = min(128, targetH)
+                val capacity = min(targetW, limit) * bandHeight
+                val stripBytes = ByteBuffer.allocateDirect(capacity * 4).order(ByteOrder.LITTLE_ENDIAN)
                 val stripRgba = stripBytes.asIntBuffer()
-                val stripArgb = IntArray(targetW * bandHeight)
+                val stripArgb = IntArray(capacity)
+                forEachExportTile(targetW, targetH, limit) { tile ->
+                    if (cancelled()) return null
+                    offlineRenderer.tileX = tile.left.toFloat()
+                    offlineRenderer.tileY = tile.top.toFloat()
+                    val outScaleX: Float
+                    val outScaleY: Float
+                    val outTransX: Float
+                    val outTransY: Float
+                    val clearTarget: Boolean
+                    if (framedLayout.isFramed) {
+                        offlineRenderer.drawSolidMatteQuad(
+                            outputFboId = exportFbo.fboId,
+                            outputWidth = tile.width,
+                            outputHeight = tile.height,
+                            quadScaleX = tile.scaleX,
+                            quadScaleY = tile.scaleY,
+                            quadTransX = tile.offsetX,
+                            quadTransY = tile.offsetY,
+                            color = exportParams.frameColorMode,
+                            framedLayout = framedLayout,
+                            flipY = false,
+                            clearFirst = true
+                        )
+                        if (offlineRenderer.progSolidMatte == 0 || offlineRenderer.drainGlErrors() != GLES30.GL_NO_ERROR) return null
+                        outScaleX = framedLayout.innerRight - framedLayout.innerLeft
+                        outScaleY = framedLayout.innerBottom - framedLayout.innerTop
+                        val innerCx = (framedLayout.innerLeft + framedLayout.innerRight) * 0.5f
+                        val innerCy = (framedLayout.innerTop + framedLayout.innerBottom) * 0.5f
+                        // Offscreen FBO export uses flipFinalY = false, where NDC -1 is visual TOP (row 0 in glReadPixels)
+                        outTransX = innerCx * 2.0f - 1.0f
+                        outTransY = innerCy * 2.0f - 1.0f
+                        clearTarget = false
+                    } else {
+                        outScaleX = 1f
+                        outScaleY = 1f
+                        outTransX = 0f
+                        outTransY = 0f
+                        clearTarget = true
+                    }
 
-                var rowY = 0
-                while (rowY < targetH) {
-                    val rows = min(bandHeight, targetH - rowY)
-                    stripBytes.position(0)
-                    GLES30.glReadPixels(
-                        0,
-                        rowY,
-                        targetW,
-                        rows,
-                        GLES30.GL_RGBA,
-                        GLES30.GL_UNSIGNED_BYTE,
-                        stripBytes
+                    val drawn = offlineRenderer.executePipeline(
+                        outputFboId = exportFbo.fboId,
+                        outputWidth = tile.width,
+                        outputHeight = tile.height,
+                        quadScaleX = outScaleX * tile.scaleX,
+                        quadScaleY = outScaleY * tile.scaleY,
+                        quadTransX = outTransX * tile.scaleX + tile.offsetX,
+                        quadTransY = outTransY * tile.scaleY + tile.offsetY,
+                        flipFinalY = false,
+                        params = exportParams,
+                        clearOutput = clearTarget,
+                        cancelled = cancelled
                     )
-                    if (offlineRenderer.drainGlErrors() != GLES30.GL_NO_ERROR) {
-                        outputBitmap.recycle()
+                    if (!drawn) {
                         return null
                     }
-                    val pixelCount = targetW * rows
-                    stripRgba.position(0)
-                    stripRgba.get(stripArgb, 0, pixelCount)
-                    for (p in 0 until pixelCount) {
-                        val rgba = stripArgb[p]
-                        stripArgb[p] = (rgba and 0xff00ff00.toInt()) or
-                            ((rgba and 0xff) shl 16) or ((rgba ushr 16) and 0xff)
-                    }
-                    outputBitmap.setPixels(stripArgb, 0, targetW, 0, rowY, targetW, rows)
-                    rowY += rows
-                }
 
+                    if (framedLayout.isFramed && exportParams.frameColorMode.hasGateOverlay) {
+                        offlineRenderer.drawGalleryFrameOverlay(
+                            outputFboId = exportFbo.fboId,
+                            outputWidth = tile.width,
+                            outputHeight = tile.height,
+                            quadScaleX = tile.scaleX,
+                            quadScaleY = tile.scaleY,
+                            quadTransX = tile.offsetX,
+                            quadTransY = tile.offsetY,
+                            color = exportParams.frameColorMode,
+                            framedLayout = framedLayout,
+                            flipY = false
+                        )
+                        if (offlineRenderer.progFrameOverlay == 0 || offlineRenderer.drainGlErrors() != GLES30.GL_NO_ERROR) return null
+                    }
+
+                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, exportFbo.fboId)
+                    GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 4)
+
+                    var rowY = 0
+                    while (rowY < tile.height) {
+                        if (cancelled()) return null
+                        val rows = min(bandHeight, tile.height - rowY)
+                        stripBytes.position(0)
+                        GLES30.glReadPixels(
+                            0,
+                            rowY,
+                            tile.width,
+                            rows,
+                            GLES30.GL_RGBA,
+                            GLES30.GL_UNSIGNED_BYTE,
+                            stripBytes
+                        )
+                        if (offlineRenderer.drainGlErrors() != GLES30.GL_NO_ERROR) {
+
+                            return null
+                        }
+                        val pixelCount = tile.width * rows
+                        stripRgba.position(0)
+                        stripRgba.get(stripArgb, 0, pixelCount)
+                        for (p in 0 until pixelCount) {
+                            val rgba = stripArgb[p]
+                            stripArgb[p] = (rgba and 0xff00ff00.toInt()) or
+                                ((rgba and 0xff) shl 16) or ((rgba ushr 16) and 0xff)
+                        }
+                        outputBitmap.setPixels(stripArgb, 0, tile.width, tile.left, tile.top + rowY, tile.width, rows)
+                        rowY += rows
+                    }
+
+                }
+                unfinished = null
                 return outputBitmap
-            } catch (e: Throwable) {
-                Log.e(TAG, "Full-resolution export failed, falling back to CPU crop/rotate", e)
-                return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+            } catch (e: OutOfMemoryError) {
+                Log.e(TAG, "Insufficient memory for full resolution")
+                return null
+            } catch (e: Exception) {
+                Log.e(TAG, "Full-resolution export failed", e)
+                return null
             } finally {
+                unfinished?.recycle()
                 try {
                     exportFbo?.release()
                     offlineRenderer?.releaseGlResources()
@@ -882,6 +897,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         val uPrintOptics = GLES30.glGetUniformLocation(prog, "uPrintOptics")
         val uGrainRoughness = GLES30.glGetUniformLocation(prog, "uGrainRoughness")
         val uSeed = GLES30.glGetUniformLocation(prog, "uSeed")
+        val uTileOrigin = GLES30.glGetUniformLocation(prog, "uTileOrigin")
         val uResolution = GLES30.glGetUniformLocation(prog, "uResolution")
         val uFrameResolution = GLES30.glGetUniformLocation(prog, "uFrameResolution")
         val uSplitEnabled = GLES30.glGetUniformLocation(prog, "uSplitEnabled")
@@ -1073,7 +1089,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         GLES30.glClearColor(0.035f, 0.035f, 0.045f, 1.0f)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_BLEND)
-        initGlResources(warmPreview = true)
+        initGlResources()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -1114,9 +1130,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             clearOutputBuffer(0)
             return source == null
         }
+        if (!isCurrent(frame) || source.generationId != frame.generation) return false
         val changed = sourceTextureId == 0 || uploadedBitmap !== source ||
             uploadedBitmapGenerationId != frame.generation
         if ((changed && !uploadSourceTexture(source)) ||
+            !isCurrent(frame) ||
             (frame.lut !== activeCustomLut && !uploadCustomLutTexture(frame.lut))
         ) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
@@ -1227,25 +1245,30 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
         // A successful buffer swap says nothing about the preceding GL draw.
         val error = drainGlErrors()
-        if (error != GLES30.GL_NO_ERROR) Log.w(TAG, "Preview draw GL error: $error")
+        if (error != GLES30.GL_NO_ERROR) {
+            lastFisheyeKey = null
+            lastBloomKey = null
+            lastStarburstKey = null
+            lastHalationKey = null
+            lastCompositeUniformKey = null
+            Log.w(TAG, "Preview draw GL error: $error")
+        }
         return rendered && error == GLES30.GL_NO_ERROR
     }
 
+    private var tileX = 0f
+    private var tileY = 0f
     private var floatGlow = false
 
-    private fun initGlResources(warmPreview: Boolean = false) {
+    private fun initGlResources() {
         releaseGlResources()
         drainGlErrors()
 
         val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty().split(' ')
         floatGlow = supportsFloatGlow(extensions, Runtime.getRuntime().maxMemory())
 
-        // Warm the main preview shader in the GL thread. Exporters only need their active passes.
-        if (warmPreview) {
-            val requested = latestPreview()?.params
-            ensureCompositeProgram(requested != null && !requested.bypassFilmProfile && requested.spectralProfile in 1..83)
-        }
-
+        // Compile lazily in executePipeline. An empty surface or passthrough
+        // must not wait for a driver to link either grading program.
         val vaos = IntArray(1)
         val vbos = IntArray(1)
         GLES30.glGenVertexArrays(1, vaos, 0)
@@ -1887,6 +1910,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         )
 
         if (cacheKey != lastFisheyeKey) {
+            lastFisheyeKey = null
             GLES30.glBindVertexArray(vaoId)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboFisheye.fboId)
             GLES30.glViewport(0, 0, fboFisheye.width, fboFisheye.height)
@@ -1982,11 +2006,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         flipFinalY: Boolean,
         params: FortnoxParams,
         clearOutput: Boolean = true,
-        previewRequest: PreviewFrame? = null
+        previewRequest: PreviewFrame? = null,
+        cancelled: (() -> Boolean)? = null
     ): Boolean {
         // Superseded previews are discarded before swap. Stop between passes so
         // the GPU does not queue the rest of a frame that can never be presented.
-        fun superseded() = previewRequest != null && !isCurrent(previewRequest)
+        fun superseded() = cancelled?.invoke() == true || (previewRequest != null && !isCurrent(previewRequest))
         if (superseded()) return false
         if (vaoId == 0 || sourceTextureId == 0) return false
         val checkGlErrors = outputFboId != 0
@@ -2034,6 +2059,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
 
         ensureCompositeProgram(!params.bypassFilmProfile && params.spectralProfile in 1..83)
+        if (superseded()) return false
         val compU = uComposite
         if (progComposite == 0 || compU == null) {
             return false
@@ -2148,9 +2174,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 colorG = halColor.g,
                 colorB = halColor.b
             )
-            if (lastHalationKey == halKey && !checkGlErrors) {
+            if (lastHalationKey == halKey) {
                 halationReady = true
             } else {
+                lastHalationKey = null
                 // =========================================================================
                 // 1. HALATION PASS A: Edge-Aware Specular Highlight Extraction
                 // =========================================================================
@@ -2181,6 +2208,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 GLES30.glUniform1f(blurU.uWarmth, params.halationWarmth)
 
                 val halRadiusScale = 0.75f + 0.50f * params.halationSmoothness
+                if (superseded()) return false
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboHalationA,
@@ -2245,9 +2273,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 effectiveThreshold = effectiveBloomThresh,
                 radius = rNorm
             )
-            if (lastBloomKey == bloomKey && !checkGlErrors) {
+            if (lastBloomKey == bloomKey) {
                 bloomReady = true
             } else {
+                lastBloomKey = null
                 // =========================================================================
                 // 3. BLOOM PASS: Soft-Knee Extraction + 3-Stage Black Pro-Mist Isotropic Pyramid
                 // =========================================================================
@@ -2269,6 +2298,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 GLES30.glUniform1i(blurU.uIsHalationPass, 0)
 
                 // Tier 1: Tight specular sheen (Half-Res 8-Axis Isotropic Blur)
+                if (superseded()) return false
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboBloomHalfA,
@@ -2280,6 +2310,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
 
                 // Tier 2: Medium cinema halo (Quarter-Res 8-Axis Isotropic Blur)
+                if (superseded()) return false
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboBloomQuarterA,
@@ -2291,6 +2322,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
 
                 // Tier 3: Wide Black Pro-Mist atmospheric veil (Eighth-Res 8-Axis Isotropic Blur)
+                if (superseded()) return false
                 runIsotropicBlurStages(
                     blurU = blurU,
                     targetA = fboBloomEighthA,
@@ -2378,9 +2410,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 vPersp = params.verticalPerspective,
                 hPersp = params.horizontalPerspective
             )
-            if (lastStarburstKey == starKey && !checkGlErrors) {
+            if (lastStarburstKey == starKey) {
                 starburstReady = true
             } else {
+                lastStarburstKey = null
                 // 1) Extract genuine point lights & specular glints (suppressing sky/walls/foliage)
                 GLES30.glDisable(GLES30.GL_BLEND)
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboStarSource.fboId)
@@ -2431,6 +2464,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 GLES30.glUniform1i(starStreak.uColorMode, params.starburstColorMode.shaderCode)
 
                 for (a in 0 until numAxes) {
+                    if (superseded()) {
+                        GLES30.glDisable(GLES30.GL_BLEND)
+                        return false
+                    }
                     val theta = baseRad + a * axisStepRad
                     val dispCos = kotlin.math.cos(theta.toDouble()).toFloat()
                     val dispSin = kotlin.math.sin(theta.toDouble()).toFloat()
@@ -3053,6 +3090,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 lastCompositeUniformKey = null
             }
         }
+        GLES30.glUniform2f(compU.uTileOrigin, tileX, tileY)
         GLES30.glUniform2f(compU.uResolution, imageWidth.toFloat(), imageHeight.toFloat())
         val swappedAxes = ((params.quarterTurns % 2) + 2) % 2 != 0
         val uprightW = if (swappedAxes) imageHeight.toFloat() else imageWidth.toFloat()
