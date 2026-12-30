@@ -21,6 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+      - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
       - run: |
           touch .env.example
@@ -67,6 +68,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+      - uses: android-actions/setup-android@v3
       - run: |
           sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
           touch .env.example
@@ -132,6 +134,7 @@ jobs:
         with:
           gradle-version: '9.3.1'
           cache-disabled: true
+      - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
       - name: Sign and verify both packages
         env:
