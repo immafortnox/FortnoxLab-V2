@@ -75,7 +75,10 @@ internal object DraftStore {
         return AtomicFile(File(context.noBackupFilesDir, "edits/$id.gz"))
     }
 
-    fun exists(context: Context, id: String) = file(context, id).baseFile.isFile
+    fun exists(context: Context, id: String): Boolean {
+        val base = file(context, id).baseFile
+        return base.isFile || File(base.path + ".bak").isFile
+    }
     fun remove(context: Context, id: String) = file(context, id).delete()
     fun clear(context: Context) = File(context.noBackupFilesDir, "edits").deleteRecursively()
 

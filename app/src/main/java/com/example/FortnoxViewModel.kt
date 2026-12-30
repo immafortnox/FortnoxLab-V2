@@ -29,6 +29,8 @@ import com.example.io.UprightMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -2339,7 +2341,7 @@ class FortnoxViewModel : ViewModel() {
 
     private var draftDelay: Job? = null
     private var projectId: String? = null
-    private var draftContext: Context? = null
+    private var draftContext: android.app.Application? = null
     private var lastQueued: Pair<String, EditProject>? = null
 
     // Capture on Main and serialize on the same queue as recent-photo changes.
@@ -2413,7 +2415,7 @@ class FortnoxViewModel : ViewModel() {
                 // Ignore preference read issues in restricted test environments
             }
             val appCtx = context.applicationContext
-            draftContext = appCtx
+            draftContext = appCtx as? android.app.Application
             val startup = ++recentRevision
             viewModelScope.launch {
                 try {
@@ -3629,7 +3631,7 @@ class FortnoxViewModel : ViewModel() {
         loadPhoto(context.applicationContext, item.sourceUriString?.let { Uri.parse(it) }, item)
 
     private fun loadPhoto(context: Context, original: Uri?, recent: RecentPlateItem? = null) {
-        if (series.value.busy) return
+        if (series.value.busy || uiState.value.isSavingPhoto || uiState.value.isExportingLut) return
         if (recent?.seriesId != null && recent.id == projectId) {
             loadImageJob?.cancel()
             _uiState.update { it.copy(isLoadingImage = false) }
@@ -3672,7 +3674,12 @@ class FortnoxViewModel : ViewModel() {
                     val undoAvailable = seriesId != null && withContext(recentIo) { SeriesUndo.available(context, seriesId) }
                     // Commit edits made while the asynchronous decode was pending.
                     flushDraft(context)
-                    applyDecodedPlate(decoded, known?.displayName ?: label, uri)
+                    // Legacy cache entries may be smaller than the original.
+                    val plate = if (recent != null && recent.seriesId == null && uri.toString() != recent.sourceUriString) {
+                        decoded.copy(originalWidth = maxOf(recent.width, decoded.originalWidth),
+                            originalHeight = maxOf(recent.height, decoded.originalHeight))
+                    } else decoded
+                    applyDecodedPlate(plate, known?.displayName ?: label, uri)
                     projectId = id
                     if (draft != null) {
                         restore(draft)
@@ -5394,7 +5401,7 @@ class FortnoxViewModel : ViewModel() {
 
     fun exportCurrentLookAsCubeLut(context: Context, targetUri: Uri? = null, lutSize: Int = 33) {
         val state = _uiState.value
-        if (state.exportBusy) return
+        if (state.exportBusy || series.value.busy) return
         val title = cubeTitle(state)
         val size = lutSize.coerceIn(17, 65)
         val app = context.applicationContext
@@ -5418,7 +5425,7 @@ class FortnoxViewModel : ViewModel() {
                     if (targetUri != null) {
                         write(targetUri)
                     } else {
-                        check(Build.VERSION.SDK_INT >= 29)
+                        if (Build.VERSION.SDK_INT < 29) error("Выберите место сохранения")
                         val values = ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "$title.cube")
                             put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
@@ -7006,7 +7013,7 @@ class FortnoxViewModel : ViewModel() {
     }
 
     fun updateDreamcorePrismAngle(value: Float) {
-        val wrapped = ((value % 360.0f) + 360.0f) % 360.0f
+        val wrapped = if (value in 0f..360f) value else ((value % 360f) + 360f) % 360f
         val autoEnable = _uiState.value.params.dreamcorePrismIntensity < 0.01f
         val keys = if (autoEnable) arrayOf("dreamcorePrismAngle", "dreamcorePrismIntensity") else arrayOf("dreamcorePrismAngle")
         updateOpticalParams("dreamcorePrismAngle", *keys) {
@@ -7763,7 +7770,7 @@ class FortnoxViewModel : ViewModel() {
             )
         }
 
-        perspectiveAnalysisJob = viewModelScope.launch {
+        val analysis = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val result = withContext(Dispatchers.Default) {
                     PerspectiveAnalyzer.analyze(
@@ -7774,7 +7781,8 @@ class FortnoxViewModel : ViewModel() {
                         flipHorizontal = flipH,
                         flipVertical = flipV,
                         currentVerticalPerspective = currentParams.verticalPerspective,
-                        currentHorizontalPerspective = currentParams.horizontalPerspective
+                        currentHorizontalPerspective = currentParams.horizontalPerspective,
+                        checkpoint = { ensureActive() }
                     )
                 }
                 val latest = _uiState.value
@@ -7825,6 +7833,8 @@ class FortnoxViewModel : ViewModel() {
                 }
             }
         }
+        perspectiveAnalysisJob = analysis
+        analysis.start()
     }
 
     fun setGeometryEditActive(active: Boolean) {
@@ -8336,13 +8346,15 @@ class FortnoxViewModel : ViewModel() {
                 params.withPortraitRegions(PortraitRegions.detect(preview))
             } else params
             if (series.value.stopping) return null
+            val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+            val cancelled = { job?.isActive == false || series.value.stopping }
             output = FortnoxGlRenderer.renderFullResolutionExport(
-                input, renderParams, snapshot.customLut
+                input, renderParams, snapshot.customLut, cancelled = cancelled
             ) ?: return null
             if (series.value.stopping) return null
             val layout = params.exportLayout(input.width, input.height, 0)
             if (output.width != layout.canvasWidth || output.height != layout.canvasHeight) return null
-            return ImageIoManager.saveBitmapToMediaStore(app, output)
+            return ImageIoManager.saveBitmapToMediaStore(app, output, cancelled)
         } finally {
             if (output !== preview && output !== input) output?.recycle()
             if (input !== preview) input.recycle()

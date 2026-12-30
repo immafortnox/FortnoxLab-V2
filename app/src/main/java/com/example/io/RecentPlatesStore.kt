@@ -125,7 +125,8 @@ object RecentPlatesStore {
 
             val id = reopenedId?.takeIf { it.matches(Regex("plate_[a-zA-Z0-9_-]+")) } ?: "plate_${UUID.randomUUID()}"
             val thumbFile = File(dir, "${id}_thumb.jpg")
-            val plateFile = File(dir, "${id}_plate.jpg")
+            val raw = sourceUri != null && ImageIoManager.isRawMimeOrExtension(context, sourceUri)
+            val plateFile = File(dir, id + if (raw) "_plate.dng" else "_plate.image")
 
             partialThumb = thumbFile
             partialPlate = plateFile
@@ -150,9 +151,19 @@ object RecentPlatesStore {
                 }
             }
 
-            // Save working JPEG snapshot so reopening always works even after transient URI expiry
-            FileOutputStream(plateFile).use { out ->
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out))
+            // Picker grants can expire. A preview is never an export source.
+            val copied = try {
+                sourceUri?.let { context.contentResolver.openInputStream(it) }?.use { input ->
+                    FileOutputStream(plateFile).use { input.copyTo(it, 65536) > 0 }
+                } == true
+            } catch (_: java.io.IOException) {
+                false
+            } catch (_: RuntimeException) {
+                false
+            }
+            if (!copied) {
+                check(!raw && bitmap.width == originalWidth && bitmap.height == originalHeight)
+                FileOutputStream(plateFile).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             }
 
             val newItem = RecentPlateItem(
