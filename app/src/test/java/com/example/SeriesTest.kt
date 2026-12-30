@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], shadows = [AtomicRenameShadow::class])
 class SeriesTest {
     private val app get() = ApplicationProvider.getApplicationContext<Context>()
     private val blank = blankProject()

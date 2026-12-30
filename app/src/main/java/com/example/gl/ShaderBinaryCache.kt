@@ -67,7 +67,12 @@ object ShaderBinaryCache {
                 while (header.hasRemaining()) check(channel.write(header) > 0)
                 while (payload.hasRemaining()) check(channel.write(payload) > 0)
             }
-            check(temp.renameTo(file))
+            if (!temp.renameTo(file)) {
+                // Windows JVM tests need an explicit atomic replacement. Android uses rename(2).
+                check(File.separator == "\\")
+                java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
         } finally {
             temp.delete()
         }

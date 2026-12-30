@@ -454,7 +454,9 @@ object PerspectiveAnalyzer {
         val levelRollDeg = horizRollDeg ?: vertRollDeg ?: 0f
 
         // 2. Estimate verticalPerspective from projective fit (supporting BOTH symmetric & asymmetric scenes!)
-        val refRollForVertDeg = if (mode == UprightMode.VERTICAL) currentStraightenDegrees else detectedRollDeg
+        // The line solver measures -dy/dx. GeometryMath uses the inverse (output-to-source) angle.
+        val currentSolverRoll = -currentStraightenDegrees
+        val refRollForVertDeg = if (mode == UprightMode.VERTICAL) currentSolverRoll else detectedRollDeg
         val refRollForVertRad = tan(refRollForVertDeg * DEG_TO_RAD)
 
         val initialVertPersp = estimateVerticalPerspective(
@@ -483,7 +485,7 @@ object PerspectiveAnalyzer {
 
         var solvedRoll = when (mode) {
             UprightMode.LEVEL -> levelRollDeg
-            UprightMode.VERTICAL -> currentStraightenDegrees
+            UprightMode.VERTICAL -> currentSolverRoll
             else -> detectedRollDeg
         }
         var solvedVert = if (refineVert) initialVertPersp else 0f
@@ -513,7 +515,7 @@ object PerspectiveAnalyzer {
         val vConf = max(vertPeak.second, vertFit?.inlierRatio ?: 0f)
         val overallConfidence = max(hConf, vConf).coerceIn(0f, 1f)
 
-        val cleanRoll = if (abs(solvedRoll) < 0.18f) 0f else solvedRoll.coerceIn(-12.0f, 12.0f)
+        val cleanRoll = if (abs(solvedRoll) < 0.18f) 0f else -solvedRoll.coerceIn(-12.0f, 12.0f)
 
         // =====================================================================
         // Stage 6: Apply Upright Mode Policies & Aesthetic Safe Clamps
