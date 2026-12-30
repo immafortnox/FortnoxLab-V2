@@ -22,7 +22,10 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
+        with:
+          packages: 'platform-tools'
+      - name: Install and verify Android SDK
+        run: bash .github/verify-sdk.sh
       - run: |
           touch .env.example
           if [[ ! -f debug.keystore ]]; then
@@ -35,7 +38,7 @@ jobs:
           python3 tools/check_gles.py
       - run: gradle --continue testDebugUnitTest lintDebug lintRelease :app:packageReleaseBundle assembleDebug compileDebugAndroidTestKotlin
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && hashFiles('app/build/reports/**', 'app/build/test-results/**') != ''
         with:
           name: reports
           path: |
@@ -69,8 +72,11 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install and verify Android SDK
+        run: bash .github/verify-sdk.sh
       - run: |
-          sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
           touch .env.example
           if [[ ! -f debug.keystore ]]; then
             keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
@@ -109,7 +115,7 @@ jobs:
               raise SystemExit(f"Skipped or missing instrumentation tests: {missing}")
           PYTHON
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && hashFiles('app/build/reports/androidTests/**', 'app/build/outputs/androidTest-results/**') != ''
         with:
           name: instrumentation-${{ matrix.api }}
           path: |
@@ -135,7 +141,10 @@ jobs:
           gradle-version: '9.3.1'
           cache-disabled: true
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
+        with:
+          packages: 'platform-tools'
+      - name: Install and verify Android SDK
+        run: bash .github/verify-sdk.sh
       - name: Sign and verify both packages
         env:
           KEYSTORE_BASE64: ${{ secrets.FORTNOX_KEYSTORE_BASE64 }}
