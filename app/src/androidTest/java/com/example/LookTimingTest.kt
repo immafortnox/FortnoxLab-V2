@@ -74,11 +74,19 @@ class LookTimingTest {
             compose.waitUntil(timeoutMillis = 120000) { swaps.contains(value) }
             samples.add("settle" to System.nanoTime() - starts.getValue(value))
         }
-        compose.runOnUiThread { window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper())) }
+        val metrics = android.os.HandlerThread("LookMetrics").apply { start() }
+        var attached = false
         try {
             await(request(0))
             Log.i("LookTiming", "firstMs=" + samples.last().second / 1e6)
             samples.clear()
+            // Subscribe after the cold GL draw and receive callbacks off the busy UI thread.
+            compose.runOnUiThread {
+                window.addOnFrameMetricsAvailableListener(listener, Handler(metrics.looper))
+                attached = true
+                window.decorView.invalidate()
+            }
+            compose.waitUntil(10000) { frames.isNotEmpty() }
             frames.clear()
             for (mode in FilterApplyMode.entries) {
                 compose.runOnUiThread { vm.setFilterApplyMode(mode) }
@@ -102,9 +110,41 @@ class LookTimingTest {
             check(frames.isNotEmpty())
             Log.i("LookTiming", "p95ms=$stats swaps=${samples.count { it.first == "swap" }} " +
                 "slow16ms=${frames.count { it > 16_666_667L }}/${frames.size}")
+
+            // Sustained input without idle barriers between events. Distinct strengths
+            // identify each request even when the same recipe comes back (A-B-A).
+            starts.clear()
+            swaps.clear()
+            val handler = Handler(Looper.getMainLooper())
+            val producer = object : Runnable {
+                var index = 0
+                override fun run() {
+                    val i = index++
+                    if (i % 50 == 0) vm.setFilterApplyMode(FilterApplyMode.entries[i / 50])
+                    val strength = .3f + i * .005f
+                    starts[strength] = System.nanoTime()
+                    vm.applyFilterOrPreset(looks[i % 2])
+                    vm.updateFilterIntensity(strength)
+                    if (index < 100) handler.postDelayed(this, 16)
+                }
+            }
+            try {
+                handler.post(producer)
+                val finalStrength = .3f + 99 * .005f
+                await(finalStrength)
+                compose.waitForIdle()
+                val delivered = swaps.toList()
+                check(delivered.last() == finalStrength)
+                check(delivered.zipWithNext().all { (a, b) -> b >= a })
+                check(delivered.any { it < finalStrength }) { "Preview starved during sustained input" }
+                Log.i("LookTiming", "continuousSwaps=${delivered.size} finalStrength=$finalStrength")
+            } finally {
+                handler.removeCallbacks(producer)
+            }
         } finally {
             view.timing = null
-            compose.runOnUiThread { window.removeOnFrameMetricsAvailableListener(listener) }
+            if (attached) compose.runOnUiThread { window.removeOnFrameMetricsAvailableListener(listener) }
+            metrics.quitSafely()
         }
     }
 }
