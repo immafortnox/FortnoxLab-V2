@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y libegl1 libegl-mesa0 libgl1-mesa-dri libgl1
           python3 tools/check_gles.py
-      - run: gradle --continue testDebugUnitTest lintDebug lintRelease :app:packageReleaseBundle assembleDebug compileDebugAndroidTestKotlin
+      - run: bash .github/gradle-ci.sh --continue testDebugUnitTest lintDebug lintRelease :app:packageReleaseBundle assembleDebug compileDebugAndroidTestKotlin
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('app/build/reports/**', 'app/build/test-results/**') != ''
         with:
@@ -49,6 +49,16 @@ jobs:
           name: FortnoxLab-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: FortnoxLab-APK
+          path: downloaded
+      - name: Verify downloaded APK
+        run: |
+          cmp app/build/outputs/apk/debug/app-debug.apk downloaded/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify downloaded/app-debug.apk
+          sha256sum downloaded/app-debug.apk
 
   device:
     runs-on: ubuntu-latest
@@ -98,7 +108,7 @@ jobs:
           arch: x86_64
           ram-size: ${{ matrix.ram }}
           disable-animations: true
-          script: gradle --no-build-cache connectedDebugAndroidTest
+          script: bash .github/device-ci.sh
       - name: Require device evidence before signing
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         run: |
