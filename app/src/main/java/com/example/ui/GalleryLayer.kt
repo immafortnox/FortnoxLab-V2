@@ -1,7 +1,6 @@
 package com.example.ui
 
 import android.database.ContentObserver
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -42,7 +41,7 @@ import kotlinx.coroutines.flow.catch
 import kotlin.math.roundToInt
 
 internal class PreviewAnchor { var bounds by mutableStateOf(Rect.Zero) }
-private data class Flight(val bitmap: Bitmap, val start: Rect, val uri: Uri?)
+private data class Flight(val bitmap: ImageBitmap, val start: Rect, val uri: Uri?)
 private enum class Shelf(val label: String) {
     RECENT("Недавние"), ALBUMS("Альбомы"), SERIES("Серии")
 }
@@ -89,7 +88,7 @@ internal fun GalleryLayer(
         }
         // Only a cached thumbnail is drawn here. Import and GL start on the same tap.
         flight?.takeIf { !open || it.uri == source }?.let { shot ->
-            val image = remember(shot) { shot.bitmap.asImageBitmap() }
+            val image = shot.bitmap
             Canvas(Modifier.fillMaxSize()) {
                 val viewport = anchor.bounds
                 if (viewport.isEmpty) return@Canvas
@@ -291,12 +290,12 @@ private fun GalleryBrowser(
                     if (!library) {
                         items(series.values.toList(), key = { "series:" + it.first().seriesId }) { group ->
                             val frame = group.first()
-                            GalleryTile(thumbs, null, frame, frame.displayName + " · " + group.size, null,
+                            GalleryTile(thumbs, grid, null, frame, frame.displayName + " · " + group.size, null,
                                 onTap = { choose(it, emptyList(), frame) })
                         }
                     } else items(items, key = { it.id }) { photo ->
                         val label = if (covers) index.titles[photo.album] + " · " + index.albums[photo.album]?.size else null
-                        GalleryTile(thumbs, photo, null, label, positions[photo.id], onTap = {
+                        GalleryTile(thumbs, grid, photo, null, label, positions[photo.id], onTap = {
                             when {
                                 covers -> album = photo.album
                                 multi -> toggle(photo.id)
@@ -325,15 +324,24 @@ private fun GalleryBrowser(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GalleryTile(
-    cache: GalleryThumbs, photo: GalleryPhoto?, project: RecentPlateItem?, label: String?, number: Int?,
+    cache: GalleryThumbs, grid: LazyGridState, photo: GalleryPhoto?, project: RecentPlateItem?, label: String?, number: Int?,
     onTap: (Flight?) -> Unit, hold: (() -> Unit)? = null
 ) {
     val app = LocalContext.current.applicationContext
     val key = if (photo != null) "media:${photo.id}:${photo.modified}" else "project:${project?.id}:${project?.timestampMs}"
-    var bitmap by remember(key) { mutableStateOf(cache.peek(key)) }
-    val opacity = animateFloatAsState(if (bitmap == null) 0f else 1f,
-        FortnoxMotion.thumbnailSpring(), label = "thumbnail")
-    LaunchedEffect(key) { if (bitmap == null) bitmap = cache.load(app, key, photo, project) }
+    // Read arriving pixels only in draw, so scrolling does not recompose each cell.
+    var bitmap by remember(key) { mutableStateOf(cache.peek(key)?.asImageBitmap()) }
+    val opacity = remember(key) { Animatable(if (bitmap == null) 0f else 1f) }
+    LaunchedEffect(key) {
+        if (bitmap == null) {
+            // During a fling, let short-lived cells leave before scheduling provider work.
+            if (grid.isScrollInProgress) delay(75)
+            val image = cache.load(app, key, photo, project) ?: return@LaunchedEffect
+            bitmap = image.asImageBitmap()
+            if (grid.isScrollInProgress) opacity.snapTo(1f)
+            else opacity.animateTo(1f, FortnoxMotion.thumbnailSpring())
+        }
+    }
     val bounds = remember { PreviewAnchor() }
     val scale = animateFloatAsState(if (number != null) .92f else 1f, FortnoxMotion.pressSpring(), label = "selection")
     Column(Modifier.clip(RoundedCornerShape(5.dp)).tactileGlassPress()
@@ -346,9 +354,14 @@ private fun GalleryTile(
             onClick = { onTap(bitmap?.let { Flight(it, bounds.bounds, photo?.uri) }) })) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(ControlSubtle)
             .onGloballyPositioned { bounds.bounds = it.boundsInRoot() }) {
-            bitmap?.let {
-                Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value; scaleX = scale.value; scaleY = scale.value })
+            Canvas(Modifier.fillMaxSize()) {
+                val image = bitmap ?: return@Canvas
+                val side = minOf(image.width, image.height)
+                val target = (size.width * scale.value).roundToInt()
+                val inset = (size.width.roundToInt() - target) / 2
+                drawImage(image, srcOffset = IntOffset((image.width - side)/2, (image.height - side)/2),
+                    srcSize = IntSize(side, side), dstOffset = IntOffset(inset, inset),
+                    dstSize = IntSize(target, target), alpha = opacity.value)
             }
             if (number != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)
                 .size(26.dp).background(StudioAccent, CircleShape), contentAlignment = Alignment.Center) {

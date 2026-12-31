@@ -116,7 +116,10 @@ internal class GalleryThumbs {
                     throw e
                 } catch (_: Exception) { null }
                 ensureActive()
-                bitmap?.also { cache.put(key, it) }
+                bitmap?.also {
+                    it.prepareToDraw()
+                    cache.put(key, it)
+                }
             }
         }
 }

@@ -38,12 +38,15 @@ class GalleryMotionTest {
             automation.executeShellCommand(cmd)).bufferedReader().use { it.readText().trim() }
         val scale = shell("settings get global animator_duration_scale")
         val originals = mutableListOf<Uri>()
+        val previous = SeriesStore.active(app)
+        var created: String? = null
         val album = "FLTest" + System.currentTimeMillis()
-        val samples = ConcurrentLinkedQueue<Long>()
+        val samples = ConcurrentLinkedQueue<Pair<String, Long>>()
+        val phase = java.util.concurrent.atomic.AtomicReference("open")
         val looper = HandlerThread("GalleryMetrics").apply { start() }
         val window = compose.activity.window
         val listener = Window.OnFrameMetricsAvailableListener { _, frame, _ ->
-            samples.add(frame.getMetric(FrameMetrics.TOTAL_DURATION))
+            samples.add(phase.get() to frame.getMetric(FrameMetrics.TOTAL_DURATION))
         }
         val vm = compose.runOnIdle { ViewModelProvider(compose.activity)[FortnoxViewModel::class.java] }
         fun tap(tag: String) = compose.onNodeWithTag(tag).performClick()
@@ -76,24 +79,30 @@ class GalleryMotionTest {
             tap("load_image_button")
             waitFor(photo(39))
             val grid = compose.onNodeWithTag("gallery_grid")
+            phase.set("scroll")
             grid.performTouchInput { swipeUp() }
             compose.waitForIdle()
             grid.performScrollToIndex(0)
+            phase.set("album")
             tap("gallery_ALBUMS")
             compose.onNodeWithContentDescription("$album · 40").performClick()
             waitFor(photo(39))
+            phase.set("editor")
             tap(photo(39))
             compose.waitUntil(30000) { vm.uiState.value.sourceUri == originals.last() }
             compose.waitForIdle()
+            phase.set("return")
             tap("load_image_button")
             waitFor(photo(39))
             compose.onNodeWithTag(photo(38)).performTouchInput { longClick() }
             tap(photo(39))
             compose.onNodeWithTag(photo(38)).assertIsSelected()
             compose.onNodeWithTag(photo(39)).assertIsSelected()
+            phase.set("series")
             tap("gallery_import")
             compose.waitUntil(30000) { vm.series.value.frames.size == 2 && !vm.series.value.busy }
             assertEquals(listOf("frame-38.jpg", "frame-39.jpg"), vm.series.value.frames.map { it.displayName })
+            created = vm.series.value.series
             tap("load_image_button")
             waitFor("gallery_back")
             if (compose.onAllNodesWithTag("gallery_SERIES").fetchSemanticsNodes().isEmpty()) tap("gallery_back")
@@ -101,7 +110,11 @@ class GalleryMotionTest {
             val first = vm.series.value.frames.first()
             compose.onNodeWithContentDescription(first.displayName + " · 2").performClick()
             compose.onNodeWithTag("series_strip").assertIsDisplayed()
-            val sorted = samples.sorted()
+            val sorted = samples.map { it.second }.sorted()
+            samples.groupBy({ it.first }, { it.second }).forEach { (name, times) ->
+                val ms = times.sorted()[(times.size * 95 - 1) / 100] / 1e6
+                Log.i("GalleryTiming", "$name frames=${times.size} p95ms=$ms")
+            }
             check(sorted.isNotEmpty())
             Log.i("GalleryTiming", "frames=${sorted.size} p95ms=${sorted[(sorted.size*95-1)/100]/1e6} " +
                 "slow16ms=${sorted.count { it > 16666667L }}")
@@ -111,6 +124,8 @@ class GalleryMotionTest {
             if (scale == "null") shell("settings delete global animator_duration_scale")
             else shell("settings put global animator_duration_scale $scale")
             originals.forEach { resolver.delete(it, null, null) }
+            SeriesStore.remember(app, previous)
+            created?.let { com.example.io.RecentPlatesStore.removeSeries(app, it) }
         }
     }
 }
