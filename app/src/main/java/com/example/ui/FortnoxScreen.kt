@@ -591,7 +591,7 @@ fun FortnoxScreen(
         val panelHeight = maxOf(availableHeight * 0.48f, shortWindowAllowance).coerceAtMost(380.dp)
         val openPhoto = {
             hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-            if (uiState.hasUnsavedChanges && series.frames.isEmpty()) {
+            if (viewModel.uiState.value.hasUnsavedChanges && series.frames.isEmpty()) {
                 pendingExitAction = PendingExitAction.OPEN_GALLERY
             } else {
                 launchSystemPhotoPicker()
@@ -602,16 +602,35 @@ fun FortnoxScreen(
             hostView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             showStudioMenuSheet = true
         }
+        val effectiveDims = remember(
+            uiState.imageWidth,
+            uiState.imageHeight,
+            uiState.params.quarterTurns,
+            uiState.params.cropLeft,
+            uiState.params.cropTop,
+            uiState.params.cropRight,
+            uiState.params.cropBottom,
+            uiState.params.galleryFrame
+        ) {
+            if (uiState.imageWidth <= 0 || uiState.imageHeight <= 0) {
+                null
+            } else {
+                uiState.effectiveFramedLayout?.let { it.canvasWidth to it.canvasHeight }
+            }
+        }
         val toolbar: @Composable () -> Unit = {
             StudioTopBar(
-                uiState = uiState,
+                hasPhoto = uiState.bitmap != null,
+                effectiveDims = effectiveDims,
+                loading = uiState.isLoadingImage,
+                raw = uiState.isRawDng,
                 modifier = Modifier.widthIn(max = 720.dp),
                 showAppliedEdits = showAppliedEdits,
                 onOpenAppliedEdits = {
                     if (showAppliedEdits) {
                         closeEditorPanel()
                     } else {
-                        if (uiState.activeTab == LabControlTab.GEOMETRY) {
+                        if (viewModel.uiState.value.activeTab == LabControlTab.GEOMETRY) {
                             viewModel.cancelGeometrySession()
                             viewModel.selectTab(LabControlTab.EFFECTS)
                         }
@@ -621,7 +640,7 @@ fun FortnoxScreen(
                     }
                 },
                 onOpenPhotoPicker = openPhoto,
-                exportEnabled = !series.busy && (!isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY),
+                exportEnabled = !uiState.exportBusy && !series.busy && (!isPanelOpen || uiState.activeTab != LabControlTab.GEOMETRY),
                 onExportSeries = if (series.frames.size > 1) ({ showBatch = true }) else null,
                 onExportImage = {
                     val write = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -944,7 +963,10 @@ private fun HeaderAction(
 
 @Composable
 private fun StudioTopBar(
-    uiState: FortnoxUiState,
+    hasPhoto: Boolean,
+    effectiveDims: Pair<Int, Int>?,
+    loading: Boolean,
+    raw: Boolean,
     showAppliedEdits: Boolean,
     onOpenAppliedEdits: () -> Unit,
     onOpenPhotoPicker: () -> Unit,
@@ -953,27 +975,10 @@ private fun StudioTopBar(
     exportEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val hasPhoto = uiState.bitmap != null
-    val effectiveDims = remember(
-        uiState.imageWidth,
-        uiState.imageHeight,
-        uiState.params.quarterTurns,
-        uiState.params.cropLeft,
-        uiState.params.cropTop,
-        uiState.params.cropRight,
-        uiState.params.cropBottom,
-        uiState.params.galleryFrame
-    ) {
-        if (uiState.imageWidth <= 0 || uiState.imageHeight <= 0) {
-            null
-        } else {
-            uiState.effectiveFramedLayout?.let { it.canvasWidth to it.canvasHeight }
-        }
-    }
     val subtitleText = when {
-        uiState.isLoadingImage -> "Загрузка…"
+        loading -> "Загрузка…"
         effectiveDims != null -> {
-            val suffix = if (uiState.isRawDng) " · DNG" else ""
+            val suffix = if (raw) " · DNG" else ""
             "${effectiveDims.first} × ${effectiveDims.second}$suffix"
         }
         else -> ""
@@ -1042,7 +1047,7 @@ private fun StudioTopBar(
                 if (subtitleText.isNotEmpty()) Text(
                     text = subtitleText,
                     style = subtitleStyle,
-                    color = if (uiState.isRawDng) TextPrimary else TextSecondary,
+                    color = if (raw) TextPrimary else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1084,7 +1089,7 @@ private fun StudioTopBar(
                     HeaderAction(
                         icon = Icons.Rounded.Download,
                         contentDescription = stringResource(R.string.action_export_image),
-                        enabled = exportEnabled && !uiState.exportBusy && hasPhoto,
+                        enabled = exportEnabled && hasPhoto,
                         onClick = onExportImage,
                         onLongClick = onExportSeries,
                         testTag = "export_image_button"

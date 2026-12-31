@@ -727,6 +727,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     private class HalationExtractUniforms(prog: Int) {
+        val linearScatter = GLES30.glGetUniformLocation(prog, "uLinearScatter")
         val uScale = GLES30.glGetUniformLocation(prog, "uScale")
         val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
         val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
@@ -784,6 +785,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     private class CompositeUniforms(prog: Int) {
+        val linearScatter = GLES30.glGetUniformLocation(prog, "uLinearScatter")
         val uScale = GLES30.glGetUniformLocation(prog, "uScale")
         val uTranslation = GLES30.glGetUniformLocation(prog, "uTranslation")
         val uFlipY = GLES30.glGetUniformLocation(prog, "uFlipY")
@@ -1341,13 +1343,19 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     // Never allocate speculative optical buffers on a small heap.
     internal fun warmPreview(frame: PreviewFrame) {
         if (warmedGeneration == sourceTextureGeneration || !isCurrent(frame)) return
-        warmedGeneration = sourceTextureGeneration
         try {
             if (standardProgram == null && legacyProgram == null) ensureCompositeProgram()
-            if (!isCurrent(frame) || Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024) return
+            if (!isCurrent(frame)) return
+            val vm = Runtime.getRuntime()
+            val available = vm.maxMemory() - (vm.totalMemory() - vm.freeMemory())
+            if (vm.maxMemory() <= 192L * 1024 * 1024 || available < 64L * 1024 * 1024) {
+                warmedGeneration = sourceTextureGeneration
+                return
+            }
             ensureOpticalPrograms(halation = true, bloom = true, stars = false)
             if (isCurrent(frame)) ensureBloomFbo(imageWidth, imageHeight)
             if (isCurrent(frame)) ensureHalationFbo(imageWidth, imageHeight)
+            if (isCurrent(frame)) warmedGeneration = sourceTextureGeneration
         } catch (failure: OutOfMemoryError) {
             Log.w(TAG, "Preview preallocation failed", failure)
         } finally {
@@ -1787,7 +1795,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
      * Runs an 8-axis isotropic Gaussian blur (0°/90° cardinal pass followed by 45°/135° diagonal pass)
      * ping-ponging between targetA and targetB so that the output in targetA is 100% circular.
      */
-    private fun runIsotropicBlurStages(
+    private inline fun runIsotropicBlurStages(
+        superseded: () -> Boolean,
         blurU: SeparableBlurUniforms,
         targetA: FboTarget,
         targetB: FboTarget,
@@ -1795,7 +1804,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         referenceSide: Int,
         cardinalRadius: Float,
         diagonalRadius: Float
-    ) {
+    ): Boolean {
         GLES30.glViewport(0, 0, targetA.width, targetA.height)
         GLES30.glUniform2f(
             blurU.uTexelSize,
@@ -1810,11 +1819,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         bindTextureUnit(blurU.uInputTex, 0, initialSourceTexId)
         GLES30.glUniform2f(blurU.uDirection, 1.0f, 0.0f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        if (superseded()) return false
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetA.fboId)
         bindTextureUnit(blurU.uInputTex, 0, targetB.textureId)
         GLES30.glUniform2f(blurU.uDirection, 0.0f, 1.0f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        if (superseded()) return false
 
         // Stage 2: Rotated 45° (+1/+1) and 135° (-1/+1) Diagonals — eliminates Cartesian square anisotropy
         GLES30.glUniform1f(blurU.uRadius, diagonalRadius)
@@ -1823,11 +1834,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         bindTextureUnit(blurU.uInputTex, 0, targetA.textureId)
         GLES30.glUniform2f(blurU.uDirection, INV_SQRT2, INV_SQRT2)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        if (superseded()) return false
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetA.fboId)
         bindTextureUnit(blurU.uInputTex, 0, targetB.textureId)
         GLES30.glUniform2f(blurU.uDirection, -INV_SQRT2, INV_SQRT2)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        if (superseded()) return false
+        return true
     }
 
     private fun drawSolidMatteQuad(
@@ -2233,6 +2247,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         ensureOpticalPrograms(needHalationPass, needBloomPass, params.starburst > 0.002f)
         if (superseded()) return false
         var halationReady = false
+        var linearScatter = false
         val halExt = uHalationExtract
         val blurU = uSeparableBlur
         if (needHalationPass &&
@@ -2240,6 +2255,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             progSeparableBlur != 0 && blurU != null &&
             ensureHalationFbo(imageWidth, imageHeight)
         ) {
+            linearScatter = fboHalationA.isFloat && fboHalationB.isFloat
             val halKey = HalationCacheKey(
                 texGen = effectiveSourceGen,
                 fboW = fboHalationA.width,
@@ -2264,6 +2280,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboHalationA.fboId)
                 GLES30.glViewport(0, 0, fboHalationA.width, fboHalationA.height)
                 GLES30.glUseProgram(progHalationExtract)
+                GLES30.glUniform1i(halExt.linearScatter, if (linearScatter) 1 else 0)
                 GLES30.glUniform2f(halExt.uScale, 1f, 1f)
                 GLES30.glUniform2f(halExt.uTranslation, 0f, 0f)
                 GLES30.glUniform1f(halExt.uFlipY, 0f)
@@ -2289,7 +2306,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
                 val halRadiusScale = 0.75f + 0.50f * params.halationSmoothness
                 if (superseded()) return false
-                runIsotropicBlurStages(
+                if (!runIsotropicBlurStages(
+                    superseded = ::superseded,
                     blurU = blurU,
                     targetA = fboHalationA,
                     referenceSide = 800,
@@ -2297,7 +2315,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     initialSourceTexId = fboHalationA.textureId,
                     cardinalRadius = max(0.4f, params.halationRadius * 0.72f * halRadiusScale),
                     diagonalRadius = max(0.4f, params.halationRadius * 0.96f * halRadiusScale)
-                )
+                )) return false
                 if (!checkGlErrors || drainGlErrors() == GLES30.GL_NO_ERROR) {
                     halationReady = true
                     lastHalationKey = halKey
@@ -2379,7 +2397,8 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
                 // Tier 1: Tight specular sheen (Half-Res 8-Axis Isotropic Blur)
                 if (superseded()) return false
-                runIsotropicBlurStages(
+                if (!runIsotropicBlurStages(
+                    superseded = ::superseded,
                     blurU = blurU,
                     targetA = fboBloomHalfA,
                     referenceSide = 800,
@@ -2387,11 +2406,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     initialSourceTexId = fboBloomHalfA.textureId,
                     cardinalRadius = max(0.55f, 0.45f + rNorm * 0.52f),
                     diagonalRadius = max(0.55f, 0.55f + rNorm * 0.64f)
-                )
+                )) return false
 
                 // Tier 2: Medium cinema halo (Quarter-Res 8-Axis Isotropic Blur)
                 if (superseded()) return false
-                runIsotropicBlurStages(
+                if (!runIsotropicBlurStages(
+                    superseded = ::superseded,
                     blurU = blurU,
                     targetA = fboBloomQuarterA,
                     referenceSide = 400,
@@ -2399,11 +2419,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     initialSourceTexId = fboBloomHalfA.textureId,
                     cardinalRadius = max(0.80f, 0.70f + rNorm * 0.85f),
                     diagonalRadius = max(0.80f, 0.90f + rNorm * 1.05f)
-                )
+                )) return false
 
                 // Tier 3: Wide Black Pro-Mist atmospheric veil (Eighth-Res 8-Axis Isotropic Blur)
                 if (superseded()) return false
-                runIsotropicBlurStages(
+                if (!runIsotropicBlurStages(
+                    superseded = ::superseded,
                     blurU = blurU,
                     targetA = fboBloomEighthA,
                     referenceSide = 184,
@@ -2411,7 +2432,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     initialSourceTexId = fboBloomQuarterA.textureId,
                     cardinalRadius = max(1.05f, 0.95f + rNorm * 1.15f),
                     diagonalRadius = max(1.05f, 1.20f + rNorm * 1.40f)
-                )
+                )) return false
                 if (!checkGlErrors || drainGlErrors() == GLES30.GL_NO_ERROR) {
                     bloomReady = true
                     lastBloomKey = bloomKey
@@ -2620,6 +2641,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         }
 
         GLES30.glUseProgram(progComposite)
+        GLES30.glUniform1i(compU.linearScatter, if (linearScatter) 1 else 0)
         GLES30.glUniform2f(compU.uScale, quadScaleX, quadScaleY)
         GLES30.glUniform2f(compU.uTranslation, quadTransX, quadTransY)
         GLES30.glUniform1f(compU.uFlipY, if (flipFinalY) 1.0f else 0.0f)

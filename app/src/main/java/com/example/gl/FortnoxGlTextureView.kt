@@ -362,7 +362,9 @@ class FortnoxGlTextureView(
             synchronized(lock) { canPresentLocked(surface, frame, request) }
 
         private fun canPresentLocked(surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long) =
-            revision == request && !isShutDown && !paused && pendingSurfaceTexture === surface && renderer.isCurrent(frame)
+            revision == request && !isShutDown && !paused && pendingSurfaceTexture === surface &&
+                renderer.isCurrent(frame) && (frame.bitmap == null ||
+                (!frame.bitmap.isRecycled && frame.bitmap.generationId == frame.generation))
 
         private fun prepareWindow(surface: SurfaceTexture): Boolean {
             if (eglContext == EGL14.EGL_NO_CONTEXT && !initEglContext()) return false

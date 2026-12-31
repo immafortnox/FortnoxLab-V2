@@ -98,6 +98,7 @@ object FortnoxShaders {
         uniform float uSmoothness;
         uniform float uBlueCompensation;
         uniform vec3 uHalationColor;
+        uniform bool uLinearScatter;
 
         out vec4 fragColor;
 
@@ -155,7 +156,14 @@ object FortnoxShaders {
             );
             vec3 emulsionDye = mix(warmShifted, clamp(avgCol * 0.26 + warmShifted * 0.88, vec3(0.0), vec3(1.0)), 0.18);
             vec3 scatterRGB = emulsionDye * scatterPower;
-            fragColor = vec4(scatterRGB, softMask);
+            if (uLinearScatter) {
+                // Preserve the artistic exposure mask separately from linear light.
+                vec3 light = mix(emulsionDye / 12.92, pow((emulsionDye + .055) / 1.055, vec3(2.4)),
+                                 step(vec3(.04045), emulsionDye));
+                fragColor = vec4(light * scatterPower, scatterPower);
+            } else {
+                fragColor = vec4(scatterRGB, softMask);
+            }
         }
     """
 
@@ -224,7 +232,7 @@ object FortnoxShaders {
         precision highp float;
 
         in vec2 vTexCoord;
-        uniform sampler2D uInputTex;
+        uniform highp sampler2D uInputTex;
         uniform vec2 uDirection;
         uniform vec2 uTexelSize;
         uniform float uRadius;
@@ -388,7 +396,7 @@ object FortnoxShaders {
         precision highp float;
 
         in vec2 vTexCoord;
-        uniform sampler2D uInputTex;
+        uniform highp sampler2D uInputTex;
         uniform vec2 uStepUv;
         uniform float uPassPow;
         uniform float uDecayBase;
@@ -457,7 +465,8 @@ object FortnoxShaders {
         in vec2 vTexCoord;
 
         uniform sampler2D uBaseTexture;
-        uniform sampler2D uHalationTexture;
+        uniform highp sampler2D uHalationTexture;
+        uniform bool uLinearScatter;
         uniform sampler2D uBloomHalfTexture;
         uniform sampler2D uBloomQuarterTexture;
         uniform sampler2D uBloomEighthTexture;
@@ -2765,16 +2774,17 @@ object FortnoxShaders {
 
             // 1.0 Edge-Preserving Bilateral Chroma + Luma Denoise
             if (uDenoise > 0.004) {
+                vec2 edgeUv = 0.5 * texel;
                 vec2 d1 = normTexel * (1.25 + 0.95 * uDenoise);
                 vec2 d2 = normTexel * (2.60 + 1.40 * uDenoise);
-                vec3 sN  = texture(uBaseTexture, clamp(clampedUv + vec2(0.0, d1.y), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sS  = texture(uBaseTexture, clamp(clampedUv - vec2(0.0, d1.y), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sE  = texture(uBaseTexture, clamp(clampedUv + vec2(d1.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sW  = texture(uBaseTexture, clamp(clampedUv - vec2(d1.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sNE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
-                vec3 sNW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
-                vec3 sSE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, -d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
-                vec3 sSW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, -d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
+                vec3 sN  = texture(uBaseTexture, clamp(clampedUv + vec2(0.0, d1.y), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sS  = texture(uBaseTexture, clamp(clampedUv - vec2(0.0, d1.y), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sE  = texture(uBaseTexture, clamp(clampedUv + vec2(d1.x, 0.0), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sW  = texture(uBaseTexture, clamp(clampedUv - vec2(d1.x, 0.0), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sNE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sNW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sSE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, -d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sSW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, -d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
 
                 float y0 = dot(baseColor, vec3(0.2126, 0.7152, 0.0722));
                 vec3 c0 = baseColor - vec3(y0);
@@ -2802,8 +2812,11 @@ object FortnoxShaders {
                     cWTotal += wc;
                 }
                 float shadowNoiseWeight = mix(0.62, 1.0, 1.0 - smoothstep(0.15, 0.78, y0));
-                float finalY = mix(y0, ySum / yWTotal, clamp(uDenoise * 0.84 * shadowNoiseWeight, 0.0, 0.92));
-                vec3 finalC = mix(c0, cSum / cWTotal, clamp(uDenoise * 1.15, 0.0, 0.98));
+                // Opposing taps distinguish coherent edges from small noisy residuals.
+                float edge = max(length(sN - sS), length(sE - sW));
+                float structure = smoothstep(.09, .35, edge);
+                float finalY = mix(y0, ySum / yWTotal, clamp(uDenoise * 0.84 * shadowNoiseWeight * (1.0 - .75 * structure), 0.0, 0.92));
+                vec3 finalC = mix(c0, cSum / cWTotal, clamp(uDenoise * 1.15 * (1.0 - .45 * structure), 0.0, 0.98));
                 baseColor = clamp(vec3(finalY) + finalC, vec3(0.0), vec3(1.0));
             }
 
@@ -3717,7 +3730,13 @@ object FortnoxShaders {
             bool needOpticalChemTex = (uFilmChemistry > 1.45 && uFilmChemistry < 1.63) && (uChannelShiftIntensity > 0.005);
             bool needHalTex = (uHalationIntensity > 0.002) || needOpticalChemTex || (uDiagnosticMode == 1);
             bool needBloomTex = (uBloomIntensity > 0.002) || (uDreamMist > 0.002) || (uGelFloodIntensity > 0.002) || (uEditorialOptics.y > 0.002) || (uEditorialOptics.w > 0.002) || (uDreamOptics.x > 0.002) || (uDreamOptics.w > 0.002) || (uDreamLensA.x > 0.002) || (uRainyGlass.x > 0.002) || (uLiquidChrome.x > 0.002) || (uDreamLensC.z > 0.002) || (uDreamLensD.x > 0.002) || (uPorcelainGloss.x > 0.002) || (uSilkNet.x > 0.002) || (uHologram.x > 0.002) || (uDreamcoreOptics.x > 0.002) || (uDreamcoreOptics.z > 0.002) || (uStarDiffraction.x > 0.002) || (uAuraHalo.x > 0.002) || (uEditorialFringe.x > 0.002) || (uEditorialFringe.w > 0.002) || (uBatch11Optics.y > 0.002) || (uCrtMonitor.x > 0.002) || (uBleachBypass > 0.002) || (uAutochromeStarch > 0.002) || (uCollodionPlate > 0.002) || (uDyeTransfer > 0.002) || (abs(uClarity) > 0.005) || (uSpotlightIntensity > 0.005) || needOpticalChemTex || (uDiagnosticMode == 2);
-            vec3 halationGlow = needHalTex ? texture(uHalationTexture, clampedUv).rgb : vec3(0.0);
+            vec4 scatter = needHalTex ? texture(uHalationTexture, clampedUv) : vec4(0.0);
+            vec3 halationGlow = scatter.rgb;
+            if (needHalTex && uLinearScatter) {
+                vec3 light = max(scatter.rgb / max(scatter.a, 1e-6), vec3(0.0));
+                halationGlow = scatter.a * mix(light * 12.92, 1.055 * pow(light, vec3(1.0 / 2.4)) - .055,
+                                             step(vec3(.0031308), light));
+            }
             vec3 bloomNear = needBloomTex ? texture(uBloomHalfTexture, clampedUv).rgb : vec3(0.0);
             vec3 bloomMid  = needBloomTex ? texture(uBloomQuarterTexture, clampedUv).rgb : vec3(0.0);
             vec3 bloomFar  = needBloomTex ? texture(uBloomEighthTexture, clampedUv).rgb : vec3(0.0);
