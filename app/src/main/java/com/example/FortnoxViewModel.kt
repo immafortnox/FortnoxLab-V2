@@ -2212,6 +2212,13 @@ class FortnoxViewModel : ViewModel() {
     val presets: List<FilmPreset> = FortnoxPresetCatalog.presets
 
     private val catalogById = presets.associateBy { it.id }
+    // Built-in recipes are immutable. Never reuse a projection for an edited user recipe.
+    private val catalogColors = HashMap<String, FortnoxParams>()
+
+    private fun colorParams(preset: FilmPreset): FortnoxParams {
+        if (catalogById[preset.id] !== preset) return Lut3dEngine.stripSpatialParamsForLutBake(preset.params)
+        return catalogColors.getOrPut(preset.id) { Lut3dEngine.stripSpatialParamsForLutBake(preset.params) }
+    }
 
     private fun findLook(id: String, state: FortnoxUiState): FilmPreset? =
         catalogById[id] ?: state.userRecipes.firstOrNull { it.id == id } ?: DraftLooks.resolve(id)
@@ -4362,7 +4369,7 @@ class FortnoxViewModel : ViewModel() {
         recordUndoSnapshot()
         _uiState.update { state ->
             val cur = state.params
-            val p = if (color) Lut3dEngine.stripSpatialParamsForLutBake(preset.params) else preset.params
+            val p = if (color) colorParams(preset) else preset.params
             val nextIntensity = when {
                 preset.id == "bypass_raw" -> 1.0f
                 preserveManualOverrides -> cur.filterIntensity.coerceIn(0f, 1.25f)

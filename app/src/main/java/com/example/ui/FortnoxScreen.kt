@@ -1427,6 +1427,12 @@ private fun OpenGlViewportCanvas(
             )
         }
 
+        val previewLut = uiState.customLut
+        val updatePreview: (FortnoxGlTextureView) -> Unit = remember(
+            plate, plate?.generationId, renderingParams, previewLut
+        ) {
+            { view -> view.syncRenderState(plate, renderingParams, previewLut) }
+        }
         AndroidView(
             factory = { ctx ->
                 FortnoxGlTextureView(
@@ -1445,11 +1451,7 @@ private fun OpenGlViewportCanvas(
                     glViewRef[0] = this
                 }
             },
-            update = { view ->
-                glViewRef[0] = view
-                // Dirty-checked GPU sync: skips redundant OpenGL renders on UI-only recompositions
-                view.syncRenderState(uiState.bitmap, renderingParams, uiState.customLut)
-            },
+            update = updatePreview,
             onRelease = { view ->
                 if (glViewRef[0] === view) glViewRef[0] = null
                 view.shutdown()

@@ -15,9 +15,15 @@ import android.view.TextureView
 import com.example.FortnoxParams
 import kotlin.math.max
 
-// null means superseded. Publication and the final check share the submission lock.
-internal inline fun presentIfCurrent(lock: Any, current: () -> Boolean, swap: () -> Boolean): Boolean? =
-    synchronized(lock) { if (current()) swap() else null }
+// Reserve only the latest revision. The single GL consumer owns the surface
+// until it processes the retirement queue, including during a slow swap.
+internal inline fun presentIfCurrent(lock: Any, current: () -> Boolean, reserve: () -> Boolean): Boolean? =
+    synchronized(lock) { if (current()) reserve() else null }
+
+internal inline fun swapCurrent(lock: Any, current: () -> Boolean, drawn: Boolean, swap: () -> Boolean): Boolean? {
+    val ready = presentIfCurrent(lock, current) { drawn } ?: return null
+    return ready && swap()
+}
 
 // Access under the view lock. A failed swap is not a displayed preview.
 // Retry a transient failure once per request, including failures during EGL setup.
@@ -73,6 +79,9 @@ class FortnoxGlTextureView(
     private var paused: Boolean = false
     private val delivery = PreviewDelivery()
     private var renderRequested: Boolean = false
+    // Keep only one buffer ahead of HWUI. An occluded TextureView can miss
+    // its callback, so the GL consumer always has a bounded fallback.
+    private var latchDeadline = 0L
     private var revision = 0L
     private var isShutDown: Boolean = false
 
@@ -86,6 +95,7 @@ class FortnoxGlTextureView(
     // Update the delivered state only on the UI thread. A newer selection or
     // window can invalidate a queued success just as easily as a queued error.
     private fun reportHealth(ok: Boolean, surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long) {
+        if (lastReportedGlHealthy == ok) return
         mainHandler.post {
             synchronized(lock) {
                 if (request != revision || isShutDown || paused || pendingSurfaceTexture !== surface ||
@@ -174,6 +184,7 @@ class FortnoxGlTextureView(
         synchronized(lock) {
             if (isShutDown) return
             pendingSurfaceTexture = surface
+            latchDeadline = 0L
             surfaceWidth = max(1, width)
             surfaceHeight = max(1, height)
             surfaceAvailable = true
@@ -206,7 +217,12 @@ class FortnoxGlTextureView(
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-        // Rendered frame committed to HWUI layer
+        synchronized(lock) {
+            if (pendingSurfaceTexture === surface) {
+                latchDeadline = 0L
+                lock.notifyAll()
+            }
+        }
     }
 
     private inner class RenderThread : Thread("FortnoxGlThread") {
@@ -240,6 +256,15 @@ class FortnoxGlTextureView(
                             if (surfaceAvailable && !paused && pendingSurfaceTexture != null &&
                                 renderRequested
                             ) {
+                                val remaining = latchDeadline - android.os.SystemClock.uptimeMillis()
+                                if (remaining > 0) {
+                                    try {
+                                        lock.wait(remaining)
+                                    } catch (_: InterruptedException) {
+                                        return
+                                    }
+                                    continue
+                                }
                                 currentSt = pendingSurfaceTexture
                                 w = surfaceWidth
                                 h = surfaceHeight
@@ -280,11 +305,13 @@ class FortnoxGlTextureView(
                             val begin = System.nanoTime()
                             val drawn = renderer.drawPreview(frame)
                             timing?.invoke("draw", frame.params.filterIntensity, System.nanoTime() - begin)
-                            // Rendering and shader compilation stay outside the commit lock.
-                            // A superseded draw isn't an EGL failure and must never reach swap.
-                            presentIfCurrent(lock, { canPresentLocked(surfaceTex, frame, request) }) {
+                            swapCurrent(lock, {
+                                val valid = canPresentLocked(surfaceTex, frame, request)
+                                if (valid && drawn) latchDeadline = android.os.SystemClock.uptimeMillis() + 34L
+                                valid
+                            }, drawn) {
                                 val start = System.nanoTime()
-                                (drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)).also {
+                                EGL14.eglSwapBuffers(eglDisplay, eglSurface).also {
                                     if (it) timing?.invoke("swap", frame.params.filterIntensity, System.nanoTime() - start)
                                 }
                             } ?: continue
@@ -311,6 +338,9 @@ class FortnoxGlTextureView(
                                 reportHealth(false, surfaceTex, frame, request)
                             }
                         }
+                    }
+                    if (success && frame.bitmap != null && canPresent(surfaceTex, frame, request)) {
+                        renderer.warmPreview(frame)
                     }
                 }
             } finally {

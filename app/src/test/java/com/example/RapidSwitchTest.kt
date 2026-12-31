@@ -15,6 +15,35 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w412dp-h880dp-port-mdpi")
 class RapidSwitchTest {
+    @Test fun producerCanSubmitWhileDriverIsBlockedAndObsoleteRequestNeverSwaps() {
+        val lock = Any()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val seconds = java.util.concurrent.TimeUnit.SECONDS
+        var revision = 1
+        try {
+            val driver = pool.submit<Boolean?> {
+                com.example.gl.swapCurrent(lock, { revision == 1 }, true) {
+                    started.countDown()
+                    release.await(10, seconds)
+                }
+            }
+            check(started.await(3, seconds))
+            pool.submit { synchronized(lock) { repeat(100) { revision++ } } }.get(2, seconds)
+            release.countDown()
+            assertEquals(true, driver.get(3, seconds))
+            val delivered = mutableListOf<Int>()
+            for (id in 2..101) {
+                com.example.gl.swapCurrent(lock, { revision == id }, true) { delivered.add(id) }
+            }
+            assertEquals(listOf(101), delivered)
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
     @Test fun rapidLookChangesPreserveFinalStrength() {
         val vm = FortnoxViewModel()
         vm.selectPresetCategory(PresetCategory.ALL)

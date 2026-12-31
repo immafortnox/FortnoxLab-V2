@@ -1197,7 +1197,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 previewRequest = frame,
                 clearOutput = false
             )
-            if (drawnOk && paramsSnapshot.frameColorMode.hasGateOverlay) {
+            if (drawnOk && isCurrent(frame) && paramsSnapshot.frameColorMode.hasGateOverlay) {
                 drawGalleryFrameOverlay(
                     outputFboId = 0,
                     outputWidth = viewportWidth,
@@ -1302,6 +1302,27 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         GLES30.glBindVertexArray(0)
+    }
+
+    private var warmedGeneration = -1
+
+    // Called on the GL thread after the first successful swap for a plate.
+    // Never allocate speculative optical buffers on a small heap.
+    internal fun warmPreview(frame: PreviewFrame) {
+        if (warmedGeneration == sourceTextureGeneration || !isCurrent(frame)) return
+        warmedGeneration = sourceTextureGeneration
+        try {
+            if (standardProgram == null && legacyProgram == null) ensureCompositeProgram()
+            if (!isCurrent(frame) || Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024) return
+            ensureOpticalPrograms(halation = true, bloom = true, stars = false)
+            if (isCurrent(frame)) ensureBloomFbo(imageWidth, imageHeight)
+            if (isCurrent(frame)) ensureHalationFbo(imageWidth, imageHeight)
+        } catch (failure: OutOfMemoryError) {
+            Log.w(TAG, "Preview preallocation failed", failure)
+        } finally {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            drainGlErrors()
+        }
     }
 
     private fun ensureCompositeProgram(legacy: Boolean = false) {
@@ -2036,6 +2057,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         } else {
             null
         }
+        if (superseded()) return false
         if (checkGlErrors && params.hasFisheyeActive && fisheyeResult == null) return false
         val effectiveSourceTexId = fisheyeResult?.first ?: sourceTextureId
         val effectiveSourceGen = fisheyeResult?.second ?: sourceTextureGeneration
@@ -2595,7 +2617,10 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
 
         // Dirty-check all ~125 static grading/FX uniforms: during zoom, pan, crop drag, or
         // hold-to-compare wipe, OpenGL retains program uniform values across draws -> 0 wasted JNI calls.
-        val gradingUniformKey = params.copy(
+        val gradingUniformKey = if (!params.hasCropAdjustments && !params.isGeometryEditActive &&
+            !params.isSplitEnabled && params.splitPosition == .5f &&
+            params.zoom == 1f && params.panX == 0f && params.panY == 0f
+        ) params else params.copy(
             zoom = 1.0f,
             panX = 0.0f,
             panY = 0.0f,
@@ -3090,6 +3115,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 lastCompositeUniformKey = null
             }
         }
+        if (superseded()) return false
         GLES30.glUniform2f(compU.uTileOrigin, tileX, tileY)
         GLES30.glUniform2f(compU.uResolution, imageWidth.toFloat(), imageHeight.toFloat())
         val swappedAxes = ((params.quarterTurns % 2) + 2) % 2 != 0
@@ -3123,6 +3149,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
     }
 
     fun releaseGlResources() {
+        warmedGeneration = -1
         lastFisheyeKey = null
         lastHalationKey = null
         lastBloomKey = null

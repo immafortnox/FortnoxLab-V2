@@ -407,6 +407,7 @@ internal fun PresetList(
     onClearSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val selection = androidx.compose.runtime.rememberUpdatedState(activeId)
     LazyColumn(
         state = listState,
         modifier = modifier.testTag("presets_vertical_list"),
@@ -439,7 +440,9 @@ internal fun PresetList(
         items(visiblePresets, key = { it.id }, contentType = { "preset" }) { preset ->
             PresetListRow(
                 preset = preset,
-                isSelected = activeId == preset.id,
+                isSelected = remember(preset.id) {
+                    androidx.compose.runtime.derivedStateOf { selection.value == preset.id }
+                }.value,
                 isFavorite = preset.id in favorites,
                 hostView = hostView,
                 onSelectItem = onSelectPreset,
