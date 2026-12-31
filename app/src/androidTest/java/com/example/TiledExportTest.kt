@@ -54,7 +54,26 @@ class TiledExportTest {
         }
         assertTrue(jpegError.toDouble() / (3 * decoded.size) < 1.2)
         jpeg.recycle()
-        input.recycle()
+
+        // The band uploader must sample the original at full coordinates even
+        // when the in-memory UI preview has a different resolution.
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = java.io.File.createTempFile("bands", ".png", app.cacheDir)
+        val preview = Bitmap.createScaledBitmap(input, 40, 30, true)
+        try {
+            file.outputStream().use { check(input.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val streamed = java.io.ByteArrayOutputStream()
+            val source = com.example.io.SourceRegions.open(app, android.net.Uri.fromFile(file), input.width, input.height)
+            requireNotNull(source).use {
+                val writer = com.example.io.ScanlineJpeg(streamed, input.width, input.height)
+                FortnoxGlRenderer.streamExport(preview, it, params, null, writer, { false }, 127)
+            }
+            assertArrayEquals(bytes.toByteArray(), streamed.toByteArray())
+        } finally {
+            file.delete()
+            preview.recycle()
+            input.recycle()
+        }
     }
 
     private fun Bitmap.pixels() = IntArray(width * height).also {

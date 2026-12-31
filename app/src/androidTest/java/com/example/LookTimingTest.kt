@@ -79,14 +79,24 @@ class LookTimingTest {
         try {
             await(request(0))
             Log.i("LookTiming", "firstMs=" + samples.last().second / 1e6)
-            samples.clear()
+            starts.clear()
             // Subscribe after the cold GL draw and receive callbacks off the busy UI thread.
             compose.runOnUiThread {
                 window.addOnFrameMetricsAvailableListener(listener, Handler(metrics.looper))
                 attached = true
-                window.decorView.invalidate()
             }
-            compose.waitUntil(10000) { frames.isNotEmpty() }
+            // Invalidating a clean decor can be elided by HWUI. Submit real
+            // TextureView content until the asynchronous listener is live.
+            var nextDraw = 0L
+            compose.waitUntil(10000) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (frames.isEmpty() && now >= nextDraw) {
+                    nextDraw = now + 100
+                    view.retryPreview()
+                }
+                frames.isNotEmpty()
+            }
+            samples.clear()
             frames.clear()
             for (mode in FilterApplyMode.entries) {
                 compose.runOnUiThread { vm.setFilterApplyMode(mode) }

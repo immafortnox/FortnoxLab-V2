@@ -13,7 +13,7 @@ class ScanlineJpegTest {
         val height = 303
         val output = ByteArrayOutputStream()
         val writer = ScanlineJpeg(output, width, height)
-        val pixels = java.util.Random(77).ints(width * height).toArray()
+        val pixels = java.util.Random(77).ints(width.toLong() * height).toArray()
         for (y in 0 until height step 128) {
             val rows = minOf(height - y, 128)
             writer.writeRows(pixels.copyOfRange(y * width, (y + rows) * width), rows)

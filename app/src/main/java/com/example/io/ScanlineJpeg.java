@@ -19,6 +19,9 @@ public final class ScanlineJpeg {
     }
     private final OutputStream out;
     private final int width, height;
+    // Avoid a synchronized OutputStream call for every entropy-coded byte.
+    private final byte[] entropy = new byte[32768];
+    private int pending;
     private int rows, bitCount, buffer;
     private final int[] previous = new int[3], codes = new int[256], lengths = new int[256];
     private final float[] channels = new float[192], temp = new float[64], dct = new float[64];
@@ -72,8 +75,12 @@ public final class ScanlineJpeg {
         while (bitCount>=8) {
             bitCount-=8;
             int b=(buffer>>>bitCount)&255;
-            out.write(b);
-            if (b==255) out.write(0);
+            entropy[pending++] = (byte)b;
+            if (b==255) entropy[pending++] = 0;
+            if (pending >= entropy.length - 1) {
+                out.write(entropy, 0, pending);
+                pending = 0;
+            }
         }
     }
 
@@ -138,6 +145,8 @@ public final class ScanlineJpeg {
     public void finish() throws IOException {
         if(rows!=height) throw new IOException("Incomplete JPEG");
         if(bitCount>0) bits(255,8-bitCount);
+        out.write(entropy, 0, pending);
+        pending = 0;
         word(0xffd9);
     }
 }
