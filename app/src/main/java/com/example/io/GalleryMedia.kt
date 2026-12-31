@@ -48,15 +48,19 @@ internal data class GalleryIndex(
     val photos: List<GalleryPhoto> = emptyList(),
     val albums: Map<String, List<GalleryPhoto>> = emptyMap(),
     val titles: Map<String, String> = emptyMap(),
+    val ids: LongArray = LongArray(0),
     val loading: Boolean = true, val failed: Boolean = false
 )
 
 // Stream the first screen before finishing the metadata scan. No paths or pixels in the index.
 internal fun galleryIndex(app: Context) = flow {
-    val columns = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.BUCKET_ID, MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
-        MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_MODIFIED)
+    val columns = arrayOf(
+        MediaStore.Images.Media._ID, MediaStore.Images.Media.BUCKET_ID,
+        MediaStore.Images.Media.BUCKET_DISPLAY_NAME, MediaStore.Images.Media.DISPLAY_NAME,
+        MediaStore.Images.Media.DATE_MODIFIED
+    )
     val photos = ArrayList<GalleryPhoto>()
-    val names = mutableMapOf<String, String>()
+    val keys = mutableMapOf<String, String>()
     val titles = mutableMapOf<String, String>()
     val albums = linkedMapOf<String, MutableList<GalleryPhoto>>()
     val where = if (Build.VERSION.SDK_INT >= 29) "is_pending=0" else null
@@ -65,23 +69,25 @@ internal fun galleryIndex(app: Context) = flow {
         while (cursor.moveToNext()) {
             currentCoroutineContext().ensureActive()
             val bucket = cursor.getString(1).orEmpty()
-            val key = names.getOrPut(bucket) {
+            val key = keys.getOrPut(bucket) {
                 titles[bucket] = cursor.getString(2) ?: "Без названия"
                 bucket
             }
             val item = GalleryPhoto(cursor.getLong(0), key, cursor.getString(3) ?: "Фото", cursor.getLong(4))
             photos.add(item)
             albums.getOrPut(key) { ArrayList() }.add(item)
-            if (photos.size == 72) emit(GalleryIndex(photos.toList()))
+            if (photos.size == 72) emit(GalleryIndex(photos.toList(),
+                albums.mapValues { it.value.toList() }, titles.toMap()))
         }
     }
-    emit(GalleryIndex(photos, albums, titles, loading = false))
+    val ids = LongArray(photos.size) { photos[it].id }.apply { sort() }
+    emit(GalleryIndex(photos, albums, titles, ids, loading = false))
 }.flowOn(Dispatchers.IO)
 
 internal class GalleryThumbs {
     private val slots = Semaphore(2)
     private val cache = object : LruCache<String, Bitmap>(
-        (Runtime.getRuntime().maxMemory() / 16).coerceIn(4L shl 20, 20L shl 20).toInt()
+        (Runtime.getRuntime().maxMemory() / 16).coerceIn(4L shl 20, 12L shl 20).toInt()
     ) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }

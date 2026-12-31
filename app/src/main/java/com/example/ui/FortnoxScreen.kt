@@ -913,7 +913,7 @@ fun FortnoxScreen(
         }
     }
     GalleryLayer(
-        open = galleryOpen, anchor = previewAnchor, projects = uiState.recentPlates,
+        open = galleryOpen, anchor = previewAnchor, source = uiState.sourceUri, projects = uiState.recentPlates,
         dismiss = { galleryOpen = false }, manage = { showGalleryDialog = true },
         onImport = { viewModel.importPhotos(context, it) },
         restore = { viewModel.openRecentPlate(context, it) }

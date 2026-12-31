@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -36,7 +35,7 @@ data class RecentPlateItem(
 )
 
 /**
- * Manages the app-private Recent Frames strip and native visual Gallery intent helpers.
+ * Manages the app-private recent photographs and series.
  */
 object RecentPlatesStore {
 
@@ -278,17 +277,6 @@ object RecentPlatesStore {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cached)
         } catch (_: Throwable) {
             Uri.fromFile(cached)
-        }
-    }
-
-    /**
-     * Builds an Intent that opens the native visual Gallery / Photos app (albums + photo grid)
-     * rather than the generic DocumentsUI file explorer.
-     */
-    fun createVisualGalleryIntent(): Intent {
-        return Intent(Intent.ACTION_PICK).apply {
-            setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
-            putExtra(Intent.EXTRA_LOCAL_ONLY, false)
         }
     }
 

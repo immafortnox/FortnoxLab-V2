@@ -42,30 +42,40 @@ import kotlinx.coroutines.flow.catch
 import kotlin.math.roundToInt
 
 internal class PreviewAnchor { var bounds by mutableStateOf(Rect.Zero) }
-private data class Flight(val bitmap: Bitmap, val start: Rect)
+private data class Flight(val bitmap: Bitmap, val start: Rect, val uri: Uri?)
 private enum class Shelf(val label: String) {
     RECENT("Недавние"), ALBUMS("Альбомы"), SERIES("Серии")
 }
 
 @Composable
 internal fun GalleryLayer(
-    open: Boolean, anchor: PreviewAnchor, projects: List<RecentPlateItem>,
+    open: Boolean, anchor: PreviewAnchor, source: Uri?, projects: List<RecentPlateItem>,
     dismiss: () -> Unit, manage: () -> Unit,
     onImport: (List<Uri>) -> Unit, restore: (RecentPlateItem) -> Unit
 ) {
     val progress = remember { Animatable(0f) }
     var flight by remember { mutableStateOf<Flight?>(null) }
+    var mounted by remember { mutableStateOf(false) }
+    val app = LocalContext.current.applicationContext
+    val thumbs = remember { GalleryThumbs() }
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(open) {
-        if (open) flight = null
+        if (open) {
+            mounted = true
+            if (app.galleryAccess() != GalleryAccess.FULL) {
+                thumbs.clear()
+                flight = null
+            }
+            if (source == null || source != flight?.uri) flight = null
+        }
         progress.animateTo(if (open) 1f else 0f, FortnoxMotion.photoSpring())
-        if (!open) flight = null
+        if (open) flight = null else mounted = false
     }
-    if (!open && progress.value == 0f) return
+    if (!open && !mounted) return
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         holder.SaveableStateProvider("gallery") {
-            GalleryBrowser(open, projects, dismiss, manage, { shot, uris, project ->
+            GalleryBrowser(open, projects, thumbs, dismiss, manage, { shot, uris, project ->
                 if (open) {
                     flight = shot
                     dismiss()
@@ -78,14 +88,17 @@ internal fun GalleryLayer(
             })
         }
         // Only a cached thumbnail is drawn here. Import and GL start on the same tap.
-        flight?.let { shot ->
+        flight?.takeIf { !open || it.uri == source }?.let { shot ->
             val image = remember(shot) { shot.bitmap.asImageBitmap() }
             Canvas(Modifier.fillMaxSize()) {
                 val viewport = anchor.bounds
                 if (viewport.isEmpty) return@Canvas
                 val t = 1f - progress.value.coerceIn(0f, 1f)
                 val fit = minOf(viewport.width / image.width, viewport.height / image.height)
-                val end = Rect(viewport.center - Offset(image.width * fit / 2, image.height * fit / 2), Size(image.width * fit, image.height * fit))
+                val end = Rect(
+                    viewport.center - Offset(image.width * fit / 2, image.height * fit / 2),
+                    Size(image.width * fit, image.height * fit)
+                )
                 val rect = androidx.compose.ui.geometry.lerp(shot.start, end, t).translate(-origin)
                 val scale = maxOf(rect.width / image.width, rect.height / image.height)
                 val w = (image.width * scale).roundToInt()
@@ -102,7 +115,7 @@ internal fun GalleryLayer(
 
 @Composable
 private fun GalleryBrowser(
-    open: Boolean, projects: List<RecentPlateItem>, dismiss: () -> Unit, manage: () -> Unit,
+    open: Boolean, projects: List<RecentPlateItem>, thumbs: GalleryThumbs, dismiss: () -> Unit, manage: () -> Unit,
     choose: (Flight?, List<Uri>, RecentPlateItem?) -> Unit, modifier: Modifier
 ) {
     val app = LocalContext.current.applicationContext
@@ -115,10 +128,14 @@ private fun GalleryBrowser(
     var selected by rememberSaveable { mutableStateOf(arrayListOf<Long>()) }
     var multi by rememberSaveable { mutableStateOf(false) }
     var index by remember { mutableStateOf(GalleryIndex()) }
-    val thumbs = remember { GalleryThumbs() }
     fun refresh() {
         val next = app.galleryAccess()
         if (access != next || next == GalleryAccess.LIMITED) {
+            if (next == GalleryAccess.NONE) {
+                selected = arrayListOf()
+                multi = false
+                album = null
+            }
             index = GalleryIndex()
             thumbs.clear()
         }
@@ -129,7 +146,7 @@ private fun GalleryBrowser(
         attempted = true
         refresh()
     }
-    DisposableEffect(owner, open) {
+    DisposableEffect(owner, open, access) {
         val lifecycle = LifecycleEventObserver { _, event ->
             if (open && event == Lifecycle.Event.ON_RESUME) refresh()
         }
@@ -137,10 +154,11 @@ private fun GalleryBrowser(
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) { epoch++ }
         }
-        if (open) app.contentResolver.registerContentObserver(mediaCollection, true, observer)
+        val observe = open && access != GalleryAccess.NONE
+        if (observe) app.contentResolver.registerContentObserver(mediaCollection, true, observer)
         onDispose {
             owner.lifecycle.removeObserver(lifecycle)
-            if (open) app.contentResolver.unregisterContentObserver(observer)
+            if (observe) app.contentResolver.unregisterContentObserver(observer)
         }
     }
     LaunchedEffect(open, epoch, access) {
@@ -149,9 +167,9 @@ private fun GalleryBrowser(
         galleryIndex(app).catch { emit(GalleryIndex(loading = false, failed = true)) }.collect { result ->
             if (!result.loading || index.photos.isEmpty()) index = result
             if (!result.loading && !result.failed) {
-                val ids = selected.toSet()
-                val remaining = result.photos.asSequence().map { it.id }.filter { it in ids }.toSet()
-                selected = ArrayList(selected.filter { it in remaining })
+                if (selected.isNotEmpty()) {
+                    selected = ArrayList(selected.filter { result.ids.binarySearch(it) >= 0 })
+                }
                 if (album !in result.albums) album = null
             }
         }
@@ -169,7 +187,8 @@ private fun GalleryBrowser(
     val threshold = with(density) { 96.dp.toPx() }
     var drag by remember { mutableFloatStateOf(0f) }
     var tracking by remember { mutableStateOf(false) }
-    val displacement = animateFloatAsState(drag, if (tracking) snap() else FortnoxMotion.panelSpring(), label = "gallery_drag")
+    val displacement = animateFloatAsState(drag, if (tracking) snap() else FortnoxMotion.panelSpring(),
+        label = "gallery_drag")
     val series = remember(projects) { projects.filter { it.seriesId != null }.groupBy { it.seriesId } }
     val recents = rememberLazyGridState()
     val albums = rememberLazyGridState()
@@ -194,7 +213,9 @@ private fun GalleryBrowser(
         selected = ArrayList(if (id in positions) selected - id else selected + id)
     }
     Column(modifier.fillMaxSize().graphicsLayer { translationY = displacement.value }
-        .background(EditorField).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+        .background(EditorField)
+        // Keep empty space from forwarding touches to the canvas below the gallery.
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
         .windowInsetsPadding(WindowInsets.safeDrawing).semantics { paneTitle = "Галерея" }
         .testTag("studio_gallery")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp)
@@ -310,6 +331,8 @@ private fun GalleryTile(
     val app = LocalContext.current.applicationContext
     val key = if (photo != null) "media:${photo.id}:${photo.modified}" else "project:${project?.id}:${project?.timestampMs}"
     var bitmap by remember(key) { mutableStateOf(cache.peek(key)) }
+    val opacity = animateFloatAsState(if (bitmap == null) 0f else 1f,
+        FortnoxMotion.thumbnailSpring(), label = "thumbnail")
     LaunchedEffect(key) { if (bitmap == null) bitmap = cache.load(app, key, photo, project) }
     val bounds = remember { PreviewAnchor() }
     val scale = animateFloatAsState(if (number != null) .92f else 1f, FortnoxMotion.pressSpring(), label = "selection")
@@ -320,12 +343,12 @@ private fun GalleryTile(
             selected = number != null
             number?.let { stateDescription = "Выбрано · $it" }
         }.combinedClickable(role = Role.Button, onLongClick = hold, onLongClickLabel = "Выбрать несколько",
-            onClick = { onTap(bitmap?.let { Flight(it, bounds.bounds) }) })) {
+            onClick = { onTap(bitmap?.let { Flight(it, bounds.bounds, photo?.uri) }) })) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(ControlSubtle)
             .onGloballyPositioned { bounds.bounds = it.boundsInRoot() }) {
             bitmap?.let {
                 Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = scale.value; scaleY = scale.value })
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value; scaleX = scale.value; scaleY = scale.value })
             }
             if (number != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)
                 .size(26.dp).background(StudioAccent, CircleShape), contentAlignment = Alignment.Center) {
