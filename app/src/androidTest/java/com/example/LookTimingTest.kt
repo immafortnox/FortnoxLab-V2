@@ -85,17 +85,22 @@ class LookTimingTest {
                 window.addOnFrameMetricsAvailableListener(listener, Handler(metrics.looper))
                 attached = true
             }
-            // Invalidating a clean decor can be elided by HWUI. Submit real
-            // TextureView content until the asynchronous listener is live.
+            // Swapping an unchanged texture does not guarantee a new HWUI
+            // window frame. Exercise both the Compose slider and the preview
+            // before collecting the timed requests. Keep warm-up values distinct.
             var nextDraw = 0L
+            var warmStrength = .245f
             compose.waitUntil(10000) {
                 val now = android.os.SystemClock.uptimeMillis()
                 if (frames.isEmpty() && now >= nextDraw) {
                     nextDraw = now + 100
-                    view.retryPreview()
+                    compose.runOnUiThread { vm.updateFilterIntensity(warmStrength) }
+                    warmStrength = if (warmStrength == .245f) .255f else .245f
                 }
                 frames.isNotEmpty()
             }
+            compose.runOnUiThread { vm.updateFilterIntensity(.25f) }
+            compose.waitForIdle()
             samples.clear()
             frames.clear()
             for (mode in FilterApplyMode.entries) {
