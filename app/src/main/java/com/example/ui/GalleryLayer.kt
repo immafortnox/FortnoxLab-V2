@@ -36,6 +36,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.io.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlin.math.roundToInt
@@ -171,13 +173,17 @@ private fun GalleryBrowser(
     LaunchedEffect(open, epoch, access) {
         if (!open || access == GalleryAccess.NONE) return@LaunchedEffect
         if (index.photos.isNotEmpty()) delay(160)
-        galleryIndex(app).catch { emit(GalleryIndex(loading = false, failed = true)) }.collect { result ->
-            if (!result.loading || index.photos.isEmpty()) index = result
-            if (!result.loading && !result.failed) {
-                if (selected.isNotEmpty()) {
-                    selected = ArrayList(selected.filter { result.ids.binarySearch(it) >= 0 })
+        // Lazy grid prefetch uses the main Looper. Keep the collector on Main
+        // even when hosted by an unconfined frame clock. The producer uses IO.
+        withContext(Dispatchers.Main.immediate) {
+            galleryIndex(app).catch { emit(GalleryIndex(loading = false, failed = true)) }.collect { result ->
+                if (!result.loading || index.photos.isEmpty()) index = result
+                if (!result.loading && !result.failed) {
+                    if (selected.isNotEmpty()) {
+                        selected = ArrayList(selected.filter { result.ids.binarySearch(it) >= 0 })
+                    }
+                    if (album !in result.albums) album = null
                 }
-                if (album !in result.albums) album = null
             }
         }
     }
@@ -344,8 +350,11 @@ private fun GalleryTile(
         if (bitmap == null) {
             // During a fling, let short-lived cells leave before scheduling provider work.
             if (grid.isScrollInProgress) delay(75)
-            val image = cache.load(app, key, photo, project) ?: return@LaunchedEffect
-            bitmap = image.asImageBitmap()
+            withContext(Dispatchers.Main.immediate) {
+                val image = cache.load(app, key, photo, project) ?: return@withContext
+                bitmap = image.asImageBitmap()
+            }
+            if (bitmap == null) return@LaunchedEffect
             if (grid.isScrollInProgress) opacity.snapTo(1f)
             else opacity.animateTo(1f, FortnoxMotion.thumbnailSpring())
         }
