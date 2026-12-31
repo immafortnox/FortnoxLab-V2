@@ -102,11 +102,21 @@ jobs:
           asset=app/src/androidTest/assets/control-collage.jpg
           curl --proto '=https' --fail --silent --show-error "${CONTROL_URL:?}" -o "$asset"
           printf '%s  %s\n' "${CONTROL_SHA:?}" "$asset" | sha256sum -c -
+      - name: Prepare Mesa software GPU for the headless emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb mesa-utils libgl1-mesa-dri libegl1
+          Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          echo "DISPLAY=$DISPLAY" >> "$GITHUB_ENV"
+          echo "LIBGL_ALWAYS_SOFTWARE=$LIBGL_ALWAYS_SOFTWARE" >> "$GITHUB_ENV"
+          glxinfo -B
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           ram-size: ${{ matrix.ram }}
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash .github/device-ci.sh
       - name: Require device evidence before signing
