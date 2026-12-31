@@ -355,7 +355,7 @@ object ImageIoManager {
         return max(1, inSampleSize)
     }
 
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    internal fun applyExifOrientation(bitmap: Bitmap, orientation: Int, strict: Boolean = false): Bitmap {
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
@@ -380,6 +380,7 @@ object ImageIoManager {
             }
             rotated
         } catch (e: OutOfMemoryError) {
+            if (strict) throw e
             bitmap
         }
     }

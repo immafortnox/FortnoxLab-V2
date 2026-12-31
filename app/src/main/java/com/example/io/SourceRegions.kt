@@ -11,9 +11,9 @@ import android.os.Build
 import androidx.exifinterface.media.ExifInterface
 import java.io.Closeable
 
-/** Only orientation-normal sources can be streamed in encoded row order. */
+/** Read horizontal output strips in display order, including rotated portraits. */
 internal class SourceRegions private constructor(
-    private val decoder: BitmapRegionDecoder, val width: Int, val height: Int
+    private val decoder: BitmapRegionDecoder, private val orientation: Int, val width: Int, val height: Int
 ) : Closeable {
     companion object {
         fun open(context: Context, uri: Uri, w: Int, h: Int): SourceRegions? {
@@ -23,12 +23,14 @@ internal class SourceRegions private constructor(
                 val orientation = resolver.openInputStream(uri)?.use {
                     ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
                 }
-                if (orientation != 1) return null
+                if (orientation == null || orientation !in 1..8) return null
                 val decoder = resolver.openInputStream(uri)?.use {
                     if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(it)
                     else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
                 } ?: return null
-                if (decoder.width == w && decoder.height == h) SourceRegions(decoder, w, h)
+                val swapped = orientation >= 5
+                if (decoder.width == (if (swapped) h else w) && decoder.height == (if (swapped) w else h))
+                    SourceRegions(decoder, orientation, w, h)
                 else { decoder.recycle(); null }
             } catch (_: Exception) {
                 null
@@ -43,14 +45,24 @@ internal class SourceRegions private constructor(
         }
         for (y in 0 until height step 128) {
             check(!cancelled())
-            val bounds = Rect(0, y, width, minOf(height, y + 128))
-            val band = checkNotNull(decoder.decodeRegion(bounds, options))
+            val end = minOf(height, y + 128)
+            val reversed = orientation == 3 || orientation == 4 || orientation == 7 || orientation == 8
+            val startRow = if (reversed) height - end else y
+            val endRow = if (reversed) height - y else end
+            // Decode extra MCU rows to keep chroma upsampling continuous across region edges.
+            val lo = maxOf(0, startRow - 16) / 16 * 16
+            val hi = minOf(height, (endRow + 31) / 16 * 16)
+            val bounds = if (orientation >= 5) Rect(lo, 0, hi, width) else Rect(0, lo, width, hi)
+            val raw = checkNotNull(decoder.decodeRegion(bounds, options))
             try {
-                check(band.width == width && band.height == bounds.height())
-                consume(y, band)
-            } finally {
-                band.recycle()
-            }
+                val oriented = ImageIoManager.applyExifOrientation(raw, orientation, strict = true)
+                try {
+                    check(oriented.width == width && oriented.height == hi - lo)
+                    val top = if (reversed) hi - endRow else startRow - lo
+                    val band = Bitmap.createBitmap(oriented, 0, top, width, end - y)
+                    try { consume(y, band) } finally { if (band !== oriented) band.recycle() }
+                } finally { if (oriented !== raw) oriented.recycle() }
+            } finally { if (!raw.isRecycled) raw.recycle() }
         }
     }
 
