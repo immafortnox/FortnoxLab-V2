@@ -56,6 +56,9 @@ class FortnoxGlTextureView(
         private const val EGL_OPENGL_ES3_BIT_KHR = 0x0040
     }
 
+    // Optional on-device timing probe. No frame references are retained by the view.
+    @Volatile internal var timing: ((String, Float, Long) -> Unit)? = null
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val lock = Object()
     private val retiredSurfaces = ArrayDeque<SurfaceTexture>()
@@ -107,11 +110,13 @@ class FortnoxGlTextureView(
      * Prevents Compose UI-only recompositions (tab switches, animations, dialogs) from stalling the GPU.
      */
     fun syncRenderState(bitmap: Bitmap?, params: FortnoxParams, customLut: Lut3dData? = null): Boolean {
+        val begin = System.nanoTime()
         synchronized(lock) {
             if (isShutDown || bitmap?.isRecycled == true) return false
             if (!renderer.submitPreview(bitmap, params, customLut)) return false
             delivery.reset()
             scheduleLocked()
+            timing?.invoke("sync", params.filterIntensity, System.nanoTime() - begin)
             return true
         }
     }
@@ -272,11 +277,16 @@ class FortnoxGlTextureView(
                                 visibleWidth, visibleHeight,
                                 (w - visibleWidth) / 2, (h - visibleHeight + 1) / 2
                             )
+                            val begin = System.nanoTime()
                             val drawn = renderer.drawPreview(frame)
+                            timing?.invoke("draw", frame.params.filterIntensity, System.nanoTime() - begin)
                             // Rendering and shader compilation stay outside the commit lock.
                             // A superseded draw isn't an EGL failure and must never reach swap.
                             presentIfCurrent(lock, { canPresentLocked(surfaceTex, frame, request) }) {
-                                drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                                val start = System.nanoTime()
+                                (drawn && EGL14.eglSwapBuffers(eglDisplay, eglSurface)).also {
+                                    if (it) timing?.invoke("swap", frame.params.filterIntensity, System.nanoTime() - start)
+                                }
                             } ?: continue
                         }
                     } catch (e: OutOfMemoryError) {
