@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.gl.Lut3dData
@@ -16,7 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], shadows = [AtomicRenameShadow::class])
 class SeriesTest {
     private val app get() = ApplicationProvider.getApplicationContext<Context>()
     private val blank = blankProject()
@@ -146,6 +147,11 @@ class SeriesTest {
                 val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(it.path, options)
                 assertEquals("image/jpeg", options.outMimeType)
+                val exif = ExifInterface(it.path)
+                assertEquals(ExifInterface.ORIENTATION_NORMAL, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+                assertEquals(1, exif.getAttributeInt(ExifInterface.TAG_COLOR_SPACE, 0))
+                assertEquals(options.outWidth, exif.getAttributeInt(ExifInterface.TAG_PIXEL_X_DIMENSION, 0))
+                assertEquals(options.outHeight, exif.getAttributeInt(ExifInterface.TAG_PIXEL_Y_DIMENSION, 0))
                 options.outWidth
             }
             assertTrue(5101 in widths)

@@ -45,7 +45,8 @@ internal fun SeriesStrip(vm: FortnoxViewModel, session: SeriesSession, enabled: 
     val selected = session.selected
     val activeIndex = remember(session.frames, session.active) { session.frames.indexOfFirst { it.id == session.active } }
     val scroll = rememberLazyListState()
-    LaunchedEffect(activeIndex, session.folded) {
+    androidx.activity.compose.BackHandler(enabled = picking && !review) { picking = false }
+    LaunchedEffect(session.series, activeIndex, session.folded) {
         if (!session.folded && activeIndex >= 0) {
             scroll.revealItem(activeIndex)
         }
@@ -190,7 +191,7 @@ internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Bo
             else -> current
         }))
     }
-    val chosen = remember(targets) { targets.toSet() }
+    val chosen = remember(targets, all) { targets.intersect(all) }
     var groups by rememberSaveable { mutableStateOf(ArrayList(TransferGroup.defaults)) }
     val run = {
         if (sync) vm.selectFrames(if (chosen == all) emptySet() else chosen)
@@ -248,7 +249,15 @@ internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Bo
                             val checked = group in groups
                             LiquidGlassChip(group.title, isSelected = checked, checked = checked,
                                 horizontalPadding = 9.dp, testTag = "copy_" + group.name,
-                                onClick = { groups = ArrayList(if (checked) groups - group else groups + group) })
+                                onClick = {
+                                    val manual = setOf(TransferGroup.EXPOSURE, TransferGroup.WB)
+                                    groups = ArrayList(when {
+                                        checked -> groups - group
+                                        group == TransferGroup.MATCH -> groups - manual + group
+                                        group in manual -> groups - TransferGroup.MATCH + group
+                                        else -> groups + group
+                                    })
+                                })
                         }
                     }
                 }

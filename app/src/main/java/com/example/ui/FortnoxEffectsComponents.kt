@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Grid4x4
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
@@ -233,10 +234,11 @@ internal fun EffectsStudioSection(
     modifier: Modifier = Modifier
 ) {
     var group by rememberSaveable { mutableIntStateOf(0) }
-    val positions = effectCatalog.map { rememberLazyListState() }
+    val positions = effectCatalog.map { key(it.first) { rememberLazyListState() } }
+    val inspectorStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if (selected != null) {
         Column(
-            modifier.verticalScroll(androidx.compose.runtime.key(selected.id) { rememberScrollState() }).padding(bottom = 12.dp),
+            modifier,
             verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
         ) {
             selected.studio()?.let { studio ->
@@ -247,11 +249,19 @@ internal fun EffectsStudioSection(
                         isActive = layer.enabledLayer(uiState.params), onClick = { onSelect(layer) })
                 }
             }
-            DisabledEffectControl(selected.tool, uiState.params, viewModel)
-            if (selected.mode != null) {
-                VintageOpticModeSlider(selected.mode, uiState.params, viewModel, hostView)
-            } else {
-                EffectInspectorSection(selected.tool, uiState, viewModel, hostView)
+            // Keep the layer selector visible. Only restore this layer's controls and scroll.
+            inspectorStates.SaveableStateProvider(selected.id) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(FortnoxGlassMetrics.ControlGap)
+                ) {
+                    DisabledEffectControl(selected.tool, uiState.params, viewModel)
+                    if (selected.mode != null) {
+                        VintageOpticModeSlider(selected.mode, uiState.params, viewModel, hostView)
+                    } else {
+                        EffectInspectorSection(selected.tool, uiState, viewModel, hostView)
+                    }
+                }
             }
         }
         return

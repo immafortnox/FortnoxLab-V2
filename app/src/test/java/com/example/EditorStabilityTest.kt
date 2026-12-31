@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], shadows = [AtomicRenameShadow::class])
 class EditorStabilityTest {
     private fun photo() = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
 

@@ -125,7 +125,8 @@ object PerspectiveAnalyzer {
         flipHorizontal: Boolean = false,
         flipVertical: Boolean = false,
         currentVerticalPerspective: Float = 0f,
-        currentHorizontalPerspective: Float = 0f
+        currentHorizontalPerspective: Float = 0f,
+        checkpoint: () -> Unit = {}
     ): PerspectiveCorrectionResult {
         val srcW = bitmap.width
         val srcH = bitmap.height
@@ -222,6 +223,7 @@ object PerspectiveAnalyzer {
         var nonZeroMagCount = 0
 
         for (y in 2 until h - 2) {
+            if (y % 8 == 2) checkpoint()
             val row = y * w
             for (x in 2 until w - 2) {
                 val idx = row + x
@@ -273,6 +275,7 @@ object PerspectiveAnalyzer {
         val polVArr = ByteArray(nPixels)
 
         for (y in 2 until h - 2) {
+            if (y % 8 == 2) checkpoint()
             val row = y * w
             for (x in 2 until w - 2) {
                 val idx = row + x
@@ -312,7 +315,7 @@ object PerspectiveAnalyzer {
             minSpan = minHorizSpan,
             absGyArr = absGyArr,
             localDegHArr = localDegHArr,
-            polHArr = polHArr
+            polHArr = polHArr, checkpoint = checkpoint
         )
         val verticalSegments = extractVerticalSegments(
             w = w,
@@ -321,7 +324,7 @@ object PerspectiveAnalyzer {
             minSpan = minVertSpan,
             absGxArr = absGxArr,
             localDegVArr = localDegVArr,
-            polVArr = polVArr
+            polVArr = polVArr, checkpoint = checkpoint
         )
 
         if (horizontalSegments.isEmpty() && verticalSegments.isEmpty()) {
@@ -390,7 +393,7 @@ object PerspectiveAnalyzer {
                 horizontalSegments, verticalSegments, horizFit, vertFit,
                 horizPeak.first, vertPeak.first, w, h, srcW.toFloat() / srcH,
                 normTurns, flipHorizontal, flipVertical,
-                floatArrayOf(currentStraightenDegrees, currentVerticalPerspective, currentHorizontalPerspective)
+                floatArrayOf(currentStraightenDegrees, currentVerticalPerspective, currentHorizontalPerspective), checkpoint
             )
         }
 
@@ -454,7 +457,9 @@ object PerspectiveAnalyzer {
         val levelRollDeg = horizRollDeg ?: vertRollDeg ?: 0f
 
         // 2. Estimate verticalPerspective from projective fit (supporting BOTH symmetric & asymmetric scenes!)
-        val refRollForVertDeg = if (mode == UprightMode.VERTICAL) currentStraightenDegrees else detectedRollDeg
+        // The line solver measures -dy/dx. GeometryMath uses the inverse (output-to-source) angle.
+        val currentSolverRoll = -currentStraightenDegrees
+        val refRollForVertDeg = if (mode == UprightMode.VERTICAL) currentSolverRoll else detectedRollDeg
         val refRollForVertRad = tan(refRollForVertDeg * DEG_TO_RAD)
 
         val initialVertPersp = estimateVerticalPerspective(
@@ -483,7 +488,7 @@ object PerspectiveAnalyzer {
 
         var solvedRoll = when (mode) {
             UprightMode.LEVEL -> levelRollDeg
-            UprightMode.VERTICAL -> currentStraightenDegrees
+            UprightMode.VERTICAL -> currentSolverRoll
             else -> detectedRollDeg
         }
         var solvedVert = if (refineVert) initialVertPersp else 0f
@@ -513,7 +518,7 @@ object PerspectiveAnalyzer {
         val vConf = max(vertPeak.second, vertFit?.inlierRatio ?: 0f)
         val overallConfidence = max(hConf, vConf).coerceIn(0f, 1f)
 
-        val cleanRoll = if (abs(solvedRoll) < 0.18f) 0f else solvedRoll.coerceIn(-12.0f, 12.0f)
+        val cleanRoll = if (abs(solvedRoll) < 0.18f) 0f else -solvedRoll.coerceIn(-12.0f, 12.0f)
 
         // =====================================================================
         // Stage 6: Apply Upright Mode Policies & Aesthetic Safe Clamps
@@ -578,7 +583,8 @@ object PerspectiveAnalyzer {
         turns: Int,
         flipH: Boolean,
         flipV: Boolean,
-        current: FloatArray
+        current: FloatArray,
+        checkpoint: () -> Unit
     ): PerspectiveCorrectionResult {
         fun perspectiveSupports(
             segments: List<LineSegment>,
@@ -642,6 +648,7 @@ object PerspectiveAnalyzer {
         val mapped = FloatArray(points.size)
         val outputAspect = (if (turns % 2 == 0) sourceAspect else 1f / sourceAspect)
         fun residuals(values: FloatArray): FloatArray {
+            checkpoint()
             GeometryMath.fillUvHomographyMatrix(
                 sourceAspect, values[0], values[1], values[2], turns, flipH, flipV, outMatrix = matrix
             )
@@ -666,6 +673,7 @@ object PerspectiveAnalyzer {
         val horizontalIndices = horizontalSupports.indices
         val verticalIndices = horizontalSupports.size until supports.size
         val result = current.copyOf()
+        var confidence = 0f
         if (supports.isNotEmpty()) {
             fun error(errors: FloatArray, indices: IntRange): Float {
                 if (indices.isEmpty()) return 0f
@@ -702,11 +710,22 @@ object PerspectiveAnalyzer {
             }
 
             repeat(3) {
-                val rollUsesHorizon = !horizontalIndices.isEmpty()
-                improve(0, if (rollUsesHorizon) horizontalIndices else verticalIndices,
-                    if (rollUsesHorizon) verticalIndices else horizontalIndices, 10f)
+                // Estimate roll from a reliable horizon first. Converging walls
+                // can have large residuals even at exactly the right roll.
+                if (horizontalIndices.isEmpty()) {
+                    improve(0, verticalIndices, horizontalIndices, 10f)
+                } else {
+                    improve(0, horizontalIndices, verticalIndices, 10f)
+                }
                 if (verticalPerspective.isNotEmpty()) improve(1, verticalIndices, horizontalIndices, 0.34f)
                 if (horizontalPerspective.isNotEmpty()) improve(2, horizontalIndices, verticalIndices, 0.34f)
+            }
+            // Support length in frame units, discounted by the remaining angular RMS.
+            val coverage = horizontalSupports.sumOf { it.length.toDouble() / width } +
+                verticalSupports.sumOf { it.length.toDouble() / height }
+            val rms = error(residuals(result), supports.indices)
+            if (rms.isFinite()) {
+                confidence = (coverage / (coverage + 0.5) / (1.0 + rms * rms / 4.0)).toFloat()
             }
         }
 
@@ -714,7 +733,7 @@ object PerspectiveAnalyzer {
             straightenDegrees = result[0],
             verticalPerspective = result[1],
             horizontalPerspective = result[2],
-            confidence = if (supports.isEmpty()) 0f else 1f,
+            confidence = confidence,
             mode = UprightMode.AUTO,
             detectedHorizontalLines = horizontalSupports.size,
             detectedVerticalLines = verticalSupports.size,
@@ -733,7 +752,8 @@ object PerspectiveAnalyzer {
         minSpan: Int,
         absGyArr: FloatArray,
         localDegHArr: FloatArray,
-        polHArr: ByteArray
+        polHArr: ByteArray,
+        checkpoint: () -> Unit
     ): List<LineSegment> {
         val segments = ArrayList<LineSegment>(64)
         val visitedSharp = BooleanArray(w * h)
@@ -749,6 +769,7 @@ object PerspectiveAnalyzer {
         val rightY = IntArray(MAX_SEG_HALF_SPAN)
 
         for (y in 2 until h - 2) {
+            if (y % 8 == 2) checkpoint()
             val row = y * w
             for (x in 2 until w - 2) {
                 val idx = row + x
@@ -1002,7 +1023,8 @@ object PerspectiveAnalyzer {
         minSpan: Int,
         absGxArr: FloatArray,
         localDegVArr: FloatArray,
-        polVArr: ByteArray
+        polVArr: ByteArray,
+        checkpoint: () -> Unit
     ): List<LineSegment> {
         val segments = ArrayList<LineSegment>(64)
         val visitedSharp = BooleanArray(w * h)
@@ -1018,6 +1040,7 @@ object PerspectiveAnalyzer {
         val botY = IntArray(MAX_SEG_HALF_SPAN)
 
         for (y in 2 until h - 2) {
+            if (y % 8 == 2) checkpoint()
             val row = y * w
             for (x in 2 until w - 2) {
                 val idx = row + x

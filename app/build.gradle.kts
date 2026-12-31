@@ -63,7 +63,10 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    unitTests { isIncludeAndroidResources = true }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -139,6 +142,7 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  androidTestUtil("androidx.test:orchestrator:1.5.1")
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)

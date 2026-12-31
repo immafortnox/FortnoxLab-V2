@@ -98,6 +98,7 @@ object FortnoxShaders {
         uniform float uSmoothness;
         uniform float uBlueCompensation;
         uniform vec3 uHalationColor;
+        uniform bool uLinearScatter;
 
         out vec4 fragColor;
 
@@ -155,7 +156,14 @@ object FortnoxShaders {
             );
             vec3 emulsionDye = mix(warmShifted, clamp(avgCol * 0.26 + warmShifted * 0.88, vec3(0.0), vec3(1.0)), 0.18);
             vec3 scatterRGB = emulsionDye * scatterPower;
-            fragColor = vec4(scatterRGB, softMask);
+            if (uLinearScatter) {
+                // Preserve the artistic exposure mask separately from linear light.
+                vec3 light = mix(emulsionDye / 12.92, pow((emulsionDye + .055) / 1.055, vec3(2.4)),
+                                 step(vec3(.04045), emulsionDye));
+                fragColor = vec4(light * scatterPower, scatterPower);
+            } else {
+                fragColor = vec4(scatterRGB, softMask);
+            }
         }
     """
 
@@ -224,7 +232,7 @@ object FortnoxShaders {
         precision highp float;
 
         in vec2 vTexCoord;
-        uniform sampler2D uInputTex;
+        uniform highp sampler2D uInputTex;
         uniform vec2 uDirection;
         uniform vec2 uTexelSize;
         uniform float uRadius;
@@ -457,7 +465,8 @@ object FortnoxShaders {
         in vec2 vTexCoord;
 
         uniform sampler2D uBaseTexture;
-        uniform sampler2D uHalationTexture;
+        uniform highp sampler2D uHalationTexture;
+        uniform bool uLinearScatter;
         uniform sampler2D uBloomHalfTexture;
         uniform sampler2D uBloomQuarterTexture;
         uniform sampler2D uBloomEighthTexture;
@@ -609,6 +618,7 @@ object FortnoxShaders {
         uniform vec4 uBandA, uBandB, uFluor, uBath;
         uniform vec4 uPrintOptics; // emulsion, gel displacement, scatter, point isolation
         uniform float uSeed;
+        uniform vec2 uTileOrigin;
         uniform vec2 uResolution;
         uniform vec2 uFrameResolution;
         uniform int uSplitEnabled;
@@ -2764,16 +2774,17 @@ object FortnoxShaders {
 
             // 1.0 Edge-Preserving Bilateral Chroma + Luma Denoise
             if (uDenoise > 0.004) {
+                vec2 edgeUv = 0.5 * texel;
                 vec2 d1 = normTexel * (1.25 + 0.95 * uDenoise);
                 vec2 d2 = normTexel * (2.60 + 1.40 * uDenoise);
-                vec3 sN  = texture(uBaseTexture, clamp(clampedUv + vec2(0.0, d1.y), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sS  = texture(uBaseTexture, clamp(clampedUv - vec2(0.0, d1.y), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sE  = texture(uBaseTexture, clamp(clampedUv + vec2(d1.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sW  = texture(uBaseTexture, clamp(clampedUv - vec2(d1.x, 0.0), vec2(0.001), vec2(0.999))).rgb;
-                vec3 sNE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
-                vec3 sNW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
-                vec3 sSE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, -d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
-                vec3 sSW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, -d2.y) * 0.707, vec2(0.001), vec2(0.999))).rgb;
+                vec3 sN  = texture(uBaseTexture, clamp(clampedUv + vec2(0.0, d1.y), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sS  = texture(uBaseTexture, clamp(clampedUv - vec2(0.0, d1.y), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sE  = texture(uBaseTexture, clamp(clampedUv + vec2(d1.x, 0.0), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sW  = texture(uBaseTexture, clamp(clampedUv - vec2(d1.x, 0.0), edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sNE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sNW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sSE = texture(uBaseTexture, clamp(clampedUv + vec2(d2.x, -d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
+                vec3 sSW = texture(uBaseTexture, clamp(clampedUv + vec2(-d2.x, -d2.y) * 0.707, edgeUv, 1.0 - edgeUv)).rgb;
 
                 float y0 = dot(baseColor, vec3(0.2126, 0.7152, 0.0722));
                 vec3 c0 = baseColor - vec3(y0);
@@ -2801,8 +2812,11 @@ object FortnoxShaders {
                     cWTotal += wc;
                 }
                 float shadowNoiseWeight = mix(0.62, 1.0, 1.0 - smoothstep(0.15, 0.78, y0));
-                float finalY = mix(y0, ySum / yWTotal, clamp(uDenoise * 0.84 * shadowNoiseWeight, 0.0, 0.92));
-                vec3 finalC = mix(c0, cSum / cWTotal, clamp(uDenoise * 1.15, 0.0, 0.98));
+                // Opposing taps distinguish coherent edges from small noisy residuals.
+                float edge = max(length(sN - sS), length(sE - sW));
+                float structure = smoothstep(.09, .35, edge);
+                float finalY = mix(y0, ySum / yWTotal, clamp(uDenoise * 0.84 * shadowNoiseWeight * (1.0 - .75 * structure), 0.0, 0.92));
+                vec3 finalC = mix(c0, cSum / cWTotal, clamp(uDenoise * 1.15 * (1.0 - .45 * structure), 0.0, 0.98));
                 baseColor = clamp(vec3(finalY) + finalC, vec3(0.0), vec3(1.0));
             }
 
@@ -3132,7 +3146,7 @@ object FortnoxShaders {
                     vec2 frostCenter = clamp(stage1FrameUv + glassBend, vec2(0.002), vec2(0.998));
 
                     // Aspect-corrected 20-tap Vogel spiral bokeh disc rotated per pixel by Interleaved Gradient Noise (IGN)
-                    float ignFrost = ignNoise(gl_FragCoord.xy + vec2(uSeed * 17.3, 11.7));
+                    float ignFrost = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(uSeed * 17.3, 11.7));
                     float baseAngle = ignFrost * 6.2831853;
                     float maxRadiusUv = (0.0045 + 0.0195 * pow(frostAmt, 0.90)) * edgeSoftBoost;
                     vec2 aspectScale = vec2(1.0 / max(0.55, aspectRatio), 1.0);
@@ -3186,7 +3200,7 @@ object FortnoxShaders {
                     vec2 fgAxisX = vec2(fgC / max(0.55, aspectRatio), fgS);
                     vec2 fgAxisY = vec2(-fgS / max(0.55, aspectRatio), fgC);
                     vec2 aspectScale = vec2(1.0 / max(0.55, aspectRatio), 1.0);
-                    float ignGlass = ignNoise(gl_FragCoord.xy + vec2(uSeed * 19.1, 7.3));
+                    float ignGlass = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(uSeed * 19.1, 7.3));
 
                     if (fgPattern == 1) {
                         // Pattern 1: Fluted / Reeded Architectural Glass (Cylindrical lens ribs + dispersion + Fresnel ridge glint)
@@ -3349,7 +3363,7 @@ object FortnoxShaders {
 
                 if (blurStrength > 0.004) {
                     vec3 priorRainDelta = baseColor - texture(uBaseTexture, stage1Uv).rgb;
-                    float ignRain = ignNoise(gl_FragCoord.xy + vec2(uSeed * 13.7, 29.3));
+                    float ignRain = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(uSeed * 13.7, 29.3));
                     float baseAng = ignRain * 6.2831853;
                     float maxRad = (0.0035 + 0.0175 * pow(blurStrength, 0.92));
                     vec2 aScale = vec2(1.0 / max(0.55, rAspect), 1.0);
@@ -3495,7 +3509,7 @@ object FortnoxShaders {
                 vec2 icmDir = vec2(cos(icmAng), sin(icmAng)) * aspectScale;
                 vec2 icmOrtho = vec2(-sin(icmAng), cos(icmAng)) * aspectScale;
 
-                float ignIcm = ignNoise(gl_FragCoord.xy + vec2(37.1, uSeed * 13.9));
+                float ignIcm = ignNoise((gl_FragCoord.xy + uTileOrigin) + vec2(37.1, uSeed * 13.9));
                 float totalSpan = 0.016 + 0.072 * pow(icmAmt, 1.05);
                 float rotArcMax = 0.026 * icmAmt;
                 vec2 relCtr = stage1FrameUv - vec2(0.5);
@@ -3716,7 +3730,13 @@ object FortnoxShaders {
             bool needOpticalChemTex = (uFilmChemistry > 1.45 && uFilmChemistry < 1.63) && (uChannelShiftIntensity > 0.005);
             bool needHalTex = (uHalationIntensity > 0.002) || needOpticalChemTex || (uDiagnosticMode == 1);
             bool needBloomTex = (uBloomIntensity > 0.002) || (uDreamMist > 0.002) || (uGelFloodIntensity > 0.002) || (uEditorialOptics.y > 0.002) || (uEditorialOptics.w > 0.002) || (uDreamOptics.x > 0.002) || (uDreamOptics.w > 0.002) || (uDreamLensA.x > 0.002) || (uRainyGlass.x > 0.002) || (uLiquidChrome.x > 0.002) || (uDreamLensC.z > 0.002) || (uDreamLensD.x > 0.002) || (uPorcelainGloss.x > 0.002) || (uSilkNet.x > 0.002) || (uHologram.x > 0.002) || (uDreamcoreOptics.x > 0.002) || (uDreamcoreOptics.z > 0.002) || (uStarDiffraction.x > 0.002) || (uAuraHalo.x > 0.002) || (uEditorialFringe.x > 0.002) || (uEditorialFringe.w > 0.002) || (uBatch11Optics.y > 0.002) || (uCrtMonitor.x > 0.002) || (uBleachBypass > 0.002) || (uAutochromeStarch > 0.002) || (uCollodionPlate > 0.002) || (uDyeTransfer > 0.002) || (abs(uClarity) > 0.005) || (uSpotlightIntensity > 0.005) || needOpticalChemTex || (uDiagnosticMode == 2);
-            vec3 halationGlow = needHalTex ? texture(uHalationTexture, clampedUv).rgb : vec3(0.0);
+            vec4 scatter = needHalTex ? texture(uHalationTexture, clampedUv) : vec4(0.0);
+            vec3 halationGlow = scatter.rgb;
+            if (needHalTex && uLinearScatter) {
+                vec3 light = max(scatter.rgb / max(scatter.a, 1e-6), vec3(0.0));
+                halationGlow = scatter.a * mix(light * 12.92, 1.055 * pow(light, vec3(1.0 / 2.4)) - .055,
+                                             step(vec3(.0031308), light));
+            }
             vec3 bloomNear = needBloomTex ? texture(uBloomHalfTexture, clampedUv).rgb : vec3(0.0);
             vec3 bloomMid  = needBloomTex ? texture(uBloomQuarterTexture, clampedUv).rgb : vec3(0.0);
             vec3 bloomFar  = needBloomTex ? texture(uBloomEighthTexture, clampedUv).rgb : vec3(0.0);
@@ -3942,6 +3962,9 @@ object FortnoxShaders {
                 float hiZ = clamp(smoothstep(0.36, 0.96, lumC), 0.0, 1.0);
                 vec3 chemResult = graded;
 
+                // Bound GLSL parser stack depth on ANGLE. Each group ends at
+                // the same exclusive threshold as its final recipe.
+                if (uFilmChemistry < 0.87) {
                 if (uFilmChemistry < 0.09) {
                     // 0.06 = Цианотипия 1842 (Prussian Blue & Platinum-Silver Highlights)
                     vec3 prussianShadow = vec3(0.04, 0.15, 0.35);
@@ -4136,7 +4159,9 @@ object FortnoxShaders {
                     vec3 res = mix(crimsonNight, mix(graded, rainbowNeon, 0.48), brightNeonGate * (1.0 - warmGoldBulb * 0.72));
                     res = mix(res, cabinAmber, warmGoldBulb * 0.80);
                     chemResult = clamp(res, vec3(0.0), vec3(1.0));
-                } else if (uFilmChemistry < 0.93) {
+                }
+                } else if (uFilmChemistry < 1.51) {
+                if (uFilmChemistry < 0.93) {
                     // 0.90 = Аврора Спектр (Northern Lights: Deep Amethyst-Indigo Shadows & Luminous Aquamarine-Emerald Highlights)
                     vec3 auroraShadow = vec3(
                         graded.r * 0.68 + shZ * 0.06,
@@ -4408,7 +4433,9 @@ object FortnoxShaders {
                     neonRes += electricBlueAura * (0.42 + 0.48 * coolSignDom) * (1.0 - lowerRoadCurbZone * 0.45);
                     neonRes += rubyHalationScatter * (0.34 + 0.52 * max(warmRedCurbDom, lowerRoadCurbZone * smoothstep(0.28, 0.78, lumC)));
                     chemResult = clamp(neonRes, vec3(0.0), vec3(1.0));
-                } else if (uFilmChemistry < 1.57) {
+                }
+                } else {
+                if (uFilmChemistry < 1.57) {
                     // 1.54 = Маджента Аура (Ref photo_2026-02-14_15-50-13_0eb85f95.jpg: Pale Cyan Subject, Vivid Hot-Pink Contour Aura, Magenta IR Sky & Warm-Brown Shadows)
                     float upperSkyRegion = (1.0 - smoothstep(0.12, 0.68, clampedUv.y));
                     float lowerSubjectRegion = smoothstep(0.24, 0.78, clampedUv.y);
@@ -4680,6 +4707,7 @@ object FortnoxShaders {
                     chemResult = clamp(velvetRes, vec3(0.0), vec3(1.0));
                 }
 
+                }
                 // Preserve natural luminance structure (with full solarized/cross depth for 1.12 and > 1.39)
                 float lumaPreserveWeight = ((uFilmChemistry > 1.09 && uFilmChemistry < 1.15) || uFilmChemistry > 1.39) ? 0.22 : 0.58;
                 float chemLuma = dot(chemResult, vec3(0.2126, 0.7152, 0.0722));
@@ -4695,6 +4723,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
+            if (uSpectralProfile >= 84 && uSpectralProfile <= 247) {
             if (uSpectralProfile >= 238 && uSpectralProfile <= 247) {
                 graded = prismPrint(clamp(graded,0.,1.),uSpectralProfile);
             } else if (uSpectralProfile >= 232 && uSpectralProfile <= 237) {
@@ -4723,6 +4752,7 @@ object FortnoxShaders {
                 graded = vividPrintColor(graded, uSpectralProfile);
             } else if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
                 graded = curatedColor(graded, uSpectralProfile);
+            }
             }
             #ifdef LEGACY_DYES
             else if (uSpectralProfile > 0) {
@@ -5016,7 +5046,8 @@ object FortnoxShaders {
                     spOut = mix(graded, darkMossSlate, slateShadowGate * 0.74);
                     spOut = mix(spOut, foggySlateTeal, mistUpperGate * 0.76);
                     spOut = mix(spOut, oxidizedRust, rustEarthDom * 0.76);
-                } else if (uSpectralProfile == 11) {
+                }
+                if (uSpectralProfile == 11) {
                     // Profile 11 = Гель Бирюза (Dual-Gel Graphic Print: Electric Turquoise-Cyan Shadows vs Fiery Tangerine-Vermilion Highlights)
                     float warmGelDom = clamp((graded.r - graded.b * 0.82) * 2.10, 0.0, 1.0) * smoothstep(0.16, 0.62, spLum);
                     float coolCyanDom = clamp((max(graded.g, graded.b) - graded.r * 0.86) * 2.15, 0.0, 1.0) + (1.0 - smoothstep(0.08, 0.42, spLum)) * (1.0 - warmGelDom * 0.85) * 0.65;
@@ -5291,7 +5322,8 @@ object FortnoxShaders {
                     spOut = mix(graded, burntAmberGlass, amberGlow20 * 0.82);
                     spOut = mix(spOut, eucalyptusRim, coolRim20 * 0.58);
                     spOut = mix(spOut, obsidianUmber20, obsToe20 * 0.76);
-                } else if (uSpectralProfile == 21) {
+                }
+                if (uSpectralProfile == 21) {
                     // Profile 21 = Неон Призмы (Nocturnal Emerald-Jade Neon Shadows, Iridescent Aqua-Pearl Sparkles & Warm Peach-Coral Skin/Hair)
                     float emeraldNightGate = (1.0 - smoothstep(0.05, 0.52, spLum)) * (1.0 - clamp((graded.r - graded.g * 1.12) * 2.2, 0.0, 1.0) * 0.72);
                     float peachCoralGate = clamp((graded.r - graded.b * 0.88) * 2.05, 0.0, 1.0) * smoothstep(0.22, 0.82, spLum);
@@ -5490,7 +5522,8 @@ object FortnoxShaders {
 
                     vec3 lumMod = pal * (0.40 + 0.76 * pow(tLum, 0.64));
                     spOut = mix(graded, clamp(mix(pal, lumMod, 0.46), vec3(0.0), vec3(1.0)), 0.84);
-                } else if (uSpectralProfile == 31) {
+                }
+                if (uSpectralProfile == 31) {
                     // Profile 31 = Коралловый Мир (Zone-Graded Coral-Cobalt Film: Deep Ultramarine Shadows, Crisp Aquamarine Cool Zones & Vibrant Living Coral Warm Accents)
                     float coralGate31  = clamp((graded.r - graded.b * 0.84) * 2.25, 0.0, 1.0) * smoothstep(0.12, 0.86, spLum);
                     float aquaGate31   = clamp((graded.g + graded.b * 0.45 - graded.r * 1.18) * 2.15, 0.0, 1.0)
@@ -5744,7 +5777,8 @@ object FortnoxShaders {
                     spOut = mix(spOut, auroraMint40, auroraGate40 * 0.68);
                     spOut = mix(spOut, lilacFrost40, frostHi40 * 0.56);
                     spOut = mix(spOut, prismRose40, warmPrism40 * 0.58);
-                } else if (uSpectralProfile == 41) {
+                }
+                if (uSpectralProfile == 41) {
                     // Profile 41 = Малиновый Мираж (Zone-Graded Raspberry-Apricot Dusk: Velvety Mulberry-Plum Shadows, Dusty Twilight Cool Zones, Rose-Crimson Midtones & Warm Apricot Highlights)
                     float warmGate41   = clamp((graded.r - graded.b * 0.82) * 2.10, 0.0, 1.0) * smoothstep(0.16, 0.88, spLum);
                     float coolGate41   = clamp((graded.b + graded.g * 0.35 - graded.r * 1.08) * 2.00, 0.0, 1.0) * smoothstep(0.10, 0.78, spLum) * (1.0 - warmGate41 * 0.78);
@@ -6041,7 +6075,8 @@ object FortnoxShaders {
                     spOut = mix(spOut, coastalCobalt, cobaltSkyGate * 0.68);
                     spOut = mix(spOut, coralTwilight, coralMidGate * 0.66);
                     spOut = mix(spOut, neonMintLamp, mintLampGate * 0.72);
-                } else if (uSpectralProfile == 51) {
+                }
+                if (uSpectralProfile == 51) {
                     // Profile 51 = Софит Сцены (Stage Spotlight 500T: Clean Velvety Concert Black, Creamy Warm Honey-Peach Skin, Glossy Rose-Crimson Accents & Silky Xenon Ice-Cyan Rim Highlights)
                     float deepVoidGate = 1.0 - smoothstep(0.02, 0.24, spLum);
                     float crimsonLipGate = clamp((graded.r - max(graded.g * 1.02, graded.b * 0.92)) * 2.55, 0.0, 1.0) * smoothstep(0.12, 0.76, spLum);
@@ -6377,7 +6412,8 @@ object FortnoxShaders {
                     spOut = mix(spOut, architecturalBlue60, coolGlass60 * 0.64);
                     spOut = mix(spOut, warmLinen60, warmSkin60 * 0.60);
                     spOut = mix(spOut, champagneSun60, champHi60 * 0.64);
-                } else if (uSpectralProfile == 61) {
+                }
+                if (uSpectralProfile == 61) {
                     // Profile 61 = Стеклоблок 90-х (Retro Glass Block 90s: Translucent Emerald-Teal Shadows, Soda-Lime Aqua Glass Midtones, Warm Tungsten-Coral Neon Glow)
                     float tealSh61      = 1.0 - smoothstep(0.04, 0.40, spLum);
                     float neonWarm61    = clamp((graded.r - graded.b * 0.82) * 2.25, 0.0, 1.0) * smoothstep(0.14, 0.90, spLum);
@@ -6630,7 +6666,8 @@ object FortnoxShaders {
                     spOut += vec3(0.12, -0.021, -0.043) * amber * (1.0 - 0.4 * spHi);
                     spOut += vec3(0.016, -0.032, 0.056) * indigo;
                     spOut += vec3(0.023, 0.009, 0.017) * spSh;
-                } else if (uSpectralProfile == 71) {
+                }
+                if (uSpectralProfile == 71) {
                     // Neon snow: cool lights retain their hue while dark neutrals take on a bronze cast.
                     float cool = smoothstep(0.021, 0.24, graded.b - graded.r);
                     float pink = smoothstep(0.025, 0.22, min(graded.r, graded.b) - graded.g);
@@ -6736,7 +6773,8 @@ object FortnoxShaders {
                     spOut += vec3(0.19, -0.058, 0.025) * ruby;
                     spOut += vec3(0.053, 0.051, -0.019) * warmLight;
                     spOut += vec3(0.022, -0.040, 0.14) * lowSatShadow;
-                } else if (uSpectralProfile == 81) {
+                }
+                if (uSpectralProfile == 81) {
                     // Luma separates ember-colored blues and gold cloud highlights from cyan-edged blacks.
                     float blue = clearBlueWeight(graded, spLum);
                     float cloud = smoothstep(0.54, 0.87, spLum)
@@ -7824,7 +7862,7 @@ object FortnoxShaders {
                 float sdSoft = clamp(uStarDiffExt.z, 0.0, 1.0); // 0.0 default
                 int sdTone = int(floor(uStarDiffExt.w + 0.5));  // 0=Spectrum, 1=Silver, 2=Blue Streak, 3=Amber Silk
 
-                float ditherJitter = (ignNoise(gl_FragCoord.xy) - 0.5) * 0.68;
+                float ditherJitter = (ignNoise((gl_FragCoord.xy + uTileOrigin)) - 0.5) * 0.68;
                 vec3 diffAccum = vec3(0.0);
                 float bladeGain = 0.72;
 
@@ -8760,7 +8798,7 @@ object FortnoxShaders {
 
                 // (2) Authentic interline-transfer CCD vertical smear columns from extreme specular peaks
                 if (smearAmt > 0.002) {
-                    float dither = (ignNoise(gl_FragCoord.xy) - 0.5) * 0.72;
+                    float dither = (ignNoise((gl_FragCoord.xy + uTileOrigin)) - 0.5) * 0.72;
                     vec3 smearAccum = vec3(0.0);
                     float maxSpan = mix(65.0, 240.0, smearAmt);
                     vec2 flankX = vec2(frameNormTexel.x * 3.8, 0.0);
@@ -8864,7 +8902,7 @@ object FortnoxShaders {
 
                 // Expressive 0°/90° + subtle 45° silk-stocking thread diffraction (IGN-jittered for silky speed)
                 if (gridAmt > 0.002) {
-                    float silkIgn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                    float silkIgn = fract(52.9829189 * fract(dot((gl_FragCoord.xy + uTileOrigin), vec2(0.06711056, 0.00583715))));
                     float gReach = mix(0.75, 1.85, gridAmt);
                     vec3 netCross = vec3(0.0);
                     // 3 jittered rings × 4 cardinal directions (12 taps — 40% faster & creamier than 20 unjittered taps)
@@ -8899,7 +8937,7 @@ object FortnoxShaders {
                                    + d4 * smoothstep(0.50, 0.90, dot(d4, vec3(0.2126, 0.7152, 0.0722)))) * 0.12;
 
                     // Subtle microscopic silk-mesh sheen modulated by brightness
-                    vec2 meshFreq = gl_FragCoord.xy * 0.62;
+                    vec2 meshFreq = (gl_FragCoord.xy + uTileOrigin) * 0.62;
                     float weavePattern = 0.88 + 0.12 * (cos(meshFreq.x) * cos(meshFreq.y));
                     vec3 netHalo = (netCross + diagGlow) * silkTint * (gridAmt * 0.96 * weavePattern);
                     vec3 netScreen = 1.0 - (1.0 - combined) * (1.0 - clamp(netHalo, vec3(0.0), vec3(0.78)));

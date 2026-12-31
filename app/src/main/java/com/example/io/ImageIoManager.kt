@@ -14,6 +14,8 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import java.io.File
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,7 +30,16 @@ import kotlin.math.roundToInt
 object ImageIoManager {
 
     private const val TAG = "ImageIoManager"
-    private const val MAX_PREVIEW_DIMENSION = 1920
+    internal fun previewLimit(heap: Long, lowRam: Boolean) = when {
+        lowRam || heap <= 128L * 1024 * 1024 -> 1280
+        heap <= 192L * 1024 * 1024 -> 1600
+        else -> 1920
+    }
+
+    private fun previewLimit(context: Context) = previewLimit(
+        Runtime.getRuntime().maxMemory(),
+        context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    )
 
     data class DecodedPlate(
         val bitmap: Bitmap,
@@ -132,7 +143,7 @@ object ImageIoManager {
             }
 
             // Fallback to ExifInterface embedded preview if a RAW container returned null or a tiny IFD0 sub-thumbnail
-            if (decoded == null || (isRaw && max(decoded.width, decoded.height) < 512)) {
+            if (maxDimension != Int.MAX_VALUE && (decoded == null || (isRaw && max(decoded.width, decoded.height) < 512))) {
                 val exifPreview = try {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
                         ExifInterface(stream).thumbnailBitmap
@@ -187,7 +198,7 @@ object ImageIoManager {
         }
     }
 
-    suspend fun decodeFromUri(context: Context, uri: Uri, previewLimit: Int = MAX_PREVIEW_DIMENSION): DecodedPlate? = withContext(Dispatchers.IO) {
+    suspend fun decodeFromUri(context: Context, uri: Uri, previewLimit: Int = previewLimit(context)): DecodedPlate? = withContext(Dispatchers.IO) {
         val raw = isRawMimeOrExtension(context, uri)
         // ImageDecoder reads oriented dimensions and decodes to preview size from one source.
         // Keep the existing RAW/legacy decoder as a fallback.
@@ -249,9 +260,9 @@ object ImageIoManager {
         }
     }
 
-    suspend fun saveBitmapToMediaStore(
-        context: Context,
-        bitmap: Bitmap
+    internal suspend fun publishJpeg(
+        context: Context, width: Int, height: Int,
+        cancelled: () -> Boolean, encode: (java.io.OutputStream) -> Unit
     ): String? = withContext(Dispatchers.IO) {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val fileName = "FORTNOX_${timestamp}.jpg"
@@ -259,8 +270,8 @@ object ImageIoManager {
         val contentValues = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.WIDTH, bitmap.width)
-            put(MediaStore.Images.Media.HEIGHT, bitmap.height)
+            put(MediaStore.Images.Media.WIDTH, width)
+            put(MediaStore.Images.Media.HEIGHT, height)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
@@ -279,14 +290,28 @@ object ImageIoManager {
 
         var itemUri: Uri? = null
         var published = false
+        val temp = File.createTempFile("export-", ".jpg", context.cacheDir)
         try {
+            ensureActive()
+            if (cancelled()) return@withContext null
+            temp.outputStream().buffered(65536).use(encode)
+            // The decoder has already oriented and converted pixels to sRGB.
+            // Never carry GPS, a stale thumbnail or the original rotation across.
+            ExifInterface(temp.absolutePath).apply {
+                setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                setAttribute(ExifInterface.TAG_COLOR_SPACE, "1")
+                setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
+                setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
+                saveAttributes()
+            }
+            ensureActive()
+            if (cancelled()) return@withContext null
             itemUri = resolver.insert(collection, contentValues) ?: return@withContext null
             checkNotNull(resolver.openOutputStream(itemUri)).use { stream ->
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream)) {
-                    throw IllegalStateException("Bitmap compression failed")
-                }
+                temp.inputStream().use { input -> input.copyTo(stream, 65536) }
             }
-
+            ensureActive()
+            if (cancelled()) return@withContext null
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val publishValues = ContentValues().apply {
                     put(MediaStore.Images.Media.IS_PENDING, 0)
@@ -295,10 +320,13 @@ object ImageIoManager {
             }
             published = true
             fileName
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save exported bitmap to MediaStore", e)
             null
         } finally {
+            temp.delete()
             if (!published) itemUri?.let { uri ->
                 try {
                     resolver.delete(uri, null, null)
@@ -327,7 +355,7 @@ object ImageIoManager {
         return max(1, inSampleSize)
     }
 
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    internal fun applyExifOrientation(bitmap: Bitmap, orientation: Int, strict: Boolean = false): Bitmap {
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
@@ -352,6 +380,7 @@ object ImageIoManager {
             }
             rotated
         } catch (e: OutOfMemoryError) {
+            if (strict) throw e
             bitmap
         }
     }

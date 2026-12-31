@@ -240,6 +240,10 @@ internal object FortnoxGlassMetrics {
 }
 
 internal object FortnoxMotion {
+    fun thumbnailSpring() = spring<Float>(dampingRatio = 1f, stiffness = 1150f)
+    fun <T> panelSpring() = spring<T>(dampingRatio = 1f, stiffness = 470f)
+    fun <T> photoSpring() = spring<T>(dampingRatio = .94f, stiffness = 335f)
+
     fun <T> pillSpring() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 540f
@@ -264,13 +268,13 @@ internal object FortnoxMotion {
             targetContentEnter = fadeIn(
                 animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
             ) + slideInHorizontally(
-                animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing),
+                animationSpec = panelSpring(),
                 initialOffsetX = { width -> dir * (width / slideDivisor).coerceIn(8, 32) }
             ),
             initialContentExit = fadeOut(
                 animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)
             ) + slideOutHorizontally(
-                animationSpec = tween(durationMillis = 115, easing = FastOutSlowInEasing),
+                animationSpec = panelSpring(),
                 targetOffsetX = { width -> -dir * (width / (slideDivisor + 4)).coerceIn(6, 22) }
             ),
             sizeTransform = SizeTransform(clip = false)
@@ -401,6 +405,7 @@ private class TactileGlassPressNode(
     override fun onDetach() {
         animJob?.cancel()
         animJob = null
+        scaleAnim = null
         isDown = false
     }
 
@@ -1069,7 +1074,7 @@ internal fun GlassSegments(
                     item(index, Modifier.weight(if (equal) 1f else minimums[index] + extra))
                 }
             }
-        } else key(pages) {
+        } else key(labels, pages) {
             val selectedPage = pages.indexOfFirst { selectedIndex in it }
             val pager = rememberPagerState(initialPage = selectedPage.coerceAtLeast(0)) { pages.size }
             val scope = rememberCoroutineScope()
