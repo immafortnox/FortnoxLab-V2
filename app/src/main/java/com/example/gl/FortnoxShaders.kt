@@ -3943,6 +3943,9 @@ object FortnoxShaders {
                 float hiZ = clamp(smoothstep(0.36, 0.96, lumC), 0.0, 1.0);
                 vec3 chemResult = graded;
 
+                // Bound GLSL parser stack depth on ANGLE. Each group ends at
+                // the same exclusive threshold as its final recipe.
+                if (uFilmChemistry < 0.87) {
                 if (uFilmChemistry < 0.09) {
                     // 0.06 = Цианотипия 1842 (Prussian Blue & Platinum-Silver Highlights)
                     vec3 prussianShadow = vec3(0.04, 0.15, 0.35);
@@ -4137,7 +4140,9 @@ object FortnoxShaders {
                     vec3 res = mix(crimsonNight, mix(graded, rainbowNeon, 0.48), brightNeonGate * (1.0 - warmGoldBulb * 0.72));
                     res = mix(res, cabinAmber, warmGoldBulb * 0.80);
                     chemResult = clamp(res, vec3(0.0), vec3(1.0));
-                } else if (uFilmChemistry < 0.93) {
+                }
+                } else if (uFilmChemistry < 1.51) {
+                if (uFilmChemistry < 0.93) {
                     // 0.90 = Аврора Спектр (Northern Lights: Deep Amethyst-Indigo Shadows & Luminous Aquamarine-Emerald Highlights)
                     vec3 auroraShadow = vec3(
                         graded.r * 0.68 + shZ * 0.06,
@@ -4409,7 +4414,9 @@ object FortnoxShaders {
                     neonRes += electricBlueAura * (0.42 + 0.48 * coolSignDom) * (1.0 - lowerRoadCurbZone * 0.45);
                     neonRes += rubyHalationScatter * (0.34 + 0.52 * max(warmRedCurbDom, lowerRoadCurbZone * smoothstep(0.28, 0.78, lumC)));
                     chemResult = clamp(neonRes, vec3(0.0), vec3(1.0));
-                } else if (uFilmChemistry < 1.57) {
+                }
+                } else {
+                if (uFilmChemistry < 1.57) {
                     // 1.54 = Маджента Аура (Ref photo_2026-02-14_15-50-13_0eb85f95.jpg: Pale Cyan Subject, Vivid Hot-Pink Contour Aura, Magenta IR Sky & Warm-Brown Shadows)
                     float upperSkyRegion = (1.0 - smoothstep(0.12, 0.68, clampedUv.y));
                     float lowerSubjectRegion = smoothstep(0.24, 0.78, clampedUv.y);
@@ -4681,6 +4688,7 @@ object FortnoxShaders {
                     chemResult = clamp(velvetRes, vec3(0.0), vec3(1.0));
                 }
 
+                }
                 // Preserve natural luminance structure (with full solarized/cross depth for 1.12 and > 1.39)
                 float lumaPreserveWeight = ((uFilmChemistry > 1.09 && uFilmChemistry < 1.15) || uFilmChemistry > 1.39) ? 0.22 : 0.58;
                 float chemLuma = dot(chemResult, vec3(0.2126, 0.7152, 0.0722));
@@ -4726,7 +4734,7 @@ object FortnoxShaders {
                 graded = curatedColor(graded, uSpectralProfile);
             }
             #ifdef LEGACY_DYES
-            else if (uSpectralProfile > 0) {
+            if ((uSpectralProfile > 0 && uSpectralProfile < 84) || uSpectralProfile > 247) {
                 float spLum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
                 float spMax = max(graded.r, max(graded.g, graded.b));
                 float spMin = min(graded.r, min(graded.g, graded.b));
@@ -5017,7 +5025,8 @@ object FortnoxShaders {
                     spOut = mix(graded, darkMossSlate, slateShadowGate * 0.74);
                     spOut = mix(spOut, foggySlateTeal, mistUpperGate * 0.76);
                     spOut = mix(spOut, oxidizedRust, rustEarthDom * 0.76);
-                } else if (uSpectralProfile == 11) {
+                }
+                if (uSpectralProfile == 11) {
                     // Profile 11 = Гель Бирюза (Dual-Gel Graphic Print: Electric Turquoise-Cyan Shadows vs Fiery Tangerine-Vermilion Highlights)
                     float warmGelDom = clamp((graded.r - graded.b * 0.82) * 2.10, 0.0, 1.0) * smoothstep(0.16, 0.62, spLum);
                     float coolCyanDom = clamp((max(graded.g, graded.b) - graded.r * 0.86) * 2.15, 0.0, 1.0) + (1.0 - smoothstep(0.08, 0.42, spLum)) * (1.0 - warmGelDom * 0.85) * 0.65;
@@ -5292,7 +5301,8 @@ object FortnoxShaders {
                     spOut = mix(graded, burntAmberGlass, amberGlow20 * 0.82);
                     spOut = mix(spOut, eucalyptusRim, coolRim20 * 0.58);
                     spOut = mix(spOut, obsidianUmber20, obsToe20 * 0.76);
-                } else if (uSpectralProfile == 21) {
+                }
+                if (uSpectralProfile == 21) {
                     // Profile 21 = Неон Призмы (Nocturnal Emerald-Jade Neon Shadows, Iridescent Aqua-Pearl Sparkles & Warm Peach-Coral Skin/Hair)
                     float emeraldNightGate = (1.0 - smoothstep(0.05, 0.52, spLum)) * (1.0 - clamp((graded.r - graded.g * 1.12) * 2.2, 0.0, 1.0) * 0.72);
                     float peachCoralGate = clamp((graded.r - graded.b * 0.88) * 2.05, 0.0, 1.0) * smoothstep(0.22, 0.82, spLum);
@@ -5491,7 +5501,8 @@ object FortnoxShaders {
 
                     vec3 lumMod = pal * (0.40 + 0.76 * pow(tLum, 0.64));
                     spOut = mix(graded, clamp(mix(pal, lumMod, 0.46), vec3(0.0), vec3(1.0)), 0.84);
-                } else if (uSpectralProfile == 31) {
+                }
+                if (uSpectralProfile == 31) {
                     // Profile 31 = Коралловый Мир (Zone-Graded Coral-Cobalt Film: Deep Ultramarine Shadows, Crisp Aquamarine Cool Zones & Vibrant Living Coral Warm Accents)
                     float coralGate31  = clamp((graded.r - graded.b * 0.84) * 2.25, 0.0, 1.0) * smoothstep(0.12, 0.86, spLum);
                     float aquaGate31   = clamp((graded.g + graded.b * 0.45 - graded.r * 1.18) * 2.15, 0.0, 1.0)
@@ -5745,7 +5756,8 @@ object FortnoxShaders {
                     spOut = mix(spOut, auroraMint40, auroraGate40 * 0.68);
                     spOut = mix(spOut, lilacFrost40, frostHi40 * 0.56);
                     spOut = mix(spOut, prismRose40, warmPrism40 * 0.58);
-                } else if (uSpectralProfile == 41) {
+                }
+                if (uSpectralProfile == 41) {
                     // Profile 41 = Малиновый Мираж (Zone-Graded Raspberry-Apricot Dusk: Velvety Mulberry-Plum Shadows, Dusty Twilight Cool Zones, Rose-Crimson Midtones & Warm Apricot Highlights)
                     float warmGate41   = clamp((graded.r - graded.b * 0.82) * 2.10, 0.0, 1.0) * smoothstep(0.16, 0.88, spLum);
                     float coolGate41   = clamp((graded.b + graded.g * 0.35 - graded.r * 1.08) * 2.00, 0.0, 1.0) * smoothstep(0.10, 0.78, spLum) * (1.0 - warmGate41 * 0.78);
@@ -6042,7 +6054,8 @@ object FortnoxShaders {
                     spOut = mix(spOut, coastalCobalt, cobaltSkyGate * 0.68);
                     spOut = mix(spOut, coralTwilight, coralMidGate * 0.66);
                     spOut = mix(spOut, neonMintLamp, mintLampGate * 0.72);
-                } else if (uSpectralProfile == 51) {
+                }
+                if (uSpectralProfile == 51) {
                     // Profile 51 = Софит Сцены (Stage Spotlight 500T: Clean Velvety Concert Black, Creamy Warm Honey-Peach Skin, Glossy Rose-Crimson Accents & Silky Xenon Ice-Cyan Rim Highlights)
                     float deepVoidGate = 1.0 - smoothstep(0.02, 0.24, spLum);
                     float crimsonLipGate = clamp((graded.r - max(graded.g * 1.02, graded.b * 0.92)) * 2.55, 0.0, 1.0) * smoothstep(0.12, 0.76, spLum);
@@ -6378,7 +6391,8 @@ object FortnoxShaders {
                     spOut = mix(spOut, architecturalBlue60, coolGlass60 * 0.64);
                     spOut = mix(spOut, warmLinen60, warmSkin60 * 0.60);
                     spOut = mix(spOut, champagneSun60, champHi60 * 0.64);
-                } else if (uSpectralProfile == 61) {
+                }
+                if (uSpectralProfile == 61) {
                     // Profile 61 = Стеклоблок 90-х (Retro Glass Block 90s: Translucent Emerald-Teal Shadows, Soda-Lime Aqua Glass Midtones, Warm Tungsten-Coral Neon Glow)
                     float tealSh61      = 1.0 - smoothstep(0.04, 0.40, spLum);
                     float neonWarm61    = clamp((graded.r - graded.b * 0.82) * 2.25, 0.0, 1.0) * smoothstep(0.14, 0.90, spLum);
@@ -6631,7 +6645,8 @@ object FortnoxShaders {
                     spOut += vec3(0.12, -0.021, -0.043) * amber * (1.0 - 0.4 * spHi);
                     spOut += vec3(0.016, -0.032, 0.056) * indigo;
                     spOut += vec3(0.023, 0.009, 0.017) * spSh;
-                } else if (uSpectralProfile == 71) {
+                }
+                if (uSpectralProfile == 71) {
                     // Neon snow: cool lights retain their hue while dark neutrals take on a bronze cast.
                     float cool = smoothstep(0.021, 0.24, graded.b - graded.r);
                     float pink = smoothstep(0.025, 0.22, min(graded.r, graded.b) - graded.g);
@@ -6737,7 +6752,8 @@ object FortnoxShaders {
                     spOut += vec3(0.19, -0.058, 0.025) * ruby;
                     spOut += vec3(0.053, 0.051, -0.019) * warmLight;
                     spOut += vec3(0.022, -0.040, 0.14) * lowSatShadow;
-                } else if (uSpectralProfile == 81) {
+                }
+                if (uSpectralProfile == 81) {
                     // Luma separates ember-colored blues and gold cloud highlights from cyan-edged blacks.
                     float blue = clearBlueWeight(graded, spLum);
                     float cloud = smoothstep(0.54, 0.87, spLum)
