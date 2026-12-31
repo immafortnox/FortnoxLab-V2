@@ -4704,6 +4704,7 @@ object FortnoxShaders {
             }
 
             // 2.7b Dedicated spectral profiles (0 = Off)
+            if (uSpectralProfile >= 84 && uSpectralProfile <= 247) {
             if (uSpectralProfile >= 238 && uSpectralProfile <= 247) {
                 graded = prismPrint(clamp(graded,0.,1.),uSpectralProfile);
             } else if (uSpectralProfile >= 232 && uSpectralProfile <= 237) {
@@ -4733,8 +4734,9 @@ object FortnoxShaders {
             } else if (uSpectralProfile >= 84 && uSpectralProfile <= 96) {
                 graded = curatedColor(graded, uSpectralProfile);
             }
+            }
             #ifdef LEGACY_DYES
-            if ((uSpectralProfile > 0 && uSpectralProfile < 84) || uSpectralProfile > 247) {
+            else if (uSpectralProfile > 0) {
                 float spLum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
                 float spMax = max(graded.r, max(graded.g, graded.b));
                 float spMin = min(graded.r, min(graded.g, graded.b));
