@@ -15,7 +15,9 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -303,34 +305,12 @@ fun FortnoxScreen(
 
     val series by viewModel.series.collectAsStateWithLifecycle()
     SeriesStatus(viewModel, series)
-    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        viewModel.importPhotos(context, it)
-    }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
-        viewModel.importPhotos(context, it)
-    }
-    val launchVisualGallery = {
-        try {
-            photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        } catch (_: Exception) {
-            try {
-                documents.launch(arrayOf("image/*"))
-            } catch (_: Exception) {
-                viewModel.notifyUserMessage("На устройстве не найдена галерея")
-            }
-        }
-    }
-
+    val previewAnchor = remember { PreviewAnchor() }
+    var galleryOpen by rememberSaveable { mutableStateOf(false) }
     var showGalleryDialog by rememberSaveable { mutableStateOf(false) }
-
-    val launchSystemPhotoPicker = {
-        if (onOpenGallery != null) {
-            onOpenGallery.invoke()
-        } else if (uiState.recentPlates.isEmpty()) {
-            launchVisualGallery()
-        } else {
-            showGalleryDialog = true
-        }
+    val openLibrary = {
+        if (onOpenGallery != null) onOpenGallery()
+        else if (!series.busy && !uiState.exportBusy) galleryOpen = true
     }
 
     val importCubeLutLauncher = rememberLauncherForActivityResult(
@@ -475,6 +455,7 @@ fun FortnoxScreen(
             onDismiss = { showGalleryDialog = false },
             onSelectRecent = { item ->
                 showGalleryDialog = false
+                galleryOpen = false
                 viewModel.openRecentPlate(context, item)
             },
             onClearRecent = {
@@ -483,7 +464,7 @@ fun FortnoxScreen(
             },
             onOpenVisualGallery = {
                 showGalleryDialog = false
-                launchVisualGallery()
+                galleryOpen = true
             }
         )
     }
@@ -556,7 +537,7 @@ fun FortnoxScreen(
                 val action = pendingExitAction
                 pendingExitAction = null
                 when (action) {
-                    PendingExitAction.OPEN_GALLERY -> launchSystemPhotoPicker()
+                    PendingExitAction.OPEN_GALLERY -> openLibrary()
                     PendingExitAction.EXIT_APP -> performExitApp()
                     null -> Unit
                 }
@@ -564,8 +545,10 @@ fun FortnoxScreen(
         )
     }
 
+    Box(modifier.fillMaxSize()) {
     BoxWithConstraints(
-        modifier = modifier
+        modifier = Modifier
+            .then(if (galleryOpen) Modifier.clearAndSetSemantics { } else Modifier)
             .fillMaxSize()
             .background(EditorField)
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -594,7 +577,7 @@ fun FortnoxScreen(
             if (viewModel.uiState.value.hasUnsavedChanges && series.frames.isEmpty()) {
                 pendingExitAction = PendingExitAction.OPEN_GALLERY
             } else {
-                launchSystemPhotoPicker()
+                openLibrary()
             }
             Unit
         }
@@ -663,7 +646,7 @@ fun FortnoxScreen(
         ) else uiState
         val preview: @Composable (Modifier) -> Unit = { frame ->
             Box(
-                modifier = frame
+                modifier = frame.onGloballyPositioned { previewAnchor.bounds = it.boundsInRoot() }
             ) {
                 OpenGlViewportCanvas(
                     uiState = previewState,
@@ -797,7 +780,7 @@ fun FortnoxScreen(
         val toolAreaHeight by key(uiState.plateLoadSequence) {
             animateDpAsState(
                 targetValue = if (isPanelOpen) panelHeight + panelGap * 2 else collapsedToolsHeight,
-                animationSpec = tween(180),
+                animationSpec = FortnoxMotion.panelSpring(),
                 label = "editor_tool_area_height"
             )
         }
@@ -928,6 +911,13 @@ fun FortnoxScreen(
             }
             dock(editorInset)
         }
+    }
+    GalleryLayer(
+        open = galleryOpen, anchor = previewAnchor, projects = uiState.recentPlates,
+        dismiss = { galleryOpen = false }, manage = { showGalleryDialog = true },
+        onImport = { viewModel.importPhotos(context, it) },
+        restore = { viewModel.openRecentPlate(context, it) }
+    )
     }
 }
 

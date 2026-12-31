@@ -240,6 +240,9 @@ internal object FortnoxGlassMetrics {
 }
 
 internal object FortnoxMotion {
+    fun <T> panelSpring() = spring<T>(dampingRatio = 1f, stiffness = 470f)
+    fun <T> photoSpring() = spring<T>(dampingRatio = .94f, stiffness = 335f)
+
     fun <T> pillSpring() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 540f
