@@ -40,7 +40,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlin.math.roundToInt
 
-internal class PreviewAnchor { var bounds by mutableStateOf(Rect.Zero) }
+internal class PreviewAnchor {
+    var bounds by mutableStateOf(Rect.Zero)
+    var galleryVisible by mutableStateOf(false)
+}
 private data class Flight(val bitmap: ImageBitmap, val start: Rect, val uri: Uri?)
 private enum class Shelf(val label: String) {
     RECENT("Недавние"), ALBUMS("Альбомы"), SERIES("Серии")
@@ -71,6 +74,11 @@ internal fun GalleryLayer(
         if (open) flight = null else mounted = false
     }
     if (!open && !mounted) return
+    // Includes both ends of an interrupted or system-scaled transition.
+    DisposableEffect(anchor) {
+        anchor.galleryVisible = true
+        onDispose { anchor.galleryVisible = false }
+    }
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         holder.SaveableStateProvider("gallery") {

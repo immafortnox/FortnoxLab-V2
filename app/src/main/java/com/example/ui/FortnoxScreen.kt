@@ -649,6 +649,7 @@ fun FortnoxScreen(
                 modifier = frame.onGloballyPositioned { previewAnchor.bounds = it.boundsInRoot() }
             ) {
                 OpenGlViewportCanvas(
+                    anchor = previewAnchor,
                     uiState = previewState,
                     hostView = hostView,
                     surfaceWidth = previewSurfaceWidth,
@@ -1092,6 +1093,7 @@ private fun StudioTopBar(
 
 @Composable
 private fun OpenGlViewportCanvas(
+    anchor: PreviewAnchor,
     uiState: FortnoxUiState,
     hostView: View,
     surfaceWidth: Dp,
@@ -1424,9 +1426,12 @@ private fun OpenGlViewportCanvas(
 
         val previewLut = uiState.customLut
         val updatePreview: (FortnoxGlTextureView) -> Unit = remember(
-            plate, plate?.generationId, renderingParams, previewLut
+            plate, plate?.generationId, renderingParams, previewLut, anchor
         ) {
-            { view -> view.syncRenderState(plate, renderingParams, previewLut) }
+            { view ->
+                view.setGalleryVisible(anchor.galleryVisible)
+                view.syncRenderState(plate, renderingParams, previewLut)
+            }
         }
         AndroidView(
             factory = { ctx ->

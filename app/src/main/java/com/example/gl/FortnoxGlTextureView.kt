@@ -82,6 +82,18 @@ class FortnoxGlTextureView(
     // Keep only one buffer ahead of HWUI. An occluded TextureView can miss
     // its callback, so the GL consumer always has a bounded fallback.
     private var latchDeadline = 0L
+    private var galleryVisible = false
+    private var warmAfter = 0L
+
+    // Delay speculative work only. Requests and surface retirement always wake the consumer.
+    internal fun setGalleryVisible(visible: Boolean) {
+        synchronized(lock) {
+            if (galleryVisible == visible) return
+            galleryVisible = visible
+            if (!visible) warmAfter = android.os.SystemClock.uptimeMillis() + 750L
+            lock.notifyAll()
+        }
+    }
     private var revision = 0L
     private var isShutDown: Boolean = false
 
@@ -339,7 +351,7 @@ class FortnoxGlTextureView(
                             }
                         }
                     }
-                    if (success && frame.bitmap != null && canPresent(surfaceTex, frame, request)) {
+                    if (success && frame.bitmap != null && awaitWarmWindow(surfaceTex, frame, request)) {
                         renderer.warmPreview(frame)
                     }
                 }
@@ -356,6 +368,21 @@ class FortnoxGlTextureView(
                     remaining.forEach { it.release() }
                 }
             }
+        }
+
+        private fun awaitWarmWindow(
+            surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long
+        ): Boolean = synchronized(lock) {
+            while (canPresentLocked(surface, frame, request) && retiredSurfaces.isEmpty()) {
+                val remaining = warmAfter - android.os.SystemClock.uptimeMillis()
+                if (!galleryVisible && remaining <= 0L) return@synchronized true
+                try {
+                    lock.wait(if (galleryVisible) 0L else remaining)
+                } catch (_: InterruptedException) {
+                    return@synchronized false
+                }
+            }
+            false
         }
 
         private fun canPresent(surface: SurfaceTexture, frame: FortnoxGlRenderer.PreviewFrame, request: Long) =
