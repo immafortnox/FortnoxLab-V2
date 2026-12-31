@@ -20,10 +20,16 @@ internal class SourceRegions private constructor(
             if (ImageIoManager.isRawMimeOrExtension(context, uri)) return null
             val resolver = context.contentResolver
             return try {
-                val orientation = resolver.openInputStream(uri)?.use {
+                val tag = resolver.openInputStream(uri)?.use {
                     ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+                } ?: return null
+                // ExifInterface can synthesize ORIENTATION_UNDEFINED for files
+                // without metadata. Display these in encoded order like ImageDecoder.
+                val orientation = when (tag) {
+                    ExifInterface.ORIENTATION_UNDEFINED -> ExifInterface.ORIENTATION_NORMAL
+                    in 1..8 -> tag
+                    else -> return null
                 }
-                if (orientation == null || orientation !in 1..8) return null
                 val decoder = resolver.openInputStream(uri)?.use {
                     if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(it)
                     else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(it, false)
@@ -32,7 +38,8 @@ internal class SourceRegions private constructor(
                 if (decoder.width == (if (swapped) h else w) && decoder.height == (if (swapped) w else h))
                     SourceRegions(decoder, orientation, w, h)
                 else { decoder.recycle(); null }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                android.util.Log.w("SourceRegions", "No region decoder for source", error)
                 null
             }
         }
