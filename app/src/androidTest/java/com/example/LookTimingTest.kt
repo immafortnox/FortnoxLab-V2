@@ -17,7 +17,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.gl.FortnoxGlTextureView
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,23 +71,24 @@ class LookTimingTest {
             return strength
         }
         fun await(value: Float) {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
-            while (swaps.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) != value) {
-                check(System.nanoTime() < deadline) { "Final request $value did not swap" }
-            }
+            compose.waitUntil(timeoutMillis = 120000) { swaps.contains(value) }
             samples.add("settle" to System.nanoTime() - starts.getValue(value))
         }
+        compose.runOnUiThread { window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper())) }
         try {
             await(request(0))
             Log.i("LookTiming", "firstMs=" + samples.last().second / 1e6)
             samples.clear()
-            window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper()))
+            frames.clear()
             for (mode in FilterApplyMode.entries) {
                 compose.runOnUiThread { vm.setFilterApplyMode(mode) }
                 repeat(5) { burst ->
                     repeat(10) { step ->
                         val value = request(1 + mode.ordinal * 50 + burst * 10 + step)
-                        if (step == 9) await(value) else Thread.sleep(40)
+                        if (step == 9) await(value) else {
+                            compose.mainClock.advanceTimeByFrame()
+                            Thread.sleep(40)
+                        }
                     }
                     check(vm.uiState.value.filterApplyMode == mode)
                     check(vm.uiState.value.activeFilterId == looks[0].id)
@@ -104,7 +104,7 @@ class LookTimingTest {
                 "slow16ms=${frames.count { it > 16_666_667L }}/${frames.size}")
         } finally {
             view.timing = null
-            window.removeOnFrameMetricsAvailableListener(listener)
+            compose.runOnUiThread { window.removeOnFrameMetricsAvailableListener(listener) }
         }
     }
 }
