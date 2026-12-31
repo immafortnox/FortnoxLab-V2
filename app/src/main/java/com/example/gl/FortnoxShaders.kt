@@ -396,7 +396,7 @@ object FortnoxShaders {
         precision highp float;
 
         in vec2 vTexCoord;
-        uniform highp sampler2D uInputTex;
+        uniform sampler2D uInputTex;
         uniform vec2 uStepUv;
         uniform float uPassPow;
         uniform float uDecayBase;
