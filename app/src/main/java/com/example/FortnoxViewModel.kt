@@ -2893,8 +2893,33 @@ class FortnoxViewModel : ViewModel() {
         val reference = uiState.value.snapshot()
         flushDraft(app)
         seriesOperation("Синхронизация", targets.size) {
+            val adapted = mutableMapOf<String, UndoHistoryEntry>()
+            var selected = groups
+            if (TransferGroup.MATCH in groups) {
+                val frames = session.frames.associateBy { it.id }
+                val stats = withContext(Dispatchers.IO) {
+                    SeriesMatch.read(app, frames.getValue(checkNotNull(session.active)))
+                }
+                if (stats == null) {
+                    _series.update { it.copy(message = "В активном кадре недостаточно полутонов для согласования.") }
+                    return@seriesOperation
+                }
+                selected = groups - TransferGroup.MATCH + TransferGroup.EXPOSURE + TransferGroup.WB
+                for (id in targets) {
+                    if (series.value.stopping) return@seriesOperation
+                    val target = withContext(Dispatchers.IO) { SeriesMatch.read(app, frames.getValue(id)) }
+                    if (target == null) {
+                        _series.update { it.copy(message = "Недостаточно полутонов. Согласование отменено.") }
+                        return@seriesOperation
+                    }
+                    adapted[id] = stats.adapt(reference, target)
+                }
+            }
             val count = withContext(recentIo) {
-                SeriesUndo.sync(app, key, targets, reference, groups, ::report)
+                SeriesUndo.sync(app, key, targets, reference, selected, adapted) {
+                    if (series.value.stopping) throw CancellationException("Синхронизация отменена")
+                    report(it)
+                }
             }
             if (count > 0) refreshThumbs(targets)
             _series.update { it.copy(canUndo = count > 0 || it.canUndo) }

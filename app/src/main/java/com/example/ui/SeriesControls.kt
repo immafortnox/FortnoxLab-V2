@@ -249,7 +249,15 @@ internal fun SeriesReview(vm: FortnoxViewModel, session: SeriesSession, sync: Bo
                             val checked = group in groups
                             LiquidGlassChip(group.title, isSelected = checked, checked = checked,
                                 horizontalPadding = 9.dp, testTag = "copy_" + group.name,
-                                onClick = { groups = ArrayList(if (checked) groups - group else groups + group) })
+                                onClick = {
+                                    val manual = setOf(TransferGroup.EXPOSURE, TransferGroup.WB)
+                                    groups = ArrayList(when {
+                                        checked -> groups - group
+                                        group == TransferGroup.MATCH -> groups - manual + group
+                                        group in manual -> groups - TransferGroup.MATCH + group
+                                        else -> groups + group
+                                    })
+                                })
                         }
                     }
                 }

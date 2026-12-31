@@ -147,7 +147,7 @@ internal object SeriesUndo {
     }
 
     fun sync(app: Context, series: String, ids: List<String>, source: UndoHistoryEntry,
-             groups: Set<TransferGroup>, progress: (Int) -> Unit): Int {
+             groups: Set<TransferGroup>, adapted: Map<String, UndoHistoryEntry> = emptyMap(), progress: (Int) -> Unit): Int {
         recover(app)
         val pending = folder(app, "sync-pending")
         check(pending.mkdirs())
@@ -155,7 +155,7 @@ internal object SeriesUndo {
         try {
             ids.forEachIndexed { i, id ->
                 val project = DraftStore.read(app, id) ?: blankProject()
-                val updated = project.transferred(source, groups)
+                val updated = project.transferred(adapted[id] ?: source, groups)
                 if (updated != project) {
                     val old = draft(app, id)
                     val temp = File(pending, "temp")

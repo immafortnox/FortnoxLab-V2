@@ -13,7 +13,8 @@ internal enum class TransferGroup(val title: String, val standard: Boolean = tru
     WB("Баланс белого", false),
     CROP("Кадрирование", false),
     GEOMETRY("Геометрия", false),
-    MASK("Локальный свет", false);
+    MASK("Локальный свет", false),
+    MATCH("Согласовать свет и ББ с активным кадром", false);
 
     companion object {
         val defaults = entries.filterTo(mutableSetOf()) { it.standard }
