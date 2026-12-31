@@ -15,10 +15,10 @@ internal class ExportTile(
 }
 
 internal inline fun forEachExportTile(
-    width: Int, height: Int, limit: Int, draw: (ExportTile) -> Unit
+    width: Int, height: Int, limit: Int, stripHeight: Int = limit, draw: (ExportTile) -> Unit
 ) {
-    require(width > 0 && height > 0 && limit > 0)
-    for (y in 0 until height step limit) for (x in 0 until width step limit) {
-        draw(ExportTile(x, y, minOf(limit, width - x), minOf(limit, height - y), width, height))
+    require(width > 0 && height > 0 && limit > 0 && stripHeight in 1..limit)
+    for (y in 0 until height step stripHeight) for (x in 0 until width step limit) {
+        draw(ExportTile(x, y, minOf(limit, width - x), minOf(stripHeight, height - y), width, height))
     }
 }

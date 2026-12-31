@@ -260,10 +260,9 @@ object ImageIoManager {
         }
     }
 
-    suspend fun saveBitmapToMediaStore(
-        context: Context,
-        bitmap: Bitmap,
-        cancelled: () -> Boolean = { false }
+    internal suspend fun publishJpeg(
+        context: Context, width: Int, height: Int,
+        cancelled: () -> Boolean, encode: (java.io.OutputStream) -> Unit
     ): String? = withContext(Dispatchers.IO) {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val fileName = "FORTNOX_${timestamp}.jpg"
@@ -271,8 +270,8 @@ object ImageIoManager {
         val contentValues = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.WIDTH, bitmap.width)
-            put(MediaStore.Images.Media.HEIGHT, bitmap.height)
+            put(MediaStore.Images.Media.WIDTH, width)
+            put(MediaStore.Images.Media.HEIGHT, height)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
@@ -295,16 +294,14 @@ object ImageIoManager {
         try {
             ensureActive()
             if (cancelled()) return@withContext null
-            temp.outputStream().buffered().use {
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, it))
-            }
+            temp.outputStream().buffered(65536).use(encode)
             // The decoder has already oriented and converted pixels to sRGB.
             // Never carry GPS, a stale thumbnail or the original rotation across.
             ExifInterface(temp.absolutePath).apply {
                 setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
                 setAttribute(ExifInterface.TAG_COLOR_SPACE, "1")
-                setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, bitmap.width.toString())
-                setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, bitmap.height.toString())
+                setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())
+                setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
                 saveAttributes()
             }
             ensureActive()

@@ -1,6 +1,8 @@
 package com.example.gl
 
 import android.graphics.Bitmap
+import com.example.io.ScanlineJpeg
+import com.example.io.SourceRegions
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -67,9 +69,29 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             tileLimit: Int = if (Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024) 1024 else 2048,
             cancelled: () -> Boolean = { false }
         ): Bitmap? {
+            return render(sourceBitmap, params, customLut, maxDimension, tileLimit, cancelled, null, null)
+        }
+
+        internal fun streamExport(
+            source: Bitmap, regions: SourceRegions?, params: FortnoxParams, lut: Lut3dData?,
+            jpeg: ScanlineJpeg, cancelled: () -> Boolean, tileLimit: Int = 1024
+        ) {
+            render(source, params, lut, 0, tileLimit, cancelled, jpeg, regions)
+            // The encoder rejects incomplete output, including any GL failure or cancellation.
+            jpeg.finish()
+        }
+
+        private fun render(
+            sourceBitmap: Bitmap, params: FortnoxParams, customLut: Lut3dData?,
+            maxDimension: Int, tileLimit: Int, cancelled: () -> Boolean,
+            jpeg: ScanlineJpeg?, regions: SourceRegions?
+        ): Bitmap? {
+            val sourceWidth = regions?.width ?: sourceBitmap.width
+            val sourceHeight = regions?.height ?: sourceBitmap.height
+            fun fallback() = if (jpeg == null) renderCpuExportFallback(sourceBitmap, params, maxDimension) else null
             if (cancelled() || tileLimit <= 0) return null
             val outputLimit = maxDimension
-            if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
+            if (sourceBitmap.isRecycled || sourceWidth <= 0 || sourceHeight <= 0) {
                 return null
             }
             var eglDisplay: EGLDisplay? = EGL14.EGL_NO_DISPLAY
@@ -82,12 +104,12 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
             try {
                 eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
                 if (eglDisplay == null || eglDisplay == EGL14.EGL_NO_DISPLAY) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
 
                 val version = IntArray(2)
                 if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
 
                 val configs = arrayOfNulls<EGLConfig>(1)
@@ -114,9 +136,9 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     (EGL14.eglChooseConfig(eglDisplay, configAttribsEs3, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0) ||
                         (EGL14.eglChooseConfig(eglDisplay, configAttribsEs2Fallback, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0)
                 if (!choseConfig) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
-                val eglConfig = configs[0] ?: return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                val eglConfig = configs[0] ?: return fallback()
 
                 val contextAttribs = intArrayOf(
                     EGL14.EGL_CONTEXT_CLIENT_VERSION, 3,
@@ -130,7 +152,7 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     0
                 )
                 if (eglContext == EGL14.EGL_NO_CONTEXT) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
 
                 val pbufferAttribs = intArrayOf(
@@ -140,11 +162,11 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
                 eglSurface = EGL14.eglCreatePbufferSurface(eglDisplay, eglConfig, pbufferAttribs, 0)
                 if (eglSurface == EGL14.EGL_NO_SURFACE) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
 
                 if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
 
                 val maxTexSizeBuf = IntArray(1)
@@ -163,13 +185,13 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                 )
 
                 val framedLayout = exportParams.exportLayout(
-                    sourceBitmap.width, sourceBitmap.height, outputLimit
+                    sourceWidth, sourceHeight, outputLimit
                 )
                 val targetW = framedLayout.canvasWidth
                 val targetH = framedLayout.canvasHeight
                 val limit = minOf(tileLimit, maxTexSize, viewport[0], viewport[1])
-                if (limit < 16 || (outputLimit <= 0 && max(sourceBitmap.width, sourceBitmap.height) > maxTexSize)) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                if (limit < 16 || (outputLimit <= 0 && max(sourceWidth, sourceHeight) > maxTexSize)) {
+                    return fallback()
                 }
                 if (cancelled()) return null
 
@@ -179,28 +201,30 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                     if (customLut != null && params.customLutIntensity > 0.001f &&
                         !renderer.uploadCustomLutTexture(customLut)
                     ) return null
-                    if (!renderer.uploadSourceTexture(sourceBitmap)) {
-                        return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    if (!(if (regions == null) renderer.uploadSourceTexture(sourceBitmap) else renderer.uploadRegions(regions, cancelled))) {
+                        return fallback()
                     }
                     // Halation/Bloom/Starburst FBO chains are allocated lazily inside executePipeline
                     // ONLY if those modules are active, saving VRAM on clean color/LUT exports.
                 }
 
+                val stripHeight = if (jpeg == null) limit else min(limit, 128) / 8 * 8
                 exportFbo = FboTarget().also { fbo ->
-                    fbo.allocate(min(targetW, limit), min(targetH, limit))
+                    fbo.allocate(min(targetW, limit), min(targetH, stripHeight))
                 }
                 if (!exportFbo.isComplete) {
-                    return renderCpuExportFallback(sourceBitmap, params, outputLimit)
+                    return fallback()
                 }
 
-                val outputBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                val outputBitmap = if (jpeg != null) null else Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                 unfinished = outputBitmap
-                val bandHeight = min(128, targetH)
+                val bandHeight = minOf(128, targetH, stripHeight)
+                val band = if (jpeg != null) IntArray(targetW * bandHeight) else null
                 val capacity = min(targetW, limit) * bandHeight
                 val stripBytes = ByteBuffer.allocateDirect(capacity * 4).order(ByteOrder.LITTLE_ENDIAN)
                 val stripRgba = stripBytes.asIntBuffer()
                 val stripArgb = IntArray(capacity)
-                forEachExportTile(targetW, targetH, limit) { tile ->
+                forEachExportTile(targetW, targetH, limit, stripHeight) { tile ->
                     if (cancelled()) return null
                     offlineRenderer.tileX = tile.left.toFloat()
                     offlineRenderer.tileY = tile.top.toFloat()
@@ -302,7 +326,14 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
                             stripArgb[p] = (rgba and 0xff00ff00.toInt()) or
                                 ((rgba and 0xff) shl 16) or ((rgba ushr 16) and 0xff)
                         }
-                        outputBitmap.setPixels(stripArgb, 0, tile.width, tile.left, tile.top + rowY, tile.width, rows)
+                        if (band != null) {
+                            for (row in 0 until rows) {
+                                stripArgb.copyInto(band, row * targetW + tile.left, row * tile.width, (row + 1) * tile.width)
+                            }
+                            if (tile.left + tile.width == targetW) checkNotNull(jpeg).writeRows(band, rows)
+                        } else {
+                            checkNotNull(outputBitmap).setPixels(stripArgb, 0, tile.width, tile.left, tile.top + rowY, tile.width, rows)
+                        }
                         rowY += rows
                     }
 
@@ -1570,6 +1601,33 @@ class FortnoxGlRenderer : GLSurfaceView.Renderer {
         lastHalationKey = null
         lastBloomKey = null
         lastStarburstKey = null
+        return true
+    }
+
+    // Export owns a fresh context. Decode directly into a shared full-coordinate
+    // texture so blur, transforms and LUTs never see a tile boundary.
+    private fun uploadRegions(source: SourceRegions, cancelled: () -> Boolean): Boolean {
+        drainGlErrors()
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        sourceTextureId = ids[0]
+        if (sourceTextureId == 0) return false
+        val target = GLES30.GL_TEXTURE_2D
+        GLES30.glBindTexture(target, sourceTextureId)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexStorage2D(target, 1, GLES30.GL_RGBA8, source.width, source.height)
+        if (drainGlErrors() != GLES30.GL_NO_ERROR) return false
+        source.forEachBand(cancelled) { y, bitmap ->
+            GLUtils.texSubImage2D(target, 0, 0, y, bitmap)
+            check(drainGlErrors() == GLES30.GL_NO_ERROR)
+        }
+        GLES30.glBindTexture(target, 0)
+        imageWidth = source.width
+        imageHeight = source.height
+        sourceTextureGeneration++
         return true
     }
 

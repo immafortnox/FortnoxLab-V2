@@ -37,6 +37,23 @@ class TiledExportTest {
             }
         }
         assertTrue(error.toDouble() / (3 * tiled.size) < .1)
+        // Decode the published scan, including the partial last strip and
+        // boundaries crossing both the JPEG 8x8 grid and the GPU tile grid.
+        val bytes = java.io.ByteArrayOutputStream()
+        val encoder = com.example.io.ScanlineJpeg(bytes, input.width, input.height)
+        FortnoxGlRenderer.streamExport(input, null, params, null, encoder, { false }, 127)
+        val jpeg = requireNotNull(BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size()))
+        assertEquals(input.width, jpeg.width)
+        assertEquals(input.height, jpeg.height)
+        val decoded = jpeg.pixels()
+        var jpegError = 0L
+        for (i in decoded.indices) for (shift in 0..16 step 8) {
+            val delta = abs(((reference[i] ushr shift) and 255) - ((decoded[i] ushr shift) and 255))
+            if (delta > 8) fail("JPEG discontinuity at ${i % input.width},${i / input.width}: $delta")
+            jpegError += delta
+        }
+        assertTrue(jpegError.toDouble() / (3 * decoded.size) < 1.2)
+        jpeg.recycle()
         input.recycle()
     }
 
